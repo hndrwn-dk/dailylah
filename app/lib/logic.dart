@@ -1694,19 +1694,74 @@ String stepLabel(S s, TripStep step) => switch (step.kind) {
 
 /// Start stops for a trip and whether they were suggested instead of the saved ones.
 class TripStops {
-  const TripStops(this.stops, {this.suggested = false});
+  const TripStops(this.stops, {this.suggested = false, this.picked = false});
   final List<BusStop> stops;
 
   /// True when no saved stop has a direct bus and these are nearby stops that do.
   final bool suggested;
+
+  /// True when the rider picked this stop on the card ([stopChoices]).
+  final bool picked;
+}
+
+/// A nearby stop with a direct bus to the destination, as offered by Change stop.
+class StopChoice {
+  const StopChoice({required this.stop, required this.metres, required this.rides, required this.minutes});
+  final BusStop stop;
+
+  /// Straight-line metres from the start to the stop.
+  final double metres;
+
+  /// The direct buses ([tripRides]), best ride per service.
+  final Map<String, DirectRide> rides;
+
+  /// Rough minutes door to door without the wait ([choiceMinutes]), to put the stops in order.
+  final int minutes;
+
+  /// The ride with the fewest stops.
+  DirectRide get best => rides.values.reduce((a, b) => b.stops < a.stops ? b : a);
+}
+
+/// Rough minutes door to door by [ride] from a stop [metres] from the start, without the wait:
+/// the walk to the stop, [feederMinutesPerStop] a stop and the walk from the alighting stop
+/// ([alight], none when unknown) to [to]. A stop a little further away with a much shorter ride
+/// comes first, so a GPS fix that is a block off does not hide the stop with the good bus.
+int choiceMinutes(double metres, DirectRide ride, BusStop? alight, Place to) =>
+    walkMinutesTo(metres) +
+    busDoorToDoor(
+        walkToStop: 0,
+        busIn: 0,
+        stops: ride.stops,
+        alightMetres: alight == null ? 0 : distanceMeters(alight.lat, alight.lng, to.lat, to.lng));
+
+/// Stops within [radius] m of [from] (the nearest 12) with a direct bus to [to], best first:
+/// fewest minutes door to door ([choiceMinutes]), then nearest.
+List<StopChoice> stopChoices(List<BusStop> all, BusRoutes routes, Place from, Place to, {double radius = 500}) {
+  final destStops = destinationStops(to, all);
+  if (routes.routes.isEmpty || destStops.isEmpty) return const [];
+  final byCode = {for (final x in all) x.code: x};
+  final out = <StopChoice>[];
+  for (final (st, m) in within(all, from.lat, from.lng, radius, latOf: (x) => x.lat, lngOf: (x) => x.lng, limit: 12)) {
+    final rides = tripRides(routes, st, to, destStops);
+    if (rides.isEmpty) continue;
+    final minutes = rides.values.map((r) => choiceMinutes(m, r, byCode[r.alightAt], to)).reduce(math.min);
+    out.add(StopChoice(stop: st, metres: m, rides: rides, minutes: minutes));
+  }
+  out.sort((a, b) {
+    final c = a.minutes.compareTo(b.minutes);
+    return c != 0 ? c : a.metres.compareTo(b.metres);
+  });
+  return out;
 }
 
 /// Start stops for a trip: the [saved] ones with a direct bus to [to] (the right side of
-/// the road). When none has one, nearby stops within [radius] m of [from] that do,
-/// nearest first. Without route data (or nothing direct anywhere near), the saved
-/// stops (or the two nearest when nothing is saved).
+/// the road). When none has one, nearby stops within [radius] m of [from] that do, best
+/// first ([stopChoices]: fewest minutes door to door, so a stop a little further away with a
+/// much shorter ride wins over the nearest). Without route data (or nothing direct anywhere
+/// near), the saved stops (or the two nearest when nothing is saved). A stop the rider
+/// [picked] on the card (Change stop) is the only one while it still has a direct bus.
 TripStops tripStops(List<BusStop> saved, List<BusStop> all, BusRoutes routes, Place from, Place to,
-    {double radius = 500}) {
+    {double radius = 500, String? picked}) {
   final nearest = [
     for (final (st, _) in within(all, from.lat, from.lng, radius, latOf: (x) => x.lat, lngOf: (x) => x.lng, limit: 12)) st,
   ];
@@ -1714,12 +1769,28 @@ TripStops tripStops(List<BusStop> saved, List<BusStop> all, BusRoutes routes, Pl
   final destStops = destinationStops(to, all);
   if (routes.routes.isEmpty || destStops.isEmpty) return TripStops(fallback);
   bool ok(BusStop st) => tripRides(routes, st, to, destStops).isNotEmpty;
+  if (picked != null) {
+    final mine = [...saved, ...nearest].where((st) => st.code == picked && ok(st)).firstOrNull;
+    if (mine != null) return TripStops([mine], picked: true);
+  }
   final good = [for (final st in saved) if (ok(st)) st];
   if (good.isNotEmpty) return TripStops(good);
-  final near = [for (final st in nearest) if (!saved.any((x) => x.code == st.code) && ok(st)) st];
+  final near = [
+    for (final c in stopChoices(all, routes, from, to, radius: radius))
+      if (!saved.any((x) => x.code == c.stop.code)) c.stop,
+  ];
   if (near.isNotEmpty) return TripStops(near.take(2).toList(), suggested: saved.isNotEmpty);
   return TripStops(fallback.take(saved.isNotEmpty ? 1 : 2).toList());
 }
+
+/// A GPS fix this close (its accuracy, in metres) is good enough for picking the start stop;
+/// a rougher first fix is followed for up to [fixWait] for a better one.
+const goodFixMetres = 30.0;
+const fixWait = Duration(seconds: 5);
+
+/// The fix is good enough to use at once. An accuracy of 0 or less means the phone did not
+/// say: it is used as it is.
+bool fixGoodEnough(double accuracy) => accuracy <= goodFixMetres;
 
 /// Group arrivals per service in arrival order: (first, next minutes or null).
 List<(BusEta, int?)> groupEtas(List<BusEta> list) {

@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:dailylah/data.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/api.dart';
-import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, offsetMetres, parseSharedPlace, rideMinutesTo, tripStats, withoutWebAddress;
+import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, offsetMetres, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/mrt_ride.dart';
@@ -2170,6 +2170,88 @@ void main() {
     expect(find.text('Work → School'), findsOneWidget);
     nav.pop();
     await settle(tester);
+  });
+
+  // Reported: at Opp D'Ecosia for Icon@Changi, the fix landed on Marine Parade Rd; the trip showed
+  // Tao Nan Sch and CHIJ Katong Convent, tapping Current location again changed nothing, and there
+  // was no way to pick the stop.
+  const icon = Place(kind: PlaceKind.other, name: 'Icon@Changi', address: '228 Changi Road', addrLat: 1.31724, addrLng: 103.90469);
+  const marineParadeRd = (lat: 1.30570, lng: 103.91080);
+  const oppDecosia = (lat: 1.30611, lng: 103.909529);
+
+  Future<ProviderContainer> planToIcon(WidgetTester tester, FakeGeolocator geo) async {
+    await applyCondition(tester, _normal);
+    GeolocatorPlatform.instance = geo;
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    GeolocatorPlatform.instance = geo;
+    await settle(tester);
+    final box = containerOf(tester);
+    Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
+    await settle(tester);
+    box.read(goAdhocDestProvider.notifier).state = icon;
+    box.read(goKeyProvider.notifier).state = 'adhoc';
+    box.read(modeOverrideProvider.notifier).state = {plannedModeKey(box.read(goFromHereProvider)!, icon): TravelMode.transit};
+    await settle(tester);
+    return box;
+  }
+
+  testWidgets('Plan a trip from a rough fix leads with the stop with the short ride, and Change stop picks another',
+      (tester) async {
+    final box = await planToIcon(tester, FakeGeolocator(LocationPermission.whileInUse, at: marineParadeRd));
+    expect(box.read(goFromKeyProvider), 'here');
+    final first = tester.widgetList<TripBusCard>(find.byType(TripBusCard)).first;
+    expect(first.stop.name, "Opp D'Ecosia");
+    expect(first.onChangeStop, isNotNull);
+
+    final change = find.text(_s.changeStop);
+    await tester.ensureVisible(change.first);
+    await tester.pump();
+    await tester.tap(change.first);
+    await settle(tester);
+    final sheet = find.byType(StopChoiceSheet);
+    expect(sheet, findsOneWidget);
+    // Best stops is picked; every nearby stop with a direct bus is offered.
+    expect(find.descendant(of: sheet, matching: find.text(_s.bestStops)), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.byIcon(Icons.check_circle)), findsOneWidget);
+    final taoNan = find.descendant(of: sheet, matching: find.text('Tao Nan Sch'));
+    await tester.scrollUntilVisible(taoNan, 200,
+        scrollable: find.descendant(of: sheet, matching: find.byType(Scrollable)).first);
+    await tester.tap(taoNan);
+    await settle(tester);
+    expect(sheet, findsNothing);
+    final cards = tester.widgetList<TripBusCard>(find.byType(TripBusCard)).toList();
+    expect(cards.map((c) => c.stop.name), ['Tao Nan Sch']);
+    expect(find.text(_s.fromStop('Tao Nan Sch')), findsOneWidget);
+
+    // Best stops goes back to the stops DailyLah picks.
+    await tester.ensureVisible(change.first);
+    await tester.pump();
+    await tester.tap(change.first);
+    await settle(tester);
+    await tester.tap(find.descendant(of: sheet, matching: find.text(_s.bestStops)));
+    await settle(tester);
+    expect(tester.widgetList<TripBusCard>(find.byType(TripBusCard)).first.stop.name, "Opp D'Ecosia");
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Plan a trip: a rough first fix waits for a better one, and Current location reads it anew',
+      (tester) async {
+    final box = await planToIcon(
+        tester, FakeGeolocator(LocationPermission.whileInUse, roughFirst: marineParadeRd, at: oppDecosia));
+    // The 150 m first fix is followed by the 10 m one.
+    expect((box.read(goFromHereProvider)!.lat, box.read(goFromHereProvider)!.lng), (oppDecosia.lat, oppDecosia.lng));
+
+    // The phone moved: a tap on Current location (already picked) reads the position again.
+    GeolocatorPlatform.instance = FakeGeolocator(LocationPermission.whileInUse, at: marineParadeRd);
+    final scroll = find.descendant(of: find.byType(TripPlannerPage), matching: find.byType(Scrollable)).first;
+    await tester.drag(scroll, const Offset(0, 2000));
+    await settle(tester);
+    await tester.tap(find.text(_s.hereNow).first);
+    await settle(tester);
+    expect(box.read(goFromKeyProvider), 'here');
+    expect((box.read(goFromHereProvider)!.lat, box.read(goFromHereProvider)!.lng), (marineParadeRd.lat, marineParadeRd.lng));
+    expect(find.text(_s.locationUpdated), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Plan a trip: a place shared in while the location is coming in stays the destination', (tester) async {

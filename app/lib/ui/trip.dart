@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -406,7 +408,8 @@ class _TripTimer extends ConsumerWidget {
     final all = ref.read(busStopsProvider).value ?? const <BusStop>[];
     final routes = ref.read(busRoutesProvider).value ?? BusRoutes.empty;
     final bus = mode == TravelMode.transit && !endsHere;
-    final stops = bus ? tripStops(usableStops(from), all, routes, from, to).stops : const <BusStop>[];
+    final picked = ref.read(tripStopPickProvider((from.lat, from.lng, to.lat, to.lng)));
+    final stops = bus ? tripStops(usableStops(from), all, routes, from, to, picked: picked).stops : const <BusStop>[];
     // No direct bus from any start stop: the trip goes with changes, so no stop or bus is kept
     // (its board to the destination would only say "No direct bus").
     final destStops = destinationStops(to, all);
@@ -577,15 +580,21 @@ class _TransitBlock extends ConsumerWidget {
     final all = ref.watch(busStopsProvider).value ?? const <BusStop>[];
     final routes = ref.watch(busRoutesProvider).value ?? BusRoutes.empty;
     final s = ref.watch(stringsProvider);
-    final trip = tripStops(usableStops(from), all, routes, from, to);
+    final ends = (from.lat, from.lng, to.lat, to.lng);
+    final trip = tripStops(usableStops(from), all, routes, from, to, picked: ref.watch(tripStopPickProvider(ends)));
     final destStops = destinationStops(to, all);
     final anyDirect = routes.routes.isNotEmpty &&
         trip.stops.any((st) => tripRides(routes, st, to, destStops).isNotEmpty);
     final straight = distanceMeters(from.lat, from.lng, to.lat, to.lng);
+    // Change stop: on a start without saved stops of its own (Here, a searched place) or when
+    // nearby stops stand in for them, while another stop near the start has a direct bus.
+    final choices = fromKey == null || trip.suggested || trip.picked
+        ? stopChoices(all, routes, from, to)
+        : const <StopChoice>[];
+    final canChange = trip.picked || choices.any((c) => !trip.stops.any((st) => st.code == c.stop.code));
     // Ways with changes: always when no stop has a direct bus; with direct buses only on the
     // planner page (Today keeps its direct buses short).
     final onPlanner = !(ModalRoute.of(context)?.isFirst ?? true);
-    final ends = (from.lat, from.lng, to.lat, to.lng);
     final options = straight >= walkInsteadMetres && (!anyDirect || onPlanner)
         ? ref.watch(tripWaysProvider(ends))
         : const <TransitOption>[];
@@ -606,6 +615,9 @@ class _TransitBlock extends ConsumerWidget {
           from: from,
           fromName: fromName,
           walkCard: st == trip.stops.first,
+          onChangeStop: canChange && st == trip.stops.first
+              ? () => showStopChoiceSheet(context, from: from, to: to, toLabel: toLabel)
+              : null,
         ),
     ];
     final mrt = _MrtOption(from: from, to: to, route: route, endsHere: endsHere);
@@ -1408,6 +1420,91 @@ class MrtLineSheet extends ConsumerWidget {
   }
 }
 
+/// Change stop on a trip from Here or a searched place: the stops near the start with a direct
+/// bus to the destination ([stopChoices], best first), and Best stops to go back to the stops
+/// DailyLah picks. The pick is kept for the trip's two ends in memory ([tripStopPickProvider]).
+Future<void> showStopChoiceSheet(BuildContext context,
+        {required Place from, required Place to, required String toLabel}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => StopChoiceSheet(from: from, to: to, toLabel: toLabel),
+    );
+
+class StopChoiceSheet extends ConsumerWidget {
+  const StopChoiceSheet({super.key, required this.from, required this.to, required this.toLabel});
+  final Place from;
+  final Place to;
+  final String toLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final all = ref.watch(busStopsProvider).value ?? const <BusStop>[];
+    final routes = ref.watch(busRoutesProvider).value ?? BusRoutes.empty;
+    final ends = (from.lat, from.lng, to.lat, to.lng);
+    final choices = stopChoices(all, routes, from, to);
+    final picked = ref.watch(tripStopPickProvider(ends));
+    final current = choices.any((c) => c.stop.code == picked) ? picked : null;
+
+    Widget option({required bool on, required String title, required String line, required String? code}) => Panel(
+          margin: const EdgeInsets.only(bottom: 12),
+          color: on ? DL.mint : null,
+          child: InkWell(
+            onTap: () {
+              ref.read(tripStopPickProvider(ends).notifier).state = code;
+              Navigator.of(context).pop();
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: t.titleMedium?.copyWith(color: on ? DL.ink : null)),
+                        const SizedBox(height: 4),
+                        Text(line, style: t.bodyMedium?.copyWith(color: on ? DL.ink : DL.muted(context))),
+                      ],
+                    ),
+                  ),
+                  if (on) const Icon(Icons.check_circle, color: DL.ink),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Text(s.changeStop, style: t.titleLarge),
+          const SizedBox(height: 4),
+          Text(s.changeStopSub(toLabel), style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+          const SizedBox(height: 14),
+          option(on: current == null, title: s.bestStops, line: s.bestStopsSub, code: null),
+          for (final c in choices)
+            option(
+              on: c.stop.code == current,
+              title: c.stop.name,
+              line: s.stopChoiceLine(
+                walkMinutesTo(c.metres),
+                [for (final r in c.rides.values.toList()..sort((a, b) => a.stops.compareTo(b.stops))) r.service],
+                c.best.stops,
+              ),
+              code: c.stop.code,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The bus to leave for, on top of a trip card: "Leave in 7 min to catch 36", in the "go" colour.
 class _LeaveCard extends ConsumerWidget {
   const _LeaveCard({required this.lb});
@@ -1478,7 +1575,11 @@ class TripBusCard extends ConsumerWidget {
     this.fromName,
     this.walkCard = true,
     this.legService,
+    this.onChangeStop,
   });
+
+  /// Opens Change stop for a start without saved stops ([StopChoiceSheet]); no link when null.
+  final VoidCallback? onChangeStop;
 
   /// Set when this card is the first ride of a way with changes: the bus of that ride. When it has
   /// no arrival now, the card says so instead of "No direct bus" (it goes to a change, not the end).
@@ -1539,10 +1640,17 @@ class TripBusCard extends ConsumerWidget {
                       Text(s.fromStop(stop.name), style: t.bodyMedium),
                       if (suggestedMetres != null)
                         Text(s.suggestedStop(s.metres(suggestedMetres!), startName), style: t.bodySmall),
+                      if (onChangeStop != null)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                          onPressed: onChangeStop,
+                          icon: const Icon(Icons.swap_horiz, size: 20),
+                          label: Text(s.changeStop),
+                        ),
                     ],
                   ),
                 ),
-                if (fromKey != null && suggestedMetres == null)
+                if (fromKey != null && suggestedMetres == null && onChangeStop == null)
                   IconButton(
                     tooltip: s.changeStop,
                     icon: const Icon(Icons.edit_outlined, size: 20),
@@ -1764,8 +1872,9 @@ class TripBusCard extends ConsumerWidget {
                       else if (board != null) ...[
                         if (lb != null) _LeaveCard(lb: lb),
                         board,
-                        // Bus arriving without the location service: only while the app is open.
-                        if (bells && watch != null && !watch.done && !watch.background && !watch.asked)
+                        // Bus arriving without the location service: only while the app is open
+                        // (said once, on the card of the stop being watched).
+                        if (bells && watch != null && watch.stop.code == stop.code && !watch.done && !watch.background && !watch.asked)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(4, 0, 8, 6),
                             child: Text(s.busAlertsNeedLocation, style: t.bodySmall),
@@ -2060,6 +2169,31 @@ class _LiveExtras extends ConsumerWidget {
 
 // ---------------------------------------------------------------- go somewhere
 
+/// The phone's position for the start of a trip: the current fix, or, when it is rough (worse
+/// than [goodFixMetres]), the best fix that comes within [fixWait]. A first fix can be a block
+/// off, which puts the trip on the stops of the next road.
+Future<Position> freshFix() async {
+  const settings = LocationSettings(accuracy: LocationAccuracy.high);
+  var best = await Geolocator.getCurrentPosition(locationSettings: settings);
+  if (fixGoodEnough(best.accuracy)) return best;
+  final done = Completer<void>();
+  void finish() {
+    if (!done.isCompleted) done.complete();
+  }
+
+  final sub = Geolocator.getPositionStream(locationSettings: settings).listen(
+    (p) {
+      if (p.accuracy < best.accuracy) best = p;
+      if (fixGoodEnough(best.accuracy)) finish();
+    },
+    onError: (Object _) => finish(),
+    onDone: finish,
+  );
+  await done.future.timeout(fixWait, onTimeout: () {});
+  await sub.cancel();
+  return best;
+}
+
 /// Plan a trip: one route card with From on top and To below (the same choices on both ends:
 /// Here, Home, Work, School, saved places and an address search), a swap button between them,
 /// then how to get there now.
@@ -2067,9 +2201,12 @@ class GoSomewhere extends ConsumerWidget {
   const GoSomewhere({super.key, this.showTitle = true});
   final bool showTitle;
 
+  /// Reads the position anew (also when it is known: a tap on Current location is how the
+  /// rider says the start is wrong), and says so when it replaced a known one.
   Future<void> _useHere(BuildContext context, WidgetRef ref) async {
     final s = ref.read(stringsProvider);
     final messenger = ScaffoldMessenger.of(context);
+    final known = ref.read(goFromHereProvider) != null;
     try {
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
@@ -2077,15 +2214,14 @@ class GoSomewhere extends ConsumerWidget {
         messenger.showSnackBar(SnackBar(content: Text(s.locationDenied)));
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      );
+      final pos = await freshFix();
       ref.read(goFromHereProvider.notifier).state = Place(
         kind: PlaceKind.other,
         name: s.hereNow,
         addrLat: pos.latitude,
         addrLng: pos.longitude,
       );
+      if (known) messenger.showSnackBar(SnackBar(content: Text(s.locationUpdated)));
     } on Object {
       messenger.showSnackBar(SnackBar(content: Text(s.locationUnavailable)));
     }
@@ -2200,7 +2336,7 @@ class GoSomewhere extends ConsumerWidget {
             selected: selected ?? '',
             onTap: (k) {
               _pick(ref, isFrom: isFrom, key: k, from: fromKey, fallback: fallback(k));
-              if (k == 'here' && here == null) _useHere(context, ref);
+              if (k == 'here') _useHere(context, ref);
             },
           ),
           const SizedBox(height: 6),
@@ -2387,9 +2523,7 @@ class _TripPlannerPageState extends ConsumerState<TripPlannerPage> {
       try {
         final perm = await Geolocator.checkPermission();
         if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return;
-        final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-        );
+        final pos = await freshFix();
         if (!mounted) return;
         ref.read(goFromHereProvider.notifier).state =
             Place(kind: PlaceKind.other, name: ref.read(stringsProvider).hereNow, addrLat: pos.latitude, addrLng: pos.longitude);

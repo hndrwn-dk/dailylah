@@ -543,6 +543,12 @@ class S {
   String get changeLine => 'Change line';
   String get changeLineTitle => 'How do you want to go today?';
   String get changeLineSub => 'DailyLah remembers your pick for this trip.';
+  /// Change stop on a trip from Here or a searched place ([StopChoiceSheet]).
+  String changeStopSub(String to) => 'Stops near the start with a direct bus to $to.';
+  String get bestStops => 'Best stops';
+  String get bestStopsSub => 'Picked by DailyLah: the quickest door to door.';
+  String stopChoiceLine(int walk, List<String> services, int stops) =>
+      '$walk min walk · ${services.length == 1 ? 'Bus' : 'Buses'} ${services.join(', ')} · ${stopsTag(stops)}';
   String get usualRoute => 'Nearest station';
   String get changeChoice => 'Change';
   String boardAt(String station) => 'Board at $station';
@@ -1138,7 +1144,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        "Today: the weekend ideas near home are one card now, with See all inside, so they line up with the other cards, also on a foldable. Halal food lists show what each place serves: a cup for coffee (The Coffee Bean, Tim Hortons), a croissant for a bakery, a pizza, a burger, a rice bowl and more.",
+        "Plan a trip from your current location: the bus stop with the shortest ride now comes first, not just the nearest one, and a rough first GPS fix waits a few seconds for a better one. Tap Current location again to read your position anew. New Change stop on the bus card: pick any nearby stop with a direct bus.",
       ];
 
   // about
@@ -1276,6 +1282,7 @@ class S {
   // stop picker
   String get stopSearchHint => 'Stop name, road or 5-digit code';
   String get nearestStops => 'Nearest stops to my location';
+  String get locationUpdated => 'Location updated';
   String get locationDenied => 'Location permission denied. Search by name instead.';
   String get locationUnavailable => 'Location not available. Search by name instead.';
   String get stopsUnavailable => 'Stop list not available yet. Try again later.';

@@ -597,6 +597,66 @@ void main() {
     expect(tripStops(home.stops, all, BusRoutes.empty, home, work).stops.length, 2);
   });
 
+  group('start stops from a rough GPS fix', () {
+    // Reported: standing at Opp D'Ecosia for Icon@Changi, the fix landed on Marine Parade Rd and
+    // the trip showed Tao Nan Sch (bus 15, 11 stops) and CHIJ Katong Convent instead of the stop
+    // with buses 13, 55 and 966 (3 stops), with no way to change it.
+    const oppDecosia = BusStop(code: '92271', name: "Opp D'Ecosia", road: 'Still Rd Sth', lat: 1.30611, lng: 103.909529);
+    const decosia = BusStop(code: '92279', name: "D'Ecosia", road: 'Still Rd Sth', lat: 1.306338, lng: 103.909649);
+    const chij = BusStop(code: '92061', name: 'CHIJ Katong Convent (Pr)', road: 'Marine Parade Rd', lat: 1.305853, lng: 103.910596);
+    const taoNan = BusStop(code: '92069', name: 'Tao Nan Sch', road: 'Marine Parade Rd', lat: 1.305663, lng: 103.911005);
+    const jooChiat = BusStop(code: '83291', name: 'Aft Joo Chiat Pl', road: 'Still Rd', lat: 1.314733, lng: 103.905895);
+    final all = [oppDecosia, decosia, chij, taoNan, jooChiat];
+    const icon = Place(kind: PlaceKind.other, name: 'Icon@Changi', addrLat: 1.31724, addrLng: 103.90469);
+    // The fix: on Marine Parade Rd, about 140 m east of Opp D'Ecosia.
+    const fix = Place(kind: PlaceKind.other, name: 'Current location', addrLat: 1.30570, addrLng: 103.91080);
+    final routes = BusRoutes.fromBundle({
+      '13|2': [['92271', 0], ['a1', 0.3], ['a2', 0.6], ['83291', 1.0]],
+      '966|1': [['92279', 0], for (var i = 1; i < 8; i++) ['b$i', i * 0.4], ['83291', 3.4]],
+      '15|1': [
+        ['92069', 0],
+        for (var i = 1; i < 5; i++) ['c$i', i * 0.5],
+        ['92061', 2.4],
+        for (var i = 1; i < 6; i++) ['d$i', 2.4 + i * 0.3],
+        ['83291', 4.3],
+      ],
+    });
+
+    test('the stop with the short ride comes first, not the two nearest', () {
+      final t = tripStops(const [], all, routes, fix, icon);
+      expect(t.stops.map((x) => x.code), ['92271', '92061']);
+      expect(t.suggested, isFalse);
+      expect(t.picked, isFalse);
+    });
+
+    test('Change stop offers every nearby stop with a direct bus, best first', () {
+      final c = stopChoices(all, routes, fix, icon);
+      expect(c.map((x) => x.stop.code), ['92271', '92061', '92279', '92069']);
+      expect(c.first.best.service, '13');
+      expect(c.first.best.stops, 3);
+      // Walk to the stop, 2 min a stop, walk from Aft Joo Chiat Pl.
+      expect(c.first.minutes, walkMinutesTo(c.first.metres) + 3 * feederMinutesPerStop + walkMinutesTo(
+          distanceMeters(jooChiat.lat, jooChiat.lng, icon.lat, icon.lng)));
+      expect(stopChoices(all, BusRoutes.empty, fix, icon), isEmpty);
+    });
+
+    test('a picked stop is the only one while it has a direct bus', () {
+      final t = tripStops(const [], all, routes, fix, icon, picked: '92069');
+      expect(t.stops.map((x) => x.code), ['92069']);
+      expect(t.picked, isTrue);
+      // A stop with no direct bus (or gone from the data) falls back to the best ones.
+      expect(tripStops(const [], all, routes, fix, icon, picked: '83291').stops.map((x) => x.code), ['92271', '92061']);
+      expect(tripStops(const [], all, routes, fix, icon, picked: 'gone').picked, isFalse);
+    });
+
+    test('a rough first fix is followed for a better one', () {
+      expect(fixGoodEnough(10), isTrue);
+      expect(fixGoodEnough(goodFixMetres), isTrue);
+      expect(fixGoodEnough(0), isTrue); // the phone did not say
+      expect(fixGoodEnough(120), isFalse);
+    });
+  });
+
   test('loop services that go the long way are not direct', () {
     const a = BusStop(code: 'A', name: 'A', road: 'R', lat: 1.36, lng: 103.85);
     const clinic = Place(kind: PlaceKind.other, addrLat: 1.37, addrLng: 103.85);

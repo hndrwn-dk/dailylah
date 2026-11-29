@@ -474,6 +474,10 @@ final tripWaysProvider =
 /// the first way.
 final openWayProvider = StateProvider.family<String?, (double, double, double, double)>((ref, ends) => null);
 
+/// The start stop picked with Change stop on a trip's card (by its two ends), a stop code; null:
+/// the stops [tripStops] picks. Memory only: a new position (other ends) starts afresh.
+final tripStopPickProvider = StateProvider.family<String?, (double, double, double, double)>((ref, ends) => null);
+
 /// The way that is open among [ways]: the one with [signature], else the first.
 int openWayIndex(List<TransitOption> ways, String? signature) {
   final i = signature == null ? -1 : ways.indexWhere((o) => o.signature == signature);
