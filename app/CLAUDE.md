@@ -109,6 +109,11 @@ feature, screen, provider or rule moves, appears or goes away.
   (`TripSection` in `ui/trip.dart`) and a "Go somewhere" picker. "Buses to X" uses the
   `bus_routes.json` bundle (`directRides` in logic.dart; trip start stops are filtered to the
   side of the road with a direct bus, or nearby stops with one are suggested, `tripStops`;
+  nearby stops are put in order by rough minutes door to door, not distance alone, so a GPS fix a
+  block off still leads with the stop with the short ride, `stopChoices`, `choiceMinutes`; on a start
+  without saved stops (Here, a searched place) or with suggested ones the first bus card has
+  Change stop while more than one nearby stop has a direct bus, `StopChoiceSheet`: Best stops or any of them, kept in memory
+  per trip ends, `tripStopPickProvider`, `tripStops(picked:)`, also for I'm leaving;
   loop services that go the long way are dropped, `tripRides`). Options with changes (`lib/transit.dart`, pure Dart): `TransitNet` is
   built from the bus stops, bus routes and MRT stations bundles (MRT extensions and LRT loops joined to their trunk
   station, walks up to `transferWalkMetres`), and `transitOptions` finds up to 3 door-to-door options (bus, MRT and
@@ -162,7 +167,11 @@ feature, screen, provider or rule moves, appears or goes away.
   "Powered by Geoapify · © OpenStreetMap contributors" (`S.placesAttribution`), and the end takes the
   place's own name (`AddressHit.name`). Other address pickers (setup, Nearby) stay OneMap only;
   picking on one end what the other has swaps them (`pickTripEnd`); the location
-  arriving late never undoes a pick (`goPicksProvider`). The tip about
+  arriving late never undoes a pick (`goPicksProvider`). The position comes from `freshFix`: after a first
+  fix rougher than `goodFixMetres` up to `fixRetries` more one-off fixes are asked for within `fixWait`, the best
+  kept (`fixGoodEnough`; never the position stream, which geolocator shares with Bus arriving, Wake me and the
+  ride), and a tap on Current location always reads it anew ("Location updated" when it replaced a known one);
+  the planner's first fix is dropped when such a tap answered first. The tip about
   saving places sits small at the end, only while none beyond Home/Work/School is saved. On each bus card
   ("From stop: <name>") the bus to leave for is a mint card on top ("Leave in 7 min to catch 36"), then
   the board (`tripBoard`): that bus first, buses that come before the walk is done dimmed with "Too

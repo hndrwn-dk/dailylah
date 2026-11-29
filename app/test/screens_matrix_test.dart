@@ -157,6 +157,14 @@ final Map<String, Widget Function()> _pages = {
           to: householdFavorites.places[PlaceKind.work]!,
         ),
       ),
+  // Opp D'Ecosia to Icon@Changi: several nearby stops with a direct bus.
+  'Change stop': () => const Scaffold(
+        body: StopChoiceSheet(
+          from: Place(kind: PlaceKind.other, name: 'Current location', addrLat: 1.30611, addrLng: 103.909529),
+          to: Place(kind: PlaceKind.other, name: 'Icon@Changi', addrLat: 1.31724, addrLng: 103.90469),
+          toLabel: 'Icon@Changi',
+        ),
+      ),
 };
 
 /// "Need a toilet?" on bus 10 from Tampines Int (toilets from the harness).
