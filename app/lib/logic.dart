@@ -1784,9 +1784,10 @@ TripStops tripStops(List<BusStop> saved, List<BusStop> all, BusRoutes routes, Pl
 }
 
 /// A GPS fix this close (its accuracy, in metres) is good enough for picking the start stop;
-/// a rougher first fix is followed for up to [fixWait] for a better one.
+/// after a rougher first fix up to [fixRetries] more are asked for, within [fixWait] in all.
 const goodFixMetres = 30.0;
 const fixWait = Duration(seconds: 5);
+const fixRetries = 2;
 
 /// The fix is good enough to use at once. An accuracy of 0 or less means the phone did not
 /// say: it is used as it is.

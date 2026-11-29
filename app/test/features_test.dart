@@ -2179,18 +2179,18 @@ void main() {
   const marineParadeRd = (lat: 1.30570, lng: 103.91080);
   const oppDecosia = (lat: 1.30611, lng: 103.909529);
 
-  Future<ProviderContainer> planToIcon(WidgetTester tester, FakeGeolocator geo) async {
+  Future<ProviderContainer> planToIcon(WidgetTester tester, FakeGeolocator geo, {Place to = icon}) async {
     await applyCondition(tester, _normal);
-    GeolocatorPlatform.instance = geo;
     await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
-    GeolocatorPlatform.instance = geo;
     await settle(tester);
     final box = containerOf(tester);
+    // From here on the planner's fixes come from [geo] (the shell read the position on start).
+    GeolocatorPlatform.instance = geo;
     Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
     await settle(tester);
-    box.read(goAdhocDestProvider.notifier).state = icon;
+    box.read(goAdhocDestProvider.notifier).state = to;
     box.read(goKeyProvider.notifier).state = 'adhoc';
-    box.read(modeOverrideProvider.notifier).state = {plannedModeKey(box.read(goFromHereProvider)!, icon): TravelMode.transit};
+    box.read(modeOverrideProvider.notifier).state = {plannedModeKey(box.read(goFromHereProvider)!, to): TravelMode.transit};
     await settle(tester);
     return box;
   }
@@ -2234,12 +2234,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Plan a trip with exactly two stops with a direct bus still offers Change stop', (tester) async {
+    // Blk 951A to Blk 148 (Tampines): only Blk 954D and Opp Blk 961A have a direct bus, so both
+    // have a card; Change stop makes the second the stop I'm leaving keeps.
+    const blk148 = Place(kind: PlaceKind.other, name: 'Blk 148', address: 'Blk 148', addrLat: 1.346464, addrLng: 103.955853);
+    final box = await planToIcon(tester, FakeGeolocator(LocationPermission.whileInUse, at: (lat: 1.344284, lng: 103.93562)),
+        to: blk148);
+    final cards = tester.widgetList<TripBusCard>(find.byType(TripBusCard)).toList();
+    expect(cards.map((c) => c.stop.name).toSet(), {'Blk 954D', 'Opp Blk 961A'});
+    expect(cards.first.onChangeStop, isNotNull);
+    final second = cards.last.stop;
+
+    final change = find.text(_s.changeStop);
+    await tester.ensureVisible(change.first);
+    await tester.pump();
+    await tester.tap(change.first);
+    await settle(tester);
+    final sheet = find.byType(StopChoiceSheet);
+    await tester.tap(find.descendant(of: sheet, matching: find.text(second.name)));
+    await settle(tester);
+    expect(tester.widgetList<TripBusCard>(find.byType(TripBusCard)).map((c) => c.stop.code), [second.code]);
+    final here = box.read(goFromHereProvider)!;
+    expect(box.read(tripStopPickProvider((here.lat, here.lng, blk148.lat, blk148.lng))), second.code);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Plan a trip: a Current location tap while the first fix is coming in is not overwritten by it',
+      (tester) async {
+    final gps = Completer<void>();
+    final slow = FakeGeolocator(LocationPermission.whileInUse, gate: gps, at: marineParadeRd);
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    // The planner's own first fix is the slow one (the shell read the position on start already).
+    GeolocatorPlatform.instance = slow;
+    Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
+    await settle(tester);
+    expect(slow.fixes, 1);
+    expect(box.read(goFromHereProvider), isNull);
+    // The first fix is still coming in; the rider taps Current location and that fix comes at once.
+    GeolocatorPlatform.instance = FakeGeolocator(LocationPermission.whileInUse, at: oppDecosia);
+    await tester.tap(find.text(_s.hereNow).first);
+    await settle(tester);
+    expect((box.read(goFromHereProvider)!.lat, box.read(goFromHereProvider)!.lng), (oppDecosia.lat, oppDecosia.lng));
+    // The older fix comes in later: the tap's stays.
+    gps.complete();
+    await settle(tester);
+    expect((box.read(goFromHereProvider)!.lat, box.read(goFromHereProvider)!.lng), (oppDecosia.lat, oppDecosia.lng));
+    expect(box.read(goFromKeyProvider), 'here');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Plan a trip: a rough first fix waits for a better one, and Current location reads it anew',
       (tester) async {
-    final box = await planToIcon(
-        tester, FakeGeolocator(LocationPermission.whileInUse, roughFirst: marineParadeRd, at: oppDecosia));
-    // The 150 m first fix is followed by the 10 m one.
+    final geo = FakeGeolocator(LocationPermission.whileInUse, roughFirst: marineParadeRd, at: oppDecosia);
+    final box = await planToIcon(tester, geo);
+    // The 150 m first fix is followed by the 10 m one: one-off requests, never the position stream
+    // that geolocator shares with Bus arriving, Wake me and the ride.
     expect((box.read(goFromHereProvider)!.lat, box.read(goFromHereProvider)!.lng), (oppDecosia.lat, oppDecosia.lng));
+    expect(geo.fixes, 2);
+    expect(geo.streams, 0);
 
     // The phone moved: a tap on Current location (already picked) reads the position again.
     GeolocatorPlatform.instance = FakeGeolocator(LocationPermission.whileInUse, at: marineParadeRd);

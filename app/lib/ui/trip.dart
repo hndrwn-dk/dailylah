@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -591,7 +589,8 @@ class _TransitBlock extends ConsumerWidget {
     final choices = fromKey == null || trip.suggested || trip.picked
         ? stopChoices(all, routes, from, to)
         : const <StopChoice>[];
-    final canChange = trip.picked || choices.any((c) => !trip.stops.any((st) => st.code == c.stop.code));
+    // Also with exactly two stops and two cards: the pick makes one the stop I'm leaving keeps.
+    final canChange = trip.picked || choices.length > 1;
     // Ways with changes: always when no stop has a direct bus; with direct buses only on the
     // planner page (Today keeps its direct buses short).
     final onPlanner = !(ModalRoute.of(context)?.isFirst ?? true);
@@ -2170,27 +2169,25 @@ class _LiveExtras extends ConsumerWidget {
 // ---------------------------------------------------------------- go somewhere
 
 /// The phone's position for the start of a trip: the current fix, or, when it is rough (worse
-/// than [goodFixMetres]), the best fix that comes within [fixWait]. A first fix can be a block
-/// off, which puts the trip on the stops of the next road.
+/// than [goodFixMetres]), the best of up to [fixRetries] more one-off fixes, each within its share
+/// of [fixWait]. A first fix can be a block off, which puts the trip on the stops of the next road.
+/// One-off requests only: geolocator shares one position stream between its callers, and a stream
+/// opened here would be handed to Bus arriving, Wake me or a ride started meanwhile without their
+/// foreground service.
 Future<Position> freshFix() async {
-  const settings = LocationSettings(accuracy: LocationAccuracy.high);
-  var best = await Geolocator.getCurrentPosition(locationSettings: settings);
-  if (fixGoodEnough(best.accuracy)) return best;
-  final done = Completer<void>();
-  void finish() {
-    if (!done.isCompleted) done.complete();
-  }
-
-  final sub = Geolocator.getPositionStream(locationSettings: settings).listen(
-    (p) {
-      if (p.accuracy < best.accuracy) best = p;
-      if (fixGoodEnough(best.accuracy)) finish();
-    },
-    onError: (Object _) => finish(),
-    onDone: finish,
+  var best = await Geolocator.getCurrentPosition(
+    locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
   );
-  await done.future.timeout(fixWait, onTimeout: () {});
-  await sub.cancel();
+  for (var i = 0; i < fixRetries && !fixGoodEnough(best.accuracy); i++) {
+    try {
+      final p = await Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(accuracy: LocationAccuracy.high, timeLimit: fixWait ~/ fixRetries),
+      );
+      if (p.accuracy < best.accuracy) best = p;
+    } on Object {
+      break;
+    }
+  }
   return best;
 }
 
@@ -2520,11 +2517,13 @@ class _TripPlannerPageState extends ConsumerState<TripPlannerPage> {
       // A pick the user makes while the location is coming in wins over what follows here.
       final picksBefore = ref.read(goPicksProvider);
       final toBefore = ref.read(goKeyProvider);
+      // A Current location tap answered meanwhile is newer than this fix: it stays.
+      final hereBefore = ref.read(goFromHereProvider);
       try {
         final perm = await Geolocator.checkPermission();
         if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return;
         final pos = await freshFix();
-        if (!mounted) return;
+        if (!mounted || !identical(ref.read(goFromHereProvider), hereBefore)) return;
         ref.read(goFromHereProvider.notifier).state =
             Place(kind: PlaceKind.other, name: ref.read(stringsProvider).hereNow, addrLat: pos.latitude, addrLng: pos.longitude);
         if (ref.read(goPicksProvider) != picksBefore) return;

@@ -52,7 +52,6 @@ class _Api extends FakeApi {
 class _Geo extends FakeGeolocator {
   _Geo(super.permission);
   int asked = 0;
-  int streams = 0;
 
   /// Position streams being listened to now: each one keeps the location service running.
   int listening = 0;
@@ -74,10 +73,10 @@ class _Geo extends FakeGeolocator {
 
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
-    streams++;
     if (permission != LocationPermission.always && permission != LocationPermission.whileInUse) {
-      return super.getPositionStream(locationSettings: locationSettings);
+      return super.getPositionStream(locationSettings: locationSettings); // counts it
     }
+    streams++;
     late final StreamController<Position> out;
     out = StreamController<Position>(
       onListen: () async {

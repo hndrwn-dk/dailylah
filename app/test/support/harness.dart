@@ -304,14 +304,21 @@ class FakeGeolocator extends GeolocatorPlatform {
   FakeGeolocator(this.permission, {this.gate, this.at, this.roughFirst});
   final LocationPermission permission;
 
-  /// When set, the current position comes only once the test completes it (a slow GPS fix).
+  /// When set, the first current position comes only once the test completes it (a slow GPS
+  /// fix); later ones come at once.
   final Completer<void>? gate;
 
   /// Where the phone is (Tampines Int when null), to 10 m.
   final ({double lat, double lng})? at;
 
-  /// When set, the first fix is here and rough (150 m); the position stream then gives [at].
+  /// When set, the first fix is here and rough (150 m); later fixes give [at].
   final ({double lat, double lng})? roughFirst;
+
+  /// How many current positions were asked for.
+  int fixes = 0;
+
+  /// How many position streams were opened.
+  int streams = 0;
 
   Position _fix(double lat, double lng, double accuracy) => Position.fromMap({
         'latitude': lat,
@@ -335,14 +342,17 @@ class FakeGeolocator extends GeolocatorPlatform {
   @override
   Future<Position> getCurrentPosition({LocationSettings? locationSettings}) async {
     if (!_ok) throw const PermissionDeniedException('denied (test)');
-    if (gate case final g?) await g.future;
-    if (roughFirst case final r?) return _fix(r.lat, r.lng, 150);
+    final first = fixes++ == 0;
+    if (first && gate != null) await gate!.future;
+    if (first && roughFirst != null) return _fix(roughFirst!.lat, roughFirst!.lng, 150);
     return _here;
   }
 
   @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      _ok ? Stream.value(_here) : Stream.error(const PermissionDeniedException('denied (test)'));
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    streams++;
+    return _ok ? Stream.value(_here) : Stream.error(const PermissionDeniedException('denied (test)'));
+  }
 }
 
 // ------------------------------------------------------------------ conditions
