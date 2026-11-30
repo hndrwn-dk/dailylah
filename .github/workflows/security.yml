@@ -85,7 +85,7 @@ jobs:
           flutter-version: 3.47.9
           # No cache: this job has security-events: write.
           cache: false
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ env.BUILD_MODE }}
@@ -99,7 +99,7 @@ jobs:
           printf 'org.gradle.daemon=false\norg.gradle.caching=false\n' >> ~/.gradle/gradle.properties
           flutter pub get --enforce-lockfile
           flutter build apk --debug
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         id: analyze
         with:
           category: /language:${{ matrix.language }}
@@ -163,7 +163,7 @@ jobs:
           # 0 = clean, 1 = vulnerabilities found (judged below); anything else is a scanner error.
           [ "$rc" -le 1 ] || { echo "::error::osv-scanner failed (exit $rc)"; exit "$rc"; }
           python3 scripts/osv_gate.py osv.json
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('osv.sarif') != ''
         with:
           sarif_file: osv.sarif
@@ -200,7 +200,7 @@ jobs:
             14) echo "::error::zizmor found a High finding (see annotations)"; exit 1 ;;
             *) echo "::error::zizmor failed (exit $rc)"; exit "$rc" ;;
           esac
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('zizmor.sarif') != ''
         with:
           sarif_file: zizmor.sarif
