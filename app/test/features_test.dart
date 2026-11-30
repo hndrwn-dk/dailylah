@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:dailylah/data.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/api.dart';
-import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, offsetMetres, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
+import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, legLive, offsetMetres, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/mrt_ride.dart';
@@ -176,6 +176,27 @@ class GpsApi extends FakeApi {
             'ServiceNo': '858A',
             'NextBus': {'EstimatedArrival': at(9), 'Load': 'SEA', 'Latitude': '0.0', 'Longitude': '0.0', 'Monitored': 0},
           },
+        ],
+      },
+    };
+  }
+}
+
+/// Live 966 and 857 at every stop, against the real clock as parsed.
+class _LegsApi extends FakeApi {
+  /// The 857's arrivals, as served below.
+  static const etas857 = [BusEta(service: '857', minutes: 1, load: 'SEA'), BusEta(service: '857', minutes: 30, load: 'SEA')];
+
+
+  @override
+  Future<Map<String, dynamic>> busArrival(String stopCode) async {
+    Map<String, dynamic> bus(int min) =>
+        {'EstimatedArrival': DateTime.now().add(Duration(minutes: min, seconds: 20)).toIso8601String(), 'Load': 'SEA'};
+    return {
+      'data': {
+        'Services': [
+          {'ServiceNo': '966', 'NextBus': bus(5), 'NextBus2': bus(14)},
+          {'ServiceNo': '857', 'NextBus': bus(1), 'NextBus2': bus(30)},
         ],
       },
     };
@@ -1362,6 +1383,48 @@ void main() {
     await tester.tap(find.text(_s.undo));
     await settle(tester);
     expect(box.read(habitsProvider).tripSteps.map((st) => st.service), slow.map((st) => st.service));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Ways with changes show live times on every bus leg, and a tap opens Where\'s my bus?', (tester) async {
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(ProviderScope(
+      retry: noRetry,
+      overrides: [
+        toiletsProvider.overrideWith((ref) async => harnessToilets),
+        initialFavoritesProvider.overrideWithValue(householdFavorites),
+        apiProvider.overrideWithValue(_LegsApi()),
+        bundleRepoProvider.overrideWithValue(FileBundles()),
+        clockProvider.overrideWith((ref) => Stream.value(tuesdayMorning)),
+      ],
+      child: const DailyLahApp(),
+    ));
+    await settle(tester);
+    final box = containerOf(tester);
+    Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
+    await settle(tester);
+    box.read(goAdhocFromProvider.notifier).state =
+        const Place(kind: PlaceKind.other, name: 'Marine Parade', address: 'Marine Parade', addrLat: 1.3050, addrLng: 103.9085);
+    box.read(goAdhocDestProvider.notifier).state = const Place(
+        kind: PlaceKind.other, name: 'ST Engineering Hub', address: 'ST Engineering Hub', addrLat: 1.3917, addrLng: 103.8480);
+    box.read(goFromKeyProvider.notifier).state = 'adhoc';
+    box.read(goKeyProvider.notifier).state = 'adhoc';
+    await settle(tester);
+    // Option 1 is open: walk, 966 from Opp D'Ecosia, then 857 at the change.
+    final way = tester.widget<TransitOptionsCard>(find.byType(TransitOptionsCard)).options.first;
+    expect(way.rides.map((r) => r.service), ['966', '857']);
+    final i857 = way.legs.indexWhere((l) => l.service == '857');
+    final reach = way.minutesBefore(i857);
+    // The first bus as it comes now; the 857 that fits when the rider gets to the change.
+    final first = find.text(_s.legLiveFirst('966', 5, 14));
+    expect(first, findsOneWidget);
+    final v = legLive(_LegsApi.etas857, '857', reach);
+    expect(find.text(_s.legLiveLater(reach, '857', v.wait!)), findsOneWidget);
+    await tester.ensureVisible(first);
+    await settle(tester);
+    await tester.tap(first);
+    await settle(tester);
+    expect(find.byType(WhereBusSheet), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

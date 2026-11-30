@@ -811,6 +811,30 @@ class _OptionLegs extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final legs = option.legs;
+    final byCode = ref.watch(busStopsByCodeProvider);
+    final firstRide = legs.indexWhere((l) => l.isRide);
+    // Live times on each bus leg: the first bus as it comes now, a bus after a change as the
+    // arrival that fits when the rider gets to that stop (the legs before it are estimates).
+    Widget? live(int i, TransitLeg l) {
+      if (l.kind != LegKind.bus) return null;
+      final etas = ref.watch(busArrivalProvider(l.from)).value;
+      final stop = byCode[l.from];
+      if (etas == null || stop == null) return null;
+      final v = legLive(etas, l.service!, option.minutesBefore(i));
+      return _LegLive(
+        text: !v.any
+            ? s.legNoTimes(l.service!)
+            : v.catchIn == null
+                ? s.legLiveTooFar(v.reach, l.service!)
+                : i == firstRide
+                    ? s.legLiveFirst(l.service!, v.catchIn!, v.next)
+                    : s.legLiveLater(v.reach, l.service!, v.wait!),
+        onTap: v.any
+            ? () => showWhereBus(context, stop: stop, service: l.service!, toName: l.toName, minutes: v.catchIn)
+            : null,
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Column(
@@ -827,8 +851,44 @@ class _OptionLegs extends ConsumerWidget {
                 _ => s.transitTrain(l.service!, l.stops, l.toName),
               },
               under: l.isRide ? s.transitFrom(l.fromName) : null,
+              below: live(i, l),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// A bus leg's live times on the open way with changes; a tap opens Where's my bus? for that
+/// stop and bus. Without any time for the bus it is a plain line.
+class _LegLive extends StatelessWidget {
+  const _LegLive({required this.text, this.onTap});
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final line = Text(text,
+        style: t.bodyMedium?.copyWith(color: onTap == null ? DL.muted(context) : DL.goText(context), fontWeight: FontWeight.w700));
+    if (onTap == null) return Padding(padding: const EdgeInsets.only(top: 2), child: line);
+    return Semantics(
+      button: true,
+      label: text,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+          child: Row(
+            children: [
+              Icon(Icons.schedule, size: 18, color: DL.goText(context)),
+              const SizedBox(width: 6),
+              Expanded(child: line),
+              Icon(Icons.chevron_right, color: DL.muted(context)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -838,10 +898,13 @@ class _OptionLegs extends ConsumerWidget {
 /// start, or a change) and the rail down to the next one, dotted for a walk, teal for a bus and
 /// the line's colour for a train; the last leg ends in the destination's dot.
 class _LegStep extends StatelessWidget {
-  const _LegStep({required this.leg, required this.text, this.under, this.first = false, this.last = false});
+  const _LegStep({required this.leg, required this.text, this.under, this.below, this.first = false, this.last = false});
   final TransitLeg leg;
   final String text;
   final String? under;
+
+  /// Under the text: a bus leg's live times ([_LegLive]).
+  final Widget? below;
   final bool first;
   final bool last;
 
@@ -915,6 +978,7 @@ class _LegStep extends StatelessWidget {
                   children: [
                     Text(text, style: t.bodyMedium?.copyWith(fontWeight: walk ? null : FontWeight.w700)),
                     if (under != null) Text(under!, style: t.bodySmall?.copyWith(color: muted)),
+                    if (below != null) below!,
                   ],
                 ),
               ),

@@ -1901,6 +1901,38 @@ int busDoorToDoor({required int walkToStop, required int busIn, required int sto
     stops * feederMinutesPerStop +
     (alightMetres < atStopMetres ? 0 : walkMinutesTo(alightMetres));
 
+/// Live times for one bus leg of a way with changes, from the arrivals at its boarding stop.
+class LegLive {
+  const LegLive({required this.reach, required this.any, this.catchIn, this.next});
+
+  /// Rough minutes until the rider is at the stop (the legs before it).
+  final int reach;
+
+  /// The service has any arrival at the stop now.
+  final bool any;
+
+  /// Minutes until the first bus of the service that comes once the rider is there, and the one
+  /// after it; null when none of the live times (LTA gives up to three) reaches that far.
+  final int? catchIn;
+  final int? next;
+
+  /// Minutes the rider waits at the stop for [catchIn].
+  int? get wait => catchIn == null ? null : catchIn! - reach;
+}
+
+/// [service]'s live times at a stop the rider reaches in [reach] minutes ([etas]: every arrival
+/// there): the first bus that comes then or later is the one to catch.
+LegLive legLive(List<BusEta> etas, String service, int reach) {
+  final mins = [for (final e in etas) if (e.service == service) e.minutes]..sort();
+  final i = mins.indexWhere((m) => m >= reach);
+  return LegLive(
+    reach: reach,
+    any: mins.isNotEmpty,
+    catchIn: i < 0 ? null : mins[i],
+    next: i >= 0 && i + 1 < mins.length ? mins[i + 1] : null,
+  );
+}
+
 /// The bus is no help on this trip: it takes at least as long as walking all the way
 /// ([straightMetres] from start to destination), or, on a trip short enough to walk
 /// ([walkInsteadMetres]), it rides a single stop. The card then leads with walking and folds

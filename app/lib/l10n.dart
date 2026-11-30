@@ -432,6 +432,14 @@ class S {
       noOrphan('$line · ${stops == 1 ? '1 stop' : '$stops stops'} to $to');
   String transitFrom(String name) => noOrphan('From $name');
   String transitNoTimes(String service) => noOrphan('No times for bus $service at this stop right now.');
+  /// Live times on a bus leg of a way with changes (`legLive`).
+  String legLiveFirst(String service, int minutes, int? next) =>
+      noOrphan('${minutes <= 0 ? '$service arriving' : '$service in $minutes min'}${next == null ? '' : ' · then $next min'}');
+  String legLiveLater(int reach, String service, int wait) =>
+      noOrphan('At the stop in ~$reach min · ${wait <= 0 ? '$service due then' : '$service ~$wait min after'}');
+  String legLiveTooFar(int reach, String service) =>
+      noOrphan('At the stop in ~$reach min · no live time for $service that far ahead');
+  String legNoTimes(String service) => noOrphan('No times for $service right now');
   String transitOptionLabel(int i, int walkMinutes, String summary, int minutes) =>
       'Option $i: ${walkMinutes > 0 ? 'walk $walkMinutes min, then ' : ''}$summary, about $minutes minutes';
   String get noDirectBus => 'No direct bus from this stop. Check the full route in Google Maps.';

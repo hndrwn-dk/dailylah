@@ -59,6 +59,9 @@ class TransitOption {
   int get changes => rides.length - 1;
   double get walkMetres => legs.fold(0.0, (sum, l) => sum + l.metres);
 
+  /// Rough minutes from the start until leg [index] begins (the legs before it).
+  int minutesBefore(int index) => legs.take(index).fold(0, (sum, l) => sum + l.minutes);
+
   /// The rides' services in order ("55>854"): two options with the same one are the same option.
   String get signature => rides.map((r) => r.service).join('>');
 }
