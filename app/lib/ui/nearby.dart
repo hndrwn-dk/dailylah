@@ -186,7 +186,7 @@ class _NearbyPageState extends ConsumerState<NearbyPage> {
           ref.invalidate(parkingLiveProvider);
           ref.invalidate(taxiProvider);
           ref.invalidate(rainfallProvider);
-          ref.invalidate(busArrivalProvider);
+          ref.invalidate(busArrivalBodyProvider);
           if (key == 'adhoc' && adhoc?.address == s.myLocation) await _useHere(quiet: true);
         },
         child: ListView(

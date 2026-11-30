@@ -836,7 +836,7 @@ class _OptionLegs extends ConsumerWidget {
     // arrival that fits when the rider gets to that stop (the legs before it are estimates).
     Widget? live(int i, TransitLeg l) {
       if (l.kind != LegKind.bus) return null;
-      final etas = ref.watch(busArrivalProvider(l.from)).value;
+      final etas = ref.watch(legArrivalsProvider(l.from)).value;
       final stop = byCode[l.from];
       if (etas == null || stop == null) return null;
       final v = legLive(etas, l.service!, option.minutesBefore(i));
@@ -895,6 +895,8 @@ class _LegLive extends StatelessWidget {
       button: true,
       label: text,
       excludeSemantics: true,
+      // The child's own semantics (with the InkWell's tap) are left out: TalkBack taps here.
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(

@@ -184,8 +184,12 @@ class GpsApi extends FakeApi {
 
 /// Live 966 and 857 at every stop, against the real clock as parsed.
 class _LegsApi extends FakeApi {
-  /// The 857's arrivals, as served below.
-  static const etas857 = [BusEta(service: '857', minutes: 1, load: 'SEA'), BusEta(service: '857', minutes: 30, load: 'SEA')];
+  /// The 857's arrivals, as served below: only the third reaches past the ride to the change.
+  static const etas857 = [
+    BusEta(service: '857', minutes: 1, load: 'SEA'),
+    BusEta(service: '857', minutes: 2, load: 'SEA'),
+    BusEta(service: '857', minutes: 40, load: 'SEA'),
+  ];
 
 
   @override
@@ -196,7 +200,7 @@ class _LegsApi extends FakeApi {
       'data': {
         'Services': [
           {'ServiceNo': '966', 'NextBus': bus(5), 'NextBus2': bus(14)},
-          {'ServiceNo': '857', 'NextBus': bus(1), 'NextBus2': bus(30)},
+          {'ServiceNo': '857', 'NextBus': bus(1), 'NextBus2': bus(2), 'NextBus3': bus(40)},
         ],
       },
     };
@@ -1422,7 +1426,12 @@ void main() {
     final first = find.text(_s.legLiveFirst('966', 5, 14));
     expect(first, findsOneWidget);
     final v = legLive(_LegsApi.etas857, '857', reach);
+    expect(v.catchIn, 40, reason: 'the third bus: LTA gives three and the change is reached after the first two');
     expect(find.text(_s.legLiveLater(reach, '857', v.wait!)), findsOneWidget);
+    // TalkBack can tap the line too.
+    final semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(find.bySemanticsLabel(_s.legLiveFirst('966', 5, 14))), isSemantics(hasTapAction: true));
+    semantics.dispose();
     await tester.ensureVisible(first);
     await settle(tester);
     await tester.tap(first);

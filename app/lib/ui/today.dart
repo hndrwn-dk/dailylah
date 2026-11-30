@@ -161,7 +161,7 @@ class TodayPage extends ConsumerWidget {
     Future<void> refresh() async {
       ref.invalidate(forecastProvider);
       ref.invalidate(trainAlertsProvider);
-      ref.invalidate(busArrivalProvider);
+      ref.invalidate(busArrivalBodyProvider);
       ref.invalidate(crowdShareProvider);
       ref.invalidate(wbgtProvider);
       ref.invalidate(lightningProvider);
@@ -1290,7 +1290,7 @@ class StopArrivalsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(stop.name)),
       body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(busArrivalProvider(stop.code)),
+        onRefresh: () async => ref.invalidate(busArrivalBodyProvider(stop.code)),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [BusStopCard(stop: stop, title: '${s.stopCode(stop.code)} · ${stop.road}')],

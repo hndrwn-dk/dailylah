@@ -44,7 +44,7 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 ### `lib/providers.dart`
 - Types: `FavoritesNotifier`, `HabitsNotifier`, `ExtrasQuery (typedef)`
 - Functions: `noRetry`, `openWayIndex`, `nowOf`
-- Providers: 84 (listed below)
+- Providers: 86 (listed below)
 
 ### `lib/share_intake.dart`
 - Functions: `sharedPlaces`
@@ -146,7 +146,7 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 - Types: `WakeState`, `WakeNotifier`
 - Providers: 2 (listed below)
 
-## Riverpod providers (94)
+## Riverpod providers (96)
 
 | Provider | Kind | File |
 | --- | --- | --- |
@@ -226,7 +226,9 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 | `parkTimeProvider` | `Provider.autoDispose.family` | `lib/providers.dart` |
 | `carparkLiveProvider` | `FutureProvider.autoDispose` | `lib/providers.dart` |
 | `taxiProvider` | `FutureProvider.autoDispose` | `lib/providers.dart` |
+| `busArrivalBodyProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
 | `busArrivalProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
+| `legArrivalsProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
 | `stationCrowdProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
 | `crowdShareProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
 | `agentProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |

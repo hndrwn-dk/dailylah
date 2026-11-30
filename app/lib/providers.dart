@@ -705,7 +705,7 @@ final liveProviders = <ProviderOrFamily>[
   pm25Provider,
   uvProvider,
   lightningProvider,
-  busArrivalProvider,
+  busArrivalBodyProvider,
   crowdShareProvider,
   carparkLiveProvider,
   taxiProvider,
@@ -739,14 +739,23 @@ final carparkLiveProvider = FutureProvider.autoDispose((ref) async => carparkLot
 
 final taxiProvider = FutureProvider.autoDispose((ref) => ref.watch(apiProvider).taxis());
 
-/// Live arrivals for one stop. Refetched every 30 s while a screen shows it, so the board
-/// keeps up when the user is waiting (the last list stays on screen during a refetch).
-final busArrivalProvider = FutureProvider.autoDispose.family<List<BusEta>, String>((ref, code) async {
+/// The live arrivals answer for one stop, as the API sends it. Refetched every 30 s while a screen
+/// shows it, so the board keeps up when the user is waiting (the last list stays on screen during
+/// a refetch). Invalidate this one to refetch: [busArrivalProvider] and [legArrivalsProvider] read it.
+final busArrivalBodyProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, code) async {
   final timer = Timer(busRefreshEvery, ref.invalidateSelf);
   ref.onDispose(timer.cancel);
-  final body = await ref.watch(apiProvider).busArrival(code);
-  return parseBusArrival(body, DateTime.now());
+  return ref.watch(apiProvider).busArrival(code);
 });
+
+/// Live arrivals for one stop: the next two buses of each service, for the boards.
+final busArrivalProvider = FutureProvider.autoDispose.family<List<BusEta>, String>((ref, code) async =>
+    parseBusArrival(await ref.watch(busArrivalBodyProvider(code).future), DateTime.now()));
+
+/// The same answer with all three buses LTA gives per service, for a bus after a change on a way
+/// with changes: the one that fits when the rider gets there may be the third (`legLive`).
+final legArrivalsProvider = FutureProvider.autoDispose.family<List<BusEta>, String>((ref, code) async =>
+    parseBusArrival(await ref.watch(busArrivalBodyProvider(code).future), DateTime.now(), perService: 3));
 
 /// Crowd level per station on one line right now ('l', 'm', 'h'), for the MRT card.
 final stationCrowdProvider = FutureProvider.autoDispose.family<Map<String, String>, String>((ref, line) async {
