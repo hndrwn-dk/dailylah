@@ -1268,6 +1268,7 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Bus 966 ·'), findsNothing);
     // I'm leaving keeps no stop: the nearest stop's board would only say "No direct bus".
+    final second2 = tester.widget<TransitOptionsCard>(find.byType(TransitOptionsCard)).options[1];
     final leave = find.text("I'm leaving");
     await tester.ensureVisible(leave);
     await settle(tester);
@@ -1275,8 +1276,10 @@ void main() {
     await settle(tester);
     expect(box.read(habitsProvider).tripStart, isNotNull);
     expect(box.read(habitsProvider).tripStop, isNull);
+    // The planner now follows the running trip: its steps, not a fresh plan from here.
+    expect(find.byType(TripStepsCard), findsOneWidget);
+    expect(find.byType(TransitOptionsCard), findsNothing);
     // It keeps the steps of the way that was open (option 2), starting at the first.
-    final second2 = tester.widget<TransitOptionsCard>(find.byType(TransitOptionsCard)).options[1];
     final h = box.read(habitsProvider);
     expect([for (final st in h.tripSteps) if (st.isRide) st.service], [for (final r in second2.rides) r.service]);
     expect(h.tripStepIndex, 0);
@@ -1425,6 +1428,31 @@ void main() {
     await tester.tap(first);
     await settle(tester);
     expect(find.byType(WhereBusSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('With direct buses, Ways with changes leaves out a way of one bus and no change', (tester) async {
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
+    await settle(tester);
+    // At Opp St. Andrew's Village, where the 857 goes straight to ST Engineering.
+    const from = Place(kind: PlaceKind.other, name: "Opp St. Andrew's Village", address: 'x', addrLat: 1.328651, addrLng: 103.86616);
+    const to = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', address: 'y', addrLat: 1.3917, addrLng: 103.8480);
+    box.read(goAdhocFromProvider.notifier).state = from;
+    box.read(goAdhocDestProvider.notifier).state = to;
+    box.read(goFromKeyProvider.notifier).state = 'adhoc';
+    box.read(goKeyProvider.notifier).state = 'adhoc';
+    await settle(tester);
+    expect(find.text(_s.fromStop("Opp St. Andrew's Village")), findsOneWidget);
+    // The search finds the 857 on its own too; the card shows only ways that change.
+    final ways = box.read(tripWaysProvider((from.lat, from.lng, to.lat, to.lng)));
+    expect(ways.any((o) => o.changes == 0), isTrue);
+    for (final card in tester.widgetList<TransitOptionsCard>(find.byType(TransitOptionsCard))) {
+      expect(card.options.every((o) => o.changes > 0), isTrue);
+    }
     expect(tester.takeException(), isNull);
   });
 

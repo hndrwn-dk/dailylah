@@ -39,6 +39,33 @@ const _busTrip = [
   TripStep(kind: StepKind.walk, from: '03011', to: '', fromName: 'Fullerton Sq', toName: '', minutes: 3),
 ];
 
+/// Bus 10 to Mid Stop, then bus 20 from the same stop: a change step between the two.
+const _changeTrip = [
+  TripStep(kind: StepKind.walk, from: '', to: '75009', fromName: '', toName: 'Tampines Int', minutes: 4),
+  TripStep(
+      kind: StepKind.bus,
+      from: '75009',
+      to: '99999',
+      fromName: 'Tampines Int',
+      toName: 'Mid Stop',
+      service: '10',
+      stops: 1,
+      minutes: 10,
+      routeKey: '10|1'),
+  TripStep(kind: StepKind.walk, from: '99999', to: '99999', fromName: 'Mid Stop', toName: 'Mid Stop'),
+  TripStep(
+      kind: StepKind.bus,
+      from: '99999',
+      to: '03011',
+      fromName: 'Mid Stop',
+      toName: 'Fullerton Sq',
+      service: '20',
+      stops: 1,
+      minutes: 10,
+      routeKey: '20|1'),
+  TripStep(kind: StepKind.walk, from: '03011', to: '', fromName: 'Fullerton Sq', toName: '', minutes: 3),
+];
+
 const _mrtTrip = [
   TripStep(kind: StepKind.walk, from: '', to: 'mrt:Marine Parade', fromName: '', toName: 'Marine Parade', minutes: 4),
   TripStep(
@@ -95,6 +122,7 @@ void main() {
           ? BusRoutes.fromBundle(_bundle('bus_routes.json') as Map<String, dynamic>)
           : const BusRoutes({
               '10|1': [('75009', 0.0), ('99999', 5.0), ('03011', 10.0)],
+              '20|1': [('99999', 0.0), ('03011', 5.0)],
             })),
       busStopsProvider.overrideWith((ref) async => real
           ? [for (final j in _bundle('bus_stops.json') as List) BusStop.fromBundle(j as Map<String, dynamic>)]
@@ -142,6 +170,28 @@ void main() {
     expect(box.read(wakeProvider), isNull);
     await nav().next();
     expect(step(), 2, reason: 'the last step stays');
+  });
+
+  test('at a change the next bus is waited for (Bus arriving), and Wake me starts only once on it', () async {
+    await open(_changeTrip);
+    await nav().next(now: _t0.add(const Duration(minutes: 5)));
+    await pumpEventQueue();
+    expect(step(), 1);
+    expect(box.read(wakeProvider)?.service, '10');
+    // Wake me fires for the 10: the rider gets off at Mid Stop and waits there for the 20.
+    nav().wakeChanged(const WakeState(service: '10', alight: _mid, event: WakeEvent.wake));
+    await pumpEventQueue();
+    expect(step(), 2);
+    expect(box.read(wakeProvider), isNull, reason: 'not on the 20 yet');
+    expect(box.read(busWatchProvider)?.service, '20');
+    expect(box.read(busWatchProvider)?.stop.code, '99999');
+    // On the 20: Wake me for Fullerton Sq.
+    await nav().next(now: _t0.add(const Duration(minutes: 20)));
+    await pumpEventQueue();
+    expect(step(), 3);
+    expect(box.read(busWatchProvider), isNull);
+    expect(box.read(wakeProvider)?.service, '20');
+    expect(box.read(wakeProvider)?.alight.code, '03011');
   });
 
   test('Bus arriving ending without the rider leaving the stop does not guess', () async {

@@ -1687,7 +1687,11 @@ StepAction stepAction(List<TripStep> steps, int i) {
 
 /// What a step is, in words ("Bus 966 to Opp St. Andrew's Village").
 String stepLabel(S s, TripStep step) => switch (step.kind) {
-      StepKind.walk => step.to.isEmpty ? s.stepWalkEnd : s.stepWalkTo(step.toName),
+      StepKind.walk => step.to.isEmpty
+          ? s.stepWalkEnd
+          : step.isChange
+              ? s.stepChangeAt(step.toName)
+              : s.stepWalkTo(step.toName),
       StepKind.bus => s.stepBus(step.service ?? '', step.toName),
       StepKind.mrt => s.stepTrain(step.service ?? '', step.toName),
     };

@@ -454,7 +454,10 @@ extension on TransitNet {
 
 /// The steps of [o] to keep with the running trip: one per leg, in order.
 List<TripStep> stepsOf(TransitOption o) => [
-      for (final l in o.legs)
+      for (final (i, l) in o.legs.indexed) ...[
+        // Two buses at the same stop: a change step between them ([TripStep.isChange]).
+        if (l.kind == LegKind.bus && i > 0 && o.legs[i - 1].kind == LegKind.bus)
+          TripStep(kind: StepKind.walk, from: l.from, to: l.from, fromName: l.fromName, toName: l.fromName),
         TripStep(
           kind: switch (l.kind) {
             LegKind.walk => StepKind.walk,
@@ -471,6 +474,7 @@ List<TripStep> stepsOf(TransitOption o) => [
           metres: l.metres,
           routeKey: l.routeKey,
         ),
+      ],
     ];
 
 /// While walking to the first ride of what is left of a trip with changes, or waiting for it:

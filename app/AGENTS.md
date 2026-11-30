@@ -121,7 +121,9 @@ feature, screen, provider or rule moves, appears or goes away.
   board the same first ride or go the long way round (`_roundabout`) dropped, peak-only and night services left
   out (`peakOnlyService`). `transitNetProvider` builds the net once per run, `transitOptionsProvider` (family on
   the two ends) runs the search; `TransitOptionsCard` (ui/trip.dart: one 48 dp row per option, walk minutes, bus plates
-  and line chips, "~N min"; the open one draws its legs as a route line like By MRT, `_LegStep`: walks dotted, a bus teal, a train in its line's colour, a dot at the start, each change and the end; "Times after the first bus or train are estimates") replaces
+  and line chips, "~N min"; the open one draws its legs as a route line like By MRT, `_LegStep`: walks dotted, a bus teal, a train in its line's colour, a dot at the start, each change and the end; "Times after the first bus or train are estimates"; under each bus leg of the open way its live times, `_LegLive`
+  from `legLive`: the first bus as it comes now, a bus after a change as the arrival that fits when the rider gets to
+  that stop, `TransitOption.minutesBefore`, a tap opening Where's my bus?) replaces
   the "No direct bus" stop cards when no stop has a direct bus, followed by a live `TripBusCard` for the first bus
   of the best way (`_firstBusCard`: buses from its stop to the stop of the first change, `TripBusCard.legService`:
   "No times for bus 966 at this stop right now" instead of "No direct bus") and By MRT; ways over a disrupted MRT line
@@ -155,7 +157,11 @@ feature, screen, provider or rule moves, appears or goes away.
   (`navRideOver`), posts the get-off note by estimate without location (`navGetOffDue`), keeps when the step began
   (`Habits.tripStepAt`, JSON `sa`; `setTripStep`) and stops each tool as its step ends (`next()` for taps); tests
   `test/trip_nav_session_test.dart`; with direct
-  buses it shows after them on the planner page only, so Today stays short. Tests: `test/transit_test.dart`,
+  buses it shows after them on the planner page only, so Today stays short, and only ways that change (a way of
+  one bus repeats a direct card). Two buses at the same stop get a change step between them (`stepsOf`,
+  `TripStep.isChange`, "Change at <stop>", `S.stepChangeAt`): the next bus is waited for with Bus arriving and Wake me
+  starts only on it. While a trip with steps to the card's destination runs, `_TransitBlock` shows the trip
+  (`BetterWayCard`, `TripStepsCard`, `_waitedBusCard`) instead of a fresh plan from where the phone is. Tests: `test/transit_test.dart`,
   "ways with changes" in `test/features_test.dart` and the screens matrix. Bus/MRT also shows the nearest MRT
   station at each end from the `mrt_stations.json` bundle (`mrtPlan`). "Plan a trip" (`TripPlannerPage`,
   `GoSomewhere`) is one route card: From on top, To below, both with the same choices (Current location = `S.hereNow`, called Here below, Home, Work,
@@ -173,7 +179,8 @@ feature, screen, provider or rule moves, appears or goes away.
   ride), and a tap on Current location always reads it anew ("Location updated" when it replaced a known one);
   the planner's first fix is dropped when such a tap answered first. The tip about
   saving places sits small at the end, only while none beyond Home/Work/School is saved. On each bus card
-  ("From stop: <name>") the bus to leave for is a mint card on top ("Leave in 7 min to catch 36"), then
+  ("From stop: <name>") the bus to leave for is a mint card on top ("Leave in 7 min to catch 36"; at the stop already
+  "36 in 7 min · You're at the stop", `S.atStopHead`), then
   the board (`tripBoard`): that bus first, buses that come before the walk is done dimmed with "Too
   soon" at the end (`BoardRow.dim`/`tag`). Strings that wrap keep their last words together with
   no-break spaces (`noOrphan`, `busWhereLine`). The I'm leaving how-to is small under the button and
@@ -448,7 +455,8 @@ feature, screen, provider or rule moves, appears or goes away.
   memory), the trip ends, Wake me or I'm on the train starts, or after `busWatchLimit`. While the trip runs,
   each direct row of its board has a bell in place of the chevron (`BoardRow.bell`, `BoardBell`; "Alerting" on
   the watched one): a tap picks that bus (and may ask for location and notifications), a tap on the filled one
-  stops and says so with Undo (`S.busAlertsOff`); a bus watched in the app only (no location yet) first asks on that tap (`BusWatchState.asked`). The bar's second line is the watched bus ("197 in 5 min · 4 stops away"), a tap on its text opens
+  stops and says so with Undo (`S.busAlertsOff`); while Wake me runs for another bus a bell first asks
+  (`S.wakeSwitchTitle`) and, on Watch this bus, stops Wake me; a bus watched in the app only (no location yet) first asks on that tap (`BusWatchState.asked`). The bar's second line is the watched bus ("197 in 5 min · 4 stops away"), a tap on its text opens
   `RunningTripPage` (the bar, the `TripBusCard` of the remembered stop and "Change this trip"), and once the
   bus has gone the bar offers Wake me before its stop. Today (`todayTripSlot`): the same card sits right under
   the weather tiles while such a trip runs and is not the commute card already shown; `PlanTripCard` at the end

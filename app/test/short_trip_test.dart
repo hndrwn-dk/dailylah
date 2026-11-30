@@ -114,7 +114,10 @@ void main() {
   testWidgets('A longer trip keeps the saved mode and the "Leave to catch" card', (tester) async {
     await _plan(tester, _siglap, _stPatricks);
     expect(tester.widget<ModeRail>(find.byType(ModeRail).last).selected, TravelMode.transit.name);
-    expect(find.textContaining(RegExp(r'to\scatch\s10')), findsOneWidget);
+    // The start is at the stop: the card says when the 10 comes, with nothing to leave for.
+    expect(find.textContaining(RegExp(r'^10\s(in\s\d+\smin|is\sarriving)')), findsOneWidget);
+    expect(find.text(_s.atStopLine), findsOneWidget);
+    expect(find.textContaining(RegExp(r'to\scatch')), findsNothing);
     expect(find.byType(BusBoard), findsWidgets);
     expect(find.textContaining('not faster than walking'), findsNothing);
     expect(walkMinutesTo(2000), greaterThan(20));

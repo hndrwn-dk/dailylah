@@ -23,6 +23,7 @@ import 'ev.dart';
 import 'mrt_ride.dart';
 import '../mrt_ride.dart';
 import '../bus_watch.dart';
+import '../wake_session.dart';
 import 'widgets.dart';
 
 IconData modeIcon(TravelMode m) => switch (m) {
@@ -630,6 +631,24 @@ class _TransitBlock extends ConsumerWidget {
       return CardColumns(children: [if (lead != null) lead!, _ThereNote(title: s.youAreHere, sub: s.arrivedAt(toLabel))]);
     }
 
+    // A trip with changes to this place is running: its steps and the bus being waited for, not a
+    // fresh plan from where the phone is now (which would say "Leave in…" at a change).
+    final h = ref.watch(habitsProvider);
+    if (ref.watch(tripNavigationOnProvider) &&
+        h.tripStart != null &&
+        h.tripSteps.isNotEmpty &&
+        h.tripTo != null &&
+        distanceMeters(h.tripTo!.lat, h.tripTo!.lng, to.lat, to.lng) < samePlaceMetres) {
+      return CardColumns(children: [
+        if (lead != null) lead!,
+        const BetterWayCard(),
+        const TripStepsCard(),
+        if (_waitedBusCard(s, h, ref.watch(busStopsByCodeProvider)) case final card?) card,
+      ]);
+    }
+    // With direct buses on their own cards, a "way" of one bus and no change only repeats them.
+    final otherWays = anyDirect ? [for (final o in options) if (o.changes > 0) o] : options;
+
     return CardColumns(
       children: [
         if (lead != null) lead!,
@@ -668,7 +687,7 @@ class _TransitBlock extends ConsumerWidget {
             mrt,
           ]
         else if (anyDirect || bad.lines.isNotEmpty)
-          ...[...buses, mrt, if (options.isNotEmpty) TransitOptionsCard(key: ValueKey(ends), ends: ends, options: options)]
+          ...[...buses, mrt, if (otherWays.isNotEmpty) TransitOptionsCard(key: ValueKey(ends), ends: ends, options: otherWays)]
         else
           ...[mrt, ...buses],
       ],
@@ -1585,18 +1604,20 @@ class _LeaveCard extends ConsumerWidget {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(s.leaveInHead(lb.service, lb.leaveIn),
+        // At the stop already there is nothing to leave for: only the bus to wait for.
+        Text(lb.walk == 0 ? s.atStopHead(lb.service, lb.leaveIn) : s.leaveInHead(lb.service, lb.leaveIn),
             style: t.titleLarge?.copyWith(color: DL.ink, fontWeight: FontWeight.w800)),
         const SizedBox(height: 2),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 1, right: 4),
-              child: Icon(Icons.directions_walk, size: 18, color: DL.ink),
+            Padding(
+              padding: const EdgeInsets.only(top: 1, right: 4),
+              child: Icon(lb.walk == 0 ? Icons.place_outlined : Icons.directions_walk, size: 18, color: DL.ink),
             ),
             Expanded(
-              child: Text(s.walkToStopThenBus(lb.walk, lb.leaveIn + lb.walk), style: t.bodyMedium?.copyWith(color: DL.ink)),
+              child: Text(lb.walk == 0 ? s.atStopLine : s.walkToStopThenBus(lb.walk, lb.leaveIn + lb.walk),
+                  style: t.bodyMedium?.copyWith(color: DL.ink)),
             ),
           ],
         ),
@@ -1797,10 +1818,27 @@ class TripBusCard extends ConsumerWidget {
                               toLabel: toLabel,
                               ask: true,
                             );
+                        final messenger = ScaffoldMessenger.of(context);
+                        // Wake me on another bus would keep Bus arriving from starting: ask first.
+                        final wake = ref.read(wakeProvider);
+                        if (!on && wake != null) {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (dialog) => AlertDialog(
+                              title: Text(s.wakeSwitchTitle(r.eta.service)),
+                              content: Text(s.wakeSwitchBody(wake.service)),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(s.cancel)),
+                                FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(s.wakeSwitchOk)),
+                              ],
+                            ),
+                          );
+                          if (ok != true) return;
+                          ref.read(wakeProvider.notifier).stop();
+                        }
                         if (on && !canAsk) {
                           // A tap on a bell that is on turns the alert off: say so, with Undo, so a
                           // tap meant to check it is not lost.
-                          final messenger = ScaffoldMessenger.of(context);
                           notifier.stop();
                           await ref.read(habitsProvider.notifier).setTripBus(stop.code, null);
                           messenger
@@ -3146,7 +3184,7 @@ class TripStepsCard extends ConsumerWidget {
     final move = calm ? Duration.zero : const Duration(milliseconds: 350);
     final action = stepAction(steps, active);
     IconData icon(TripStep st) => switch (st.kind) {
-          StepKind.walk => Icons.directions_walk,
+          StepKind.walk => st.isChange ? Icons.transfer_within_a_station : Icons.directions_walk,
           StepKind.bus => Icons.directions_bus,
           StepKind.mrt => Icons.train,
         };

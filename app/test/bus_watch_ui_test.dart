@@ -107,6 +107,34 @@ void main() {
       await _end(tester, box);
     });
 
+    testWidgets('a bell while Wake me runs for another bus asks, then watches this one', (tester) async {
+      final box = await _plan(tester);
+      await _tap(tester, find.text(_s.imLeaving));
+      // Wake me for another bus (started by hand): Bus arriving stops, as it always has.
+      await tester.runAsync(() => box
+          .read(wakeProvider.notifier)
+          .start('12', const BusStop(code: '93171', name: 'Somewhere', road: 'R', lat: 1.31, lng: 103.92), null));
+      await settle(tester);
+      expect(box.read(wakeProvider)?.service, '12');
+      expect(box.read(busWatchProvider), isNull);
+      // A bell on the 10: a question first, Cancel keeps Wake me.
+      await _tap(tester, find.byTooltip(_s.busAlertMe).first);
+      expect(find.text(_s.wakeSwitchTitle('10')), findsOneWidget);
+      expect(find.text(_s.wakeSwitchBody('12')), findsOneWidget);
+      await tester.tap(find.text(_s.cancel));
+      await settle(tester);
+      expect(box.read(wakeProvider)?.service, '12');
+      expect(box.read(busWatchProvider), isNull);
+      // Watch this bus: Wake me goes and the 10 is watched.
+      await _tap(tester, find.byTooltip(_s.busAlertMe).first);
+      await tester.tap(find.text(_s.wakeSwitchOk));
+      await settle(tester);
+      expect(box.read(wakeProvider), isNull);
+      expect(box.read(busWatchProvider)?.service, '10');
+      expect(tester.takeException(), isNull);
+      await _end(tester, box);
+    });
+
     testWidgets('turning a bell off says so, and Undo turns it back on', (tester) async {
       final box = await _plan(tester);
       await _tap(tester, find.text(_s.imLeaving));
