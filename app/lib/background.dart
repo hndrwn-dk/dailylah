@@ -277,9 +277,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final routes = BusRoutes.fromBundle(routesRaw);
     final all = [for (final r in stopsRaw) BusStop.fromBundle(r as Map<String, dynamic>)];
     final destStops = destinationStops(to, all);
-    // A searched place has no stops of its own: the nearby ones with a direct bus.
-    final saved = usableStops(from);
-    final stops = saved.isNotEmpty ? saved : tripStops(const [], all, routes, from, to).stops;
+    // The saved stops with a direct bus home, else nearby ones that have one (a searched place
+    // has no stops of its own; a saved stop may be on the wrong side of the road).
+    final stops = tripStops(usableStops(from), all, routes, from, to).stops;
     for (final st in stops) {
       final services = tripRides(routes, st, to, destStops).keys.toSet();
       if (services.isEmpty) continue;

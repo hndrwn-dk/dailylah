@@ -100,16 +100,21 @@ class HotApi extends FakeApi {
 
 /// Bus 10 in 8 and 20 minutes on the evening of the fixture's Tuesday.
 class _EveningApi extends FakeApi {
+  _EveningApi([this.from = const (17, 50)]);
+
+  /// The pass's clock (hour, minute): the buses come 8 and 20 minutes after it.
+  final (int, int) from;
+
   @override
   Future<Map<String, dynamic>> busArrival(String stopCode) async {
-    String at(int h, int m) => DateTime(2026, 10, 20, h, m).toIso8601String();
+    String at(int plus) => DateTime(2026, 10, 20, from.$1, from.$2 + plus).toIso8601String();
     return {
       'data': {
         'Services': [
           {
             'ServiceNo': '10',
-            'NextBus': {'EstimatedArrival': at(17, 58), 'Load': 'SEA'},
-            'NextBus2': {'EstimatedArrival': at(18, 10), 'Load': 'SEA'},
+            'NextBus': {'EstimatedArrival': at(8), 'Load': 'SEA'},
+            'NextBus2': {'EstimatedArrival': at(20), 'Load': 'SEA'},
           },
         ],
       },
@@ -300,9 +305,28 @@ void main() {
         for (final e in householdFavorites.places.entries)
           if (e.key != PlaceKind.work) e.key: e.value,
       });
-      await _withFavorites(schoolOnly);
-      await runChecks(_EveningApi(), DateTime(2026, 10, 20, 13, 20), bundles: FileBundles());
+      // The school (leaves 13:30) with stops that have bus 10 home in 8 minutes: only the rule
+      // keeps the note away. The same place as a work place is the control.
+      final school = schoolOnly.places[PlaceKind.school]!;
+      Favorites at(PlaceKind kind) => schoolOnly.copyWith(places: {
+            PlaceKind.home: schoolOnly.places[PlaceKind.home]!,
+            kind: Place(kind: kind, stops: const [fullertonSq], address: school.address, addrLat: 1.2841, addrLng: 103.8514,
+                go: school.go, back: school.back),
+          });
+      await _withFavorites(at(PlaceKind.school));
+      await runChecks(_EveningApi((13, 20)), DateTime(2026, 10, 20, 13, 20), bundles: FileBundles());
       expect(notes(), isEmpty, reason: "a school may be a child's: never the rider's start");
+      await _withFavorites(at(PlaceKind.work));
+      await runChecks(_EveningApi((13, 20)), DateTime(2026, 10, 20, 13, 20), bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Work'));
+
+      // A place whose saved stop is on the wrong side of the road: a nearby stop with a direct bus is used.
+      rich.clear();
+      const wrongSide = BusStop(code: '85039', name: 'Opp Excelsior Gdns', road: 'Bedok Rd', lat: 1.324425, lng: 103.952986);
+      await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 20),
+          const Place(kind: PlaceKind.other, name: 'Customer', address: 'x', addrLat: 1.325011, addrLng: 103.95232, stops: [wrongSide])));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Customer'));
     });
 
     test('lunch: once at the time set on a work day, only when switched on, never on a day off', () async {

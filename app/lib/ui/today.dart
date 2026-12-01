@@ -263,17 +263,19 @@ class TodayPage extends ConsumerWidget {
         if (a.kind != AlertKind.rain || origin == null)
           FullWidth(child: AlertBanner(icon: _alertIcon(a.kind), text: a.text)),
       const FullWidth(child: DayPlanRow()),
-      if (publicHoliday != null)
+      // "No work or school trip today" only while there is none: a plan for today overrides the holiday.
+      if (publicHoliday != null && !commute)
         FullWidth(
           child: AlertBanner(
               icon: Icons.celebration_outlined, tone: AlertTone.info, text: s.publicHolidayToday(publicHoliday.name)),
         ),
-      if (schoolHoliday != null)
+      if (schoolHoliday != null && !commute)
         FullWidth(
           child: AlertBanner(
               icon: Icons.beach_access_outlined, tone: AlertTone.info, text: s.schoolHolidayToday(schoolHoliday.name)),
         ),
-      if (origin != null) _WeatherTiles(origin: origin),
+      // The readings are for where the shown trip starts: the phone's position on the way home from here.
+      if ((herePlace ?? origin) case final start?) _WeatherTiles(origin: start),
       if (tripSlot == TodayTripSlot.running && tripStop != null && habits.tripTo != null)
         TripBusCard(
           stop: tripStop,
@@ -373,9 +375,18 @@ class TodayPage extends ConsumerWidget {
                   ),
                   Text(s.greeting(now.hour), style: t.displayLarge),
                   const SizedBox(height: 18),
-                  if (origin != null)
+                  if (herePlace != null && home != null)
+                    // The way home from here: the weather where the phone is and at home.
+                    _HeroWeather(
+                      origin: herePlace,
+                      dest: home,
+                      kind: kind,
+                      tripMode: ref.watch(modeOverrideProvider)[plannedModeKey(herePlace, home)] ?? home.mode,
+                    )
+                  else if (origin != null)
                     _HeroWeather(
                       origin: origin,
+                      dest: dest,
                       kind: kind,
                       // The rain tip for the trip's mode, while the trip shows below.
                       tripMode: commute && dest != null && resting == null ? tripMode : null,
@@ -421,8 +432,11 @@ IconData _alertIcon(AlertKind k) => switch (k) {
 
 /// Weather for the trip, set in large type inside the hero.
 class _HeroWeather extends ConsumerWidget {
-  const _HeroWeather({required this.origin, required this.kind, this.tripMode});
+  const _HeroWeather({required this.origin, required this.kind, this.dest, this.tripMode});
   final Place origin;
+
+  /// Where the shown trip goes (null: no trip today).
+  final Place? dest;
   final CardKind kind;
 
   /// The mode of the trip shown under the card, for its rain tip; null when no trip shows.
@@ -431,9 +445,7 @@ class _HeroWeather extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
-    final fav = ref.watch(favoritesProvider);
-    final destPlace =
-        dayEnds(kind, fav, ref.watch(clockProvider).value ?? DateTime.now(), ref.watch(daysOffProvider)).to;
+    final destPlace = dest;
     final body = ref.watch(forecastProvider);
     final t = Theme.of(context).textTheme;
     final dim = t.bodyMedium;

@@ -1608,6 +1608,23 @@ void main() {
     expect(box.read(favoritesProvider).dayPlan, isNull);
   });
 
+  testWidgets('A plan on a public holiday shows the trip, without the banner that says there is none', (tester) async {
+    // Monday 9 Nov 2026, Deepavali (Observed).
+    final banner = _s.publicHolidayToday('Deepavali (Observed)');
+    await today(tester, DateTime(2026, 11, 9, 7, 30));
+    expect(find.textContaining(banner), findsOneWidget);
+    await pickPlan(tester, 'Work');
+    expect(find.byType(TripSection), findsOneWidget);
+    expect(find.textContaining(banner), findsNothing);
+  });
+
+  testWidgets('The weather above the way home from here is for where the phone is', (tester) async {
+    await today(tester, tuesdayEvening, at: customerSite);
+    // The weather card is private to today.dart: found by its type name.
+    final dynamic hero = tester.widget(find.byWidgetPredicate((w) => '${w.runtimeType}' == '_HeroWeather'));
+    expect(((hero.origin as Place).lat, (hero.dest as Place?)?.kind), (customerSite.lat, PlaceKind.home));
+  });
+
   testWidgets('A plan on a Saturday makes it a trip day', (tester) async {
     await today(tester, saturdayMorning);
     expect(find.byType(TripSection), findsNothing);

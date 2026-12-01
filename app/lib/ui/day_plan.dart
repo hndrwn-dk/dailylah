@@ -87,10 +87,12 @@ class DayPlanSheet extends ConsumerWidget {
     final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
     final today = dateOnly(now);
 
+    // The sheet closes at once and the save follows: a pop after a slow save could close
+    // whatever page was opened meanwhile.
     Future<void> pick(DayPlan? p) async {
-      final nav = Navigator.of(context);
-      await ref.read(favoritesProvider.notifier).setDayPlan(p);
-      nav.pop();
+      final notifier = ref.read(favoritesProvider.notifier);
+      Navigator.of(context).pop();
+      await notifier.setDayPlan(p);
     }
 
     bool same(Place a, Place? b) => b != null && a.lat == b.lat && a.lng == b.lng && a.name == b.name;
@@ -161,11 +163,14 @@ class DayPlanSheet extends ConsumerWidget {
             onTap: () async {
               final nav = Navigator.of(context);
               final notifier = ref.read(favoritesProvider.notifier);
+              // This sheet's own route: only it is closed, whatever else is open by then.
+              final sheet = ModalRoute.of(context);
               final hit = await nav.push<AddressHit>(
                 MaterialPageRoute(builder: (_) => AddressPickerPage(title: s.dayPlanSearch, places: true)),
               );
               // "Use my current location" is not a plan: a plan names a place, never a position.
               if (hit == null || hit.here) return;
+              if (sheet != null && sheet.isActive) nav.removeRoute(sheet);
               await notifier.setDayPlan(DayPlan(
                 day: today,
                 kind: DayPlanKind.place,
@@ -178,7 +183,6 @@ class DayPlanSheet extends ConsumerWidget {
                   addrLng: hit.lng,
                 ),
               ));
-              nav.pop();
             },
           ),
           if (plan != null)
