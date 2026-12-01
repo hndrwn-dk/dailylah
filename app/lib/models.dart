@@ -835,6 +835,10 @@ class TripStep {
 
   bool get isRide => kind != StepKind.walk;
 
+  /// A change between two buses at the same stop: a walk step of no distance there, so the bus
+  /// after it is waited for (Bus arriving) before it is ridden (Wake me).
+  bool get isChange => kind == StepKind.walk && from.isNotEmpty && from == to;
+
   Map<String, dynamic> toJson() => {
         'k': kind.name,
         'f': from,

@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:dailylah/data.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/api.dart';
-import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, offsetMetres, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
+import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, legLive, offsetMetres, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/mrt_ride.dart';
@@ -176,6 +176,31 @@ class GpsApi extends FakeApi {
             'ServiceNo': '858A',
             'NextBus': {'EstimatedArrival': at(9), 'Load': 'SEA', 'Latitude': '0.0', 'Longitude': '0.0', 'Monitored': 0},
           },
+        ],
+      },
+    };
+  }
+}
+
+/// Live 966 and 857 at every stop, against the real clock as parsed.
+class _LegsApi extends FakeApi {
+  /// The 857's arrivals, as served below: only the third reaches past the ride to the change.
+  static const etas857 = [
+    BusEta(service: '857', minutes: 1, load: 'SEA'),
+    BusEta(service: '857', minutes: 2, load: 'SEA'),
+    BusEta(service: '857', minutes: 40, load: 'SEA'),
+  ];
+
+
+  @override
+  Future<Map<String, dynamic>> busArrival(String stopCode) async {
+    Map<String, dynamic> bus(int min) =>
+        {'EstimatedArrival': DateTime.now().add(Duration(minutes: min, seconds: 20)).toIso8601String(), 'Load': 'SEA'};
+    return {
+      'data': {
+        'Services': [
+          {'ServiceNo': '966', 'NextBus': bus(5), 'NextBus2': bus(14)},
+          {'ServiceNo': '857', 'NextBus': bus(1), 'NextBus2': bus(2), 'NextBus3': bus(40)},
         ],
       },
     };
@@ -1247,6 +1272,7 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Bus 966 ·'), findsNothing);
     // I'm leaving keeps no stop: the nearest stop's board would only say "No direct bus".
+    final second2 = tester.widget<TransitOptionsCard>(find.byType(TransitOptionsCard)).options[1];
     final leave = find.text("I'm leaving");
     await tester.ensureVisible(leave);
     await settle(tester);
@@ -1254,8 +1280,10 @@ void main() {
     await settle(tester);
     expect(box.read(habitsProvider).tripStart, isNotNull);
     expect(box.read(habitsProvider).tripStop, isNull);
+    // The planner now follows the running trip: its steps, not a fresh plan from here.
+    expect(find.byType(TripStepsCard), findsOneWidget);
+    expect(find.byType(TransitOptionsCard), findsNothing);
     // It keeps the steps of the way that was open (option 2), starting at the first.
-    final second2 = tester.widget<TransitOptionsCard>(find.byType(TransitOptionsCard)).options[1];
     final h = box.read(habitsProvider);
     expect([for (final st in h.tripSteps) if (st.isRide) st.service], [for (final r in second2.rides) r.service]);
     expect(h.tripStepIndex, 0);
@@ -1362,6 +1390,78 @@ void main() {
     await tester.tap(find.text(_s.undo));
     await settle(tester);
     expect(box.read(habitsProvider).tripSteps.map((st) => st.service), slow.map((st) => st.service));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Ways with changes show live times on every bus leg, and a tap opens Where\'s my bus?', (tester) async {
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(ProviderScope(
+      retry: noRetry,
+      overrides: [
+        toiletsProvider.overrideWith((ref) async => harnessToilets),
+        initialFavoritesProvider.overrideWithValue(householdFavorites),
+        apiProvider.overrideWithValue(_LegsApi()),
+        bundleRepoProvider.overrideWithValue(FileBundles()),
+        clockProvider.overrideWith((ref) => Stream.value(tuesdayMorning)),
+      ],
+      child: const DailyLahApp(),
+    ));
+    await settle(tester);
+    final box = containerOf(tester);
+    Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
+    await settle(tester);
+    box.read(goAdhocFromProvider.notifier).state =
+        const Place(kind: PlaceKind.other, name: 'Marine Parade', address: 'Marine Parade', addrLat: 1.3050, addrLng: 103.9085);
+    box.read(goAdhocDestProvider.notifier).state = const Place(
+        kind: PlaceKind.other, name: 'ST Engineering Hub', address: 'ST Engineering Hub', addrLat: 1.3917, addrLng: 103.8480);
+    box.read(goFromKeyProvider.notifier).state = 'adhoc';
+    box.read(goKeyProvider.notifier).state = 'adhoc';
+    await settle(tester);
+    // Option 1 is open: walk, 966 from Opp D'Ecosia, then 857 at the change.
+    final way = tester.widget<TransitOptionsCard>(find.byType(TransitOptionsCard)).options.first;
+    expect(way.rides.map((r) => r.service), ['966', '857']);
+    final i857 = way.legs.indexWhere((l) => l.service == '857');
+    final reach = way.minutesBefore(i857);
+    // The first bus as it comes now; the 857 that fits when the rider gets to the change.
+    final first = find.text(_s.legLiveFirst('966', 5, 14));
+    expect(first, findsOneWidget);
+    final v = legLive(_LegsApi.etas857, '857', reach);
+    expect(v.catchIn, 40, reason: 'the third bus: LTA gives three and the change is reached after the first two');
+    expect(find.text(_s.legLiveLater(reach, '857', v.wait!)), findsOneWidget);
+    // TalkBack can tap the line too.
+    final semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(find.bySemanticsLabel(_s.legLiveFirst('966', 5, 14))), isSemantics(hasTapAction: true));
+    semantics.dispose();
+    await tester.ensureVisible(first);
+    await settle(tester);
+    await tester.tap(first);
+    await settle(tester);
+    expect(find.byType(WhereBusSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('With direct buses, Ways with changes leaves out a way of one bus and no change', (tester) async {
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    Navigator.of(tester.element(find.byType(TodayPage))).push(MaterialPageRoute<void>(builder: (_) => const TripPlannerPage()));
+    await settle(tester);
+    // At Opp St. Andrew's Village, where the 857 goes straight to ST Engineering.
+    const from = Place(kind: PlaceKind.other, name: "Opp St. Andrew's Village", address: 'x', addrLat: 1.328651, addrLng: 103.86616);
+    const to = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', address: 'y', addrLat: 1.3917, addrLng: 103.8480);
+    box.read(goAdhocFromProvider.notifier).state = from;
+    box.read(goAdhocDestProvider.notifier).state = to;
+    box.read(goFromKeyProvider.notifier).state = 'adhoc';
+    box.read(goKeyProvider.notifier).state = 'adhoc';
+    await settle(tester);
+    expect(find.text(_s.fromStop("Opp St. Andrew's Village")), findsOneWidget);
+    // The search finds the 857 on its own too; the card shows only ways that change.
+    final ways = box.read(tripWaysProvider((from.lat, from.lng, to.lat, to.lng)));
+    expect(ways.any((o) => o.changes == 0), isTrue);
+    for (final card in tester.widgetList<TransitOptionsCard>(find.byType(TransitOptionsCard))) {
+      expect(card.options.every((o) => o.changes > 0), isTrue);
+    }
     expect(tester.takeException(), isNull);
   });
 

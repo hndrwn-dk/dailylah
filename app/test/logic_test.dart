@@ -597,6 +597,27 @@ void main() {
     expect(tripStops(home.stops, all, BusRoutes.empty, home, work).stops.length, 2);
   });
 
+  test('a bus leg of a way with changes takes the live time that fits when the rider is there', () {
+    const etas = [
+      BusEta(service: '857', minutes: 2, load: 'SEA'),
+      BusEta(service: '966', minutes: 4, load: 'SEA'),
+      BusEta(service: '857', minutes: 24, load: 'SEA'),
+      BusEta(service: '857', minutes: 37, load: 'SEA'),
+    ];
+    // The first bus, 3 min walk away: the 966 in 4 min, nothing after it.
+    final first = legLive(etas, '966', 3);
+    expect((first.catchIn, first.next, first.wait), (4, null, 1));
+    // After a change reached in ~21 min: the 857 in 2 min is gone by then; the one in 24 is 3 min after.
+    final later = legLive(etas, '857', 21);
+    expect((later.catchIn, later.next, later.wait), (24, 37, 3));
+    // Live times reach about half an hour: further ahead there is none to fit.
+    final far = legLive(etas, '857', 40);
+    expect((far.any, far.catchIn), (true, null));
+    expect(legLive(etas, '15', 0).any, isFalse);
+    expect(const S().legLiveFirst('966', 4, 12), '966 in 4 min · then 12\u00A0min');
+    expect(const S().legLiveLater(21, '857', 3), contains('857 ~3'));
+  });
+
   group('start stops from a rough GPS fix', () {
     // Reported: standing at Opp D'Ecosia for Icon@Changi, the fix landed on Marine Parade Rd and
     // the trip showed Tao Nan Sch (bus 15, 11 stops) and CHIJ Katong Convent instead of the stop

@@ -403,6 +403,7 @@ class S {
   String get stepsTitle => 'Your trip, step by step';
   String stepOf(int i, int n) => 'Step $i of $n';
   String stepWalkTo(String place) => noOrphan('Walk to $place');
+  String stepChangeAt(String stop) => noOrphan('Change at $stop');
   String get stepWalkEnd => 'Walk the rest of the way';
   String stepBus(String service, String to) => noOrphan('Bus $service to $to');
   String stepTrain(String line, String to) => noOrphan('$line to $to');
@@ -432,6 +433,14 @@ class S {
       noOrphan('$line · ${stops == 1 ? '1 stop' : '$stops stops'} to $to');
   String transitFrom(String name) => noOrphan('From $name');
   String transitNoTimes(String service) => noOrphan('No times for bus $service at this stop right now.');
+  /// Live times on a bus leg of a way with changes (`legLive`).
+  String legLiveFirst(String service, int minutes, int? next) =>
+      noOrphan('${minutes <= 0 ? '$service arriving' : '$service in $minutes min'}${next == null ? '' : ' · then $next min'}');
+  String legLiveLater(int reach, String service, int wait) =>
+      noOrphan('At the stop in ~$reach min · ${wait <= 0 ? '$service due then' : '$service ~$wait min after'}');
+  String legLiveTooFar(int reach, String service) =>
+      noOrphan('At the stop in ~$reach min · no live time for $service that far ahead');
+  String legNoTimes(String service) => noOrphan('No times for $service right now');
   String transitOptionLabel(int i, int walkMinutes, String summary, int minutes) =>
       'Option $i: ${walkMinutes > 0 ? 'walk $walkMinutes min, then ' : ''}$summary, about $minutes minutes';
   String get noDirectBus => 'No direct bus from this stop. Check the full route in Google Maps.';
@@ -444,6 +453,15 @@ class S {
   String get tooSoon => 'Too soon';
   String leaveInHead(String service, int minutes) => noOrphan(
       minutes == 0 ? 'Leave now to catch $service' : 'Leave in $minutes min to catch $service');
+  /// At the stop already: nothing to leave for, only the bus to wait for.
+  String atStopHead(String service, int minutes) =>
+      noOrphan(minutes <= 0 ? '$service is arriving' : '$service in $minutes min');
+  String get atStopLine => "You're at the stop";
+  /// A bell while Wake me runs for another bus.
+  String wakeSwitchTitle(String service) => 'Watch $service instead?';
+  String wakeSwitchBody(String wakeService) =>
+      'Wake me is on for bus $wakeService. Watching this bus turns Wake me off.';
+  String get wakeSwitchOk => 'Watch this bus';
   // No-break spaces: a wrap comes after the "·" and "bus in 11 min" moves on as a whole.
   String walkToStopThenBus(int walk, int bus) => walk == 0
       ? "You're at the stop\u00A0· bus\u00A0in\u00A0$bus\u00A0min"
@@ -1144,7 +1162,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        "Plan a trip from your current location: the bus stop with the shortest ride now comes first, not just the nearest one, and a rough first GPS fix waits a few seconds for a better one. Tap Current location again to read your position anew. New Change stop on the bus card: pick any nearby stop with a direct bus.",
+        "Trips with changes: each bus now shows its live time inside Ways with changes, and a bus after a change shows the one that fits when you get there. At a change DailyLah waits with you for the next bus (live countdown and alert) before Wake me starts. While the trip runs, Plan a trip shows your steps instead of a new plan. At the stop it says \"857 in 4 min\", not \"Leave in\". A bell asks before turning off Wake me for another bus.",
       ];
 
   // about

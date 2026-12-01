@@ -79,22 +79,33 @@ void main() {
         .first;
     final steps = stepsOf(option);
 
-    test('one step per leg, in order, with its values', () {
-      expect(steps, hasLength(option.legs.length));
-      expect(steps.map((s) => s.kind), [StepKind.walk, StepKind.bus, StepKind.bus, StepKind.walk]);
+    test('one step per leg, in order, with its values, and a change step between two buses', () {
+      // Walk, 966, change at Opp St. Andrew's Village, 857, walk.
+      expect(steps, hasLength(option.legs.length + 1));
+      expect(steps.map((s) => s.kind), [StepKind.walk, StepKind.bus, StepKind.walk, StepKind.bus, StepKind.walk]);
       expect(steps.map((s) => s.service).whereType<String>(), ['966', '857']);
       expect(steps[1].from, option.legs[1].from);
       expect(steps[1].stops, option.legs[1].stops);
+      final change = steps[2];
+      expect(change.isChange, isTrue);
+      expect((change.from, change.to, change.minutes, change.metres), (steps[1].to, steps[3].from, 0, 0.0));
+      expect(stepLabel(const S(), change), "Change at Opp St. Andrew's\u00A0Village");
+      expect(steps.where((s) => s.isChange), hasLength(1));
+      // At the change the 857 is waited for (Bus arriving), then ridden (Wake me); the step button
+      // says I'm on 857.
+      expect(navToolFor(steps, 2), (tool: NavTool.watchBus, at: 3));
+      expect(navToolFor(steps, 3), (tool: NavTool.wake, at: 3));
+      expect(stepAction(steps, 2), StepAction.onBus);
     });
 
     test('minutes left, the next step and the next ride', () {
       expect(remainingMinutes(steps, 0), option.minutes);
-      expect(remainingMinutes(steps, 3), steps[3].minutes);
+      expect(remainingMinutes(steps, 4), steps[4].minutes);
       expect(stepAfter(steps, 0), 1);
-      expect(stepAfter(steps, 3), 3);
+      expect(stepAfter(steps, 4), 4);
       expect(nextRideIndex(steps, 0), 1);
-      expect(nextRideIndex(steps, 2), 2);
-      expect(nextRideIndex(steps, 3), isNull);
+      expect(nextRideIndex(steps, 2), 3);
+      expect(nextRideIndex(steps, 4), isNull);
       expect(remainingMinutes(const [], 0), 0);
     });
   });
