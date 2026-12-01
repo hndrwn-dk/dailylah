@@ -618,6 +618,19 @@ void main() {
     expect(const S().legLiveLater(21, '857', 3), contains('857 ~3'));
   });
 
+  test('day plan round-trips, older saves have none, a broken one is dropped', () {
+    const customer = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', addrLat: 1.3917, addrLng: 103.8480);
+    final fav = const Favorites().copyWith(dayPlan: DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.place, place: customer));
+    final back = Favorites.fromJson(fav.toJson()).dayPlan!;
+    expect((back.day, back.kind, back.place!.lat, back.place!.name), (DateTime(2026, 12, 1), DayPlanKind.place, 1.3917, 'ST Engineering Hub'));
+    expect(Favorites.fromJson(const {}).dayPlan, isNull);
+    expect(Favorites.fromJson(const {'dp': {'d': 'x', 'k': 'boat'}}).dayPlan, isNull);
+    expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'place'}}).dayPlan, isNull, reason: 'a place plan needs its place');
+    expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'home'}}).dayPlan!.kind, DayPlanKind.home);
+    expect(fav.copyWith(clearDayPlan: true).dayPlan, isNull);
+    expect(fav.copyWith(theme: 'dark').dayPlan, isNotNull);
+  });
+
   group('start stops from a rough GPS fix', () {
     // Reported: standing at Opp D'Ecosia for Icon@Changi, the fix landed on Marine Parade Rd and
     // the trip showed Tao Nan Sch (bus 15, 11 stops) and CHIJ Katong Convent instead of the stop
