@@ -174,7 +174,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   });
 
   // Rain: only in the hour before the usual departure, once per window, max 3 a day.
-  final origin = fav.places[originFor(kind, fav, now, off)];
+  // Today's trip ends follow the plan for today (the office, another place, or none at home).
+  final ends = dayEnds(kind, fav, now, off);
+  final origin = ends.from;
   await guard(() async {
     final body = await api.forecast();
     // Warm the app's cache, so opening the app shows this right away.
@@ -185,8 +187,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final (goAt, backAt) = commuteTimes(fav, now);
     final leave = kind == CardKind.morning ? goAt : backAt;
     // No destination on a public holiday or day off: only the forecast at home counts.
-    final dest = destinationFor(kind, fav, now, off);
-    final destPlace = dest == null ? null : fav.places[dest];
+    final destPlace = ends.to;
     final checkPlaces = <Place>[
       if (origin != null) origin,
       if (destPlace != null) destPlace,
@@ -209,7 +210,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     if (kind != CardKind.morning || origin == null) return;
     final (goAt, _) = commuteTimes(fav, now);
     if (!inLeaveWindow(now, goAt)) return;
-    if (off.publicOn(now) != null) {
+    // A day the rider planned (a customer visit on a holiday) keeps its leave-by.
+    if (off.publicOn(now) != null && todayPlan(fav, now) == null) {
       if (!fav.leaveAlerts || quiet || await log.alreadySent('holiday:$day')) return;
       final eventsRaw = await repo.load('events');
       final note = holidayNote(s, fav, now, off,
@@ -226,8 +228,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       return;
     }
     final remind = fav.leaveAlerts && !quiet && !await log.alreadySent('leave:$day');
-    final dest = destinationFor(kind, fav, now, off);
-    final to = dest == null ? null : fav.places[dest];
+    final to = ends.to;
     final stops = usableStops(origin);
     if (to == null || stops.isEmpty) return;
     final routesRaw = await repo.load('bus_routes');
@@ -253,6 +254,37 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       }
       await showNote(leaveNote(s, lb, usualMinutes: usual), s: s);
       await log.markSent('leave:$day');
+      return;
+    }
+  });
+
+  // Leave for home: one note near the usual time to leave, from today's place (the office, or the
+  // place picked on Today), for the first bus worth leaving for. Never from a position, never
+  // from a school (it may be a child's), none when working from home.
+  await guard(() async {
+    final from = ends.from, to = ends.to;
+    if (kind != CardKind.evening || from == null || to == null || !noteFromPlace(ends.spent)) return;
+    if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, commuteTimes(fav, now).$2)) return;
+    if (await log.alreadySent('home:$day')) return;
+    final routesRaw = await repo.load('bus_routes');
+    final stopsRaw = await repo.load('bus_stops');
+    if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
+    final routes = BusRoutes.fromBundle(routesRaw);
+    final all = [for (final r in stopsRaw) BusStop.fromBundle(r as Map<String, dynamic>)];
+    final destStops = destinationStops(to, all);
+    // A searched place has no stops of its own: the nearby ones with a direct bus.
+    final saved = usableStops(from);
+    final stops = saved.isNotEmpty ? saved : tripStops(const [], all, routes, from, to).stops;
+    for (final st in stops) {
+      final services = tripRides(routes, st, to, destStops).keys.toSet();
+      if (services.isEmpty) continue;
+      final etas = groupEtas(parseBusArrival(await api.busArrival(st.code), now));
+      final walk = walkMinutesTo(distanceMeters(from.lat, from.lng, st.lat, st.lng));
+      final lb = leaveBy(etas, services, walk);
+      if (lb == null || lb.leaveIn > 10) continue;
+      final name = from.kind == PlaceKind.other && (from.name?.isNotEmpty ?? false) ? from.name! : s.placeLabel(from.kind.name);
+      await showNote(homeNote(s, lb, placeName: name), s: s);
+      await log.markSent('home:$day');
       return;
     }
   });
@@ -480,9 +512,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
 /// (`planBBus`), from the bundles; null when there is no trip today.
 Future<({String line, String bus})?> _planBBus(BundleRepository repo, Favorites fav, CardKind kind, DateTime now,
     DaysOff off, Map<String, dynamic> trainAlerts, List<String> disruptedLines) async {
-  final from = fav.places[originFor(kind, fav, now, off)];
-  final dest = destinationFor(kind, fav, now, off);
-  final to = dest == null ? null : fav.places[dest];
+  final (:from, :to, spent: _) = dayEnds(kind, fav, now, off);
   if (from == null || to == null) return null;
   final stationsRaw = await repo.load('mrt_stations');
   final routesRaw = await repo.load('bus_routes');

@@ -607,6 +607,11 @@ class S {
       ? 'Leave now to catch $service ($walk min walk)'
       : 'Leave in $minutes min to catch $service ($walk min walk)';
   String get leaveTitle => 'Time to go';
+  String get sampleCustomer => 'ST Engineering Hub';
+  /// The evening note: time to leave today's place for home.
+  String homeNoteTitle(String place, int minutes) =>
+      noOrphan(minutes <= 0 ? 'Leave $place now' : 'Leave $place in $minutes min');
+  String homeNoteBody(String line) => 'For home: $line';
   String wakeMeAt(String stop) => 'Wake me before $stop';
   String get wakeTitle => 'Wake me at my stop';
   String wakeRiding(String service, String stop) => 'On bus $service to $stop';

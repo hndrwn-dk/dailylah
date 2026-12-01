@@ -4769,6 +4769,18 @@ RichNote leaveNote(S s, LeaveBy lb, {int id = 9, String? placeName, int? usualMi
   );
 }
 
+/// The evening note: the bus to leave for from today's place ([placeName]) to go home.
+RichNote homeNote(S s, LeaveBy lb, {required String placeName}) => RichNote(
+      id: 26,
+      title: s.homeNoteTitle(placeName, lb.leaveIn),
+      body: s.homeNoteBody(s.leaveIn(lb.service, lb.leaveIn, lb.walk)),
+      pills: [
+        NotePill(lb.service, PillTone.board),
+        NotePill(lb.leaveIn == 0 ? s.leaveNowPill : s.leaveInPill(lb.leaveIn), PillTone.teal),
+      ],
+      link: _todayLink,
+    );
+
 /// Disrupted lines ([bad], not empty). With a [planB] (from [planBBus]) the line pill and the
 /// text are those of the trip's line the bus goes around; otherwise the first disrupted line.
 RichNote mrtNote(S s, List<LineStatus> bad, {({String line, String bus})? planB}) {
@@ -5136,6 +5148,7 @@ List<RichNote> sampleNotes(S s) => [
             pick: LunchPick(Hawker(id: '', name: s.sampleHawkerAlt, address: '', lat: 0, lng: 0), 250, starred: true)),
         busNearNote(s, service: '197', stop: s.sampleStop, to: s.placeLabel('work'), minutes: 2, load: 'SEA'),
         betterWayNote(s, first: '70', rides: '70 > 854', saved: 8),
+        homeNote(s, const LeaveBy('857', 6, 2), placeName: s.sampleCustomer),
       ])
         n.asSample(s.exampleTitle(n.title)),
     ];

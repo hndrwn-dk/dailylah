@@ -717,6 +717,15 @@ void main() {
       expect(homeFromHere(CardKind.evening, const Favorites(), eve, at: null, here: far), isFalse);
     });
 
+    test('the evening note: leave today\'s place for home', () {
+      final n = homeNote(const S(), const LeaveBy('857', 6, 2), placeName: 'ST Engineering Hub');
+      expect((n.id, n.title), (26, 'Leave ST Engineering Hub in 6\u00A0min'));
+      expect(n.pills.first.text, '857');
+      expect(homeNote(const S(), const LeaveBy('857', 0, 2), placeName: 'Work').title, 'Leave Work\u00A0now');
+      expect(sampleNotes(const S()).map((x) => x.id).toSet(), hasLength(sampleNotes(const S()).length));
+      expect(sampleNotes(const S()).any((x) => x.id == 126), isTrue);
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);
@@ -3294,7 +3303,7 @@ void main() {
     test('sampleNotes has every alert under its own id', () {
       final notes = sampleNotes(s);
       // Their own ids (the alert's id + 100), so a sample never replaces a real alert in the shade.
-      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125]);
+      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126]);
       expect(notes.every((n) => n.pills.isNotEmpty && n.pills.length <= 3), isTrue);
       // A sample must not read like a real disruption or haze warning.
       expect(notes.every((n) => n.title.startsWith('Example: ')), isTrue);
