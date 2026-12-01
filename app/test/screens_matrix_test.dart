@@ -26,6 +26,7 @@ import 'package:dailylah/ui/setup.dart';
 import 'package:dailylah/ui/stop_picker.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/toilets.dart';
+import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/ui/trip.dart';
 import 'package:dailylah/ui/wake.dart';
 import 'package:flutter/material.dart';
@@ -157,6 +158,8 @@ final Map<String, Widget Function()> _pages = {
           to: householdFavorites.places[PlaceKind.work]!,
         ),
       ),
+  'Day plan': () => const Scaffold(body: DayPlanSheet()),
+  'Working from home': () => const Scaffold(body: Column(children: [DayPlanRow(), WfhCard()])),
   // Opp D'Ecosia to Icon@Changi: several nearby stops with a direct bus.
   'Change stop': () => const Scaffold(
         body: StopChoiceSheet(

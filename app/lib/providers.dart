@@ -44,6 +44,10 @@ class FavoritesNotifier extends Notifier<Favorites> {
       update((f) => f.copyWith(places: {...f.places}..remove(kind)));
 
   /// Remembers the line picked for a trip; null goes back to the usual route.
+  /// The plan for today picked on Today (null: back to the usual day).
+  Future<void> setDayPlan(DayPlan? plan) =>
+      update((f) => plan == null ? f.copyWith(clearDayPlan: true) : f.copyWith(dayPlan: plan));
+
   Future<void> setMrtLine(String routeKey, String? line) => update((f) {
         final m = {...f.mrtLines}..remove(routeKey);
         if (line != null) {
@@ -574,6 +578,10 @@ final incidentsProvider = FutureProvider.autoDispose((ref) => ref.watch(apiProvi
 /// elsewhere or location is not allowed. Set by the shell when the app opens; memory only.
 final phoneAtProvider = StateProvider<PlaceKind?>((ref) => null);
 
+/// Where the phone was when the app was opened or came back (read once, like [phoneAtProvider]).
+/// Memory only: never stored, never sent. Null without location.
+final phoneHereProvider = StateProvider<({double lat, double lng})?>((ref) => null);
+
 /// "Show my trip anyway" on Today's "you're there" card, until the app is next opened.
 final showTripAnywayProvider = StateProvider<bool>((ref) => false);
 
@@ -806,7 +814,7 @@ final widgetDataProvider = Provider.autoDispose<Map<String, String>>((ref) {
   final fav = ref.watch(favoritesProvider);
   if (!fav.isSetUp) return const {};
   final now = nowOf(ref);
-  final origin = fav.places[originFor(cardFor(now, fav), fav, now, ref.watch(daysOffProvider))];
+  final origin = dayEnds(cardFor(now, fav), fav, now, ref.watch(daysOffProvider)).from;
   final forecast = ref.watch(forecastProvider).value;
   final train = ref.watch(trainAlertsProvider).value;
   return widgetData(

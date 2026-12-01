@@ -668,6 +668,17 @@ class S {
       ? 'Your trip is hidden while you are here.'
       : 'You usually leave at $leaveAt. Your trip home shows up an hour before.';
   String get showTripAnyway => 'Show my trip anyway';
+  String atPlaceNamed(String name) => noOrphan('Have a good day at $name');
+  // The plan for today (Today's row and its sheet).
+  String dayPlanRow(String what) => 'Today: $what';
+  String get dayPlanHome => 'Working from home';
+  String get dayPlanDayOff => 'Day off';
+  String get dayPlanTitle => 'Where are you today?';
+  String get dayPlanSub => 'DailyLah shows the trip and the reminders for this place, until midnight.';
+  String get dayPlanSearch => 'Search for a place';
+  String get dayPlanUsual => 'Back to my usual day';
+  String get wfhCardTitle => 'Working from home today';
+  String get wfhCardSub => 'No commute and no leave reminders today.';
   String get wakeStop => 'Stop';
   String get wakeDone => 'Done';
 

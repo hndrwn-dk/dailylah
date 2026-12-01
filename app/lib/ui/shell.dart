@@ -101,6 +101,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   /// (never asks); the position is compared on the phone and not kept.
   Future<void> _locate() async {
     PlaceKind? at;
+    ({double lat, double lng})? here;
     try {
       final perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.always || perm == LocationPermission.whileInUse) {
@@ -109,6 +110,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         );
         if (!mounted) return;
         at = savedPlaceAt(ref.read(favoritesProvider), pos.latitude, pos.longitude);
+        here = (lat: pos.latitude, lng: pos.longitude);
         // A trip still being timed to a place picked in the planner ends there too.
         await ref.read(habitsProvider.notifier).arrivedNear(pos.latitude, pos.longitude, DateTime.now());
         if (!mounted) return;
@@ -118,6 +120,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     }
     if (!mounted) return;
     ref.read(phoneAtProvider.notifier).state = at;
+    // Kept in memory for this open only: Today's greeting at a planned place and the way home from here.
+    ref.read(phoneHereProvider.notifier).state = here;
     if (at != null) await ref.read(habitsProvider.notifier).arrivedAt(at, DateTime.now());
   }
 
@@ -133,6 +137,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     // Where the phone was before it went away says nothing about now.
     if (_awaySince case final since? when DateTime.now().difference(since) >= liveRefreshAfter) {
       ref.read(phoneAtProvider.notifier).state = null;
+      ref.read(phoneHereProvider.notifier).state = null;
     }
     ref.read(showTripAnywayProvider.notifier).state = false;
     _locate();

@@ -282,7 +282,7 @@ DayEnds dayEnds(CardKind kind, Favorites fav, DateTime now, [DaysOff off = const
   return kind == CardKind.morning ? (from: home, to: spent, spent: spent) : (from: spent, to: home, spent: spent);
 }
 
-/// The evening note may say "leave <place>": only for the work place or a place the rider picked.
+/// The evening note may say "leave" with a place name: only for the work place or a place the rider picked.
 /// A school place can be a child's school, so it never names where the rider is.
 bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.school;
 
@@ -383,14 +383,27 @@ const leaveSoonMinutes = 60;
 /// place: the trip's destination (arrived at work, or back home), or still at work or school on
 /// the evening card more than [leaveSoonMinutes] before the usual time to leave. Null shows the trip.
 PlaceKind? restingAt(CardKind kind, Favorites fav, DateTime now, PlaceKind? at, [DaysOff off = const DaysOff()]) {
-  final place = commutePlace(fav, now, off);
-  if (at == null || place == null) return null;
-  if (at == destinationFor(kind, fav, now, off)) return at;
-  if (kind == CardKind.evening && at == place.kind) {
-    final back = place.back ?? fav.leaveWork;
-    if (now.hour * 60 + now.minute < back.minutes - leaveSoonMinutes) return at;
+  final ends = dayEnds(kind, fav, now, off);
+  final place = ends.spent;
+  if (at == null || place == null || ends.to == null) return null;
+  if (ends.to!.kind != PlaceKind.other && at == ends.to!.kind) return at;
+  if (kind == CardKind.evening && place.kind != PlaceKind.other && at == place.kind) {
+    if (now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes) return at;
   }
   return null;
+}
+
+/// The place Today greets ([restingAt]), as a place: also today's planned place when it is not a
+/// saved Home, Work or School and the phone ([here], this open's position) is within
+/// [arrivedMetres] of it, on the morning card or until [leaveSoonMinutes] before the time to leave.
+Place? restingPlace(CardKind kind, Favorites fav, DateTime now,
+    {required PlaceKind? at, required ({double lat, double lng})? here, DaysOff off = const DaysOff()}) {
+  if (restingAt(kind, fav, now, at, off) case final k?) return fav.places[k];
+  final spent = dayPlace(fav, now, off);
+  if (spent == null || spent.kind != PlaceKind.other || here == null) return null;
+  if (distanceMeters(here.lat, here.lng, spent.lat, spent.lng) > arrivedMetres) return null;
+  if (kind == CardKind.morning) return spent;
+  return now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes ? spent : null;
 }
 
 /// Minutes to log for a running trip that ends because the phone was found at its destination, or
@@ -879,8 +892,8 @@ List<TodayAlert> todayAlerts({
   }
 
   if (forecast != null) {
-    final dest = destinationFor(kind, fav, now, off);
-    final candidates = [fav.places[originFor(kind, fav, now, off)], if (dest != null) fav.places[dest]];
+    final ends = dayEnds(kind, fav, now, off);
+    final candidates = [ends.from, if (ends.to != null) ends.to];
     for (final p in candidates) {
       if (p == null) continue;
       final f = forecastNear(forecast, p.lat, p.lng);

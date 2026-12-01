@@ -685,6 +685,21 @@ void main() {
       expect(dayPlace(onlySchool.copyWith(dayPlan: DayPlan(day: dateOnly(sat), kind: DayPlanKind.office)), sat)?.kind, PlaceKind.school);
     });
 
+    test('the greeting at a planned place: there in the morning, until an hour before leaving', () {
+      final f = plan(DayPlanKind.place, tue, customer);
+      const there = (lat: 1.3917, lng: 103.8480), away = (lat: 1.3953, lng: 103.8480); // about 400 m north
+      expect(restingPlace(CardKind.morning, f, tue, at: null, here: there)?.name, 'ST Engineering Hub');
+      expect(restingPlace(CardKind.morning, f, tue, at: null, here: away), isNull);
+      expect(restingPlace(CardKind.morning, f, tue, at: null, here: null), isNull);
+      expect(restingPlace(CardKind.evening, f, DateTime(2026, 12, 1, 16), at: null, here: there)?.name, 'ST Engineering Hub');
+      expect(restingPlace(CardKind.evening, f, DateTime(2026, 12, 1, 17, 45), at: null, here: there), isNull);
+      // Back home on a customer day, and at the office on a plain day, as before.
+      expect(restingPlace(CardKind.evening, f, DateTime(2026, 12, 1, 19), at: PlaceKind.home, here: null)?.kind, PlaceKind.home);
+      expect(restingPlace(CardKind.morning, base, tue, at: PlaceKind.work, here: null)?.kind, PlaceKind.work);
+      // Working from home: nothing to hide, so no greeting.
+      expect(restingPlace(CardKind.evening, plan(DayPlanKind.home, tue), tue, at: PlaceKind.home, here: null), isNull);
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);
