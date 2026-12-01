@@ -124,7 +124,8 @@ feature, screen, provider or rule moves, appears or goes away.
   and line chips, "~N min"; the open one draws its legs as a route line like By MRT, `_LegStep`: walks dotted, a bus teal, a train in its line's colour, a dot at the start, each change and the end; "Times after the first bus or train are estimates"; under each bus leg of the open way its live times, `_LegLive`
   from `legLive`: the first bus as it comes now, a bus after a change as the arrival that fits when the rider gets to
   that stop, `TransitOption.minutesBefore`, from all three arrivals LTA gives, `legArrivalsProvider`; boards keep two,
-  `busArrivalProvider`, both parsed from one fetch, `busArrivalBodyProvider`, the one to invalidate; a tap opening
+  `busArrivalProvider`, both mapped from one fetch's state, `busArrivalBodyProvider`, the one to invalidate, so its
+  30 s refetch stays a refresh that keeps the rows on screen; tests `test/bus_arrival_provider_test.dart`; a tap opening
   Where's my bus?) replaces
   the "No direct bus" stop cards when no stop has a direct bus, followed by a live `TripBusCard` for the first bus
   of the best way (`_firstBusCard`: buses from its stop to the stop of the first change, `TripBusCard.legService`:

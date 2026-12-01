@@ -748,14 +748,16 @@ final busArrivalBodyProvider = FutureProvider.autoDispose.family<Map<String, dyn
   return ref.watch(apiProvider).busArrival(code);
 });
 
-/// Live arrivals for one stop: the next two buses of each service, for the boards.
-final busArrivalProvider = FutureProvider.autoDispose.family<List<BusEta>, String>((ref, code) async =>
-    parseBusArrival(await ref.watch(busArrivalBodyProvider(code).future), DateTime.now()));
+/// Live arrivals for one stop: the next two buses of each service, for the boards. Mapped from
+/// [busArrivalBodyProvider]'s state, so its 30 s refetch stays a refresh that keeps the last list
+/// on screen (a provider awaiting it would reload, and a board would show its spinner instead).
+final busArrivalProvider = Provider.autoDispose.family<AsyncValue<List<BusEta>>, String>((ref, code) =>
+    ref.watch(busArrivalBodyProvider(code)).whenData((body) => parseBusArrival(body, DateTime.now())));
 
 /// The same answer with all three buses LTA gives per service, for a bus after a change on a way
 /// with changes: the one that fits when the rider gets there may be the third (`legLive`).
-final legArrivalsProvider = FutureProvider.autoDispose.family<List<BusEta>, String>((ref, code) async =>
-    parseBusArrival(await ref.watch(busArrivalBodyProvider(code).future), DateTime.now(), perService: 3));
+final legArrivalsProvider = Provider.autoDispose.family<AsyncValue<List<BusEta>>, String>((ref, code) =>
+    ref.watch(busArrivalBodyProvider(code)).whenData((body) => parseBusArrival(body, DateTime.now(), perService: 3)));
 
 /// Crowd level per station on one line right now ('l', 'm', 'h'), for the MRT card.
 final stationCrowdProvider = FutureProvider.autoDispose.family<Map<String, String>, String>((ref, line) async {

@@ -227,8 +227,8 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 | `carparkLiveProvider` | `FutureProvider.autoDispose` | `lib/providers.dart` |
 | `taxiProvider` | `FutureProvider.autoDispose` | `lib/providers.dart` |
 | `busArrivalBodyProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
-| `busArrivalProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
-| `legArrivalsProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
+| `busArrivalProvider` | `Provider.autoDispose.family` | `lib/providers.dart` |
+| `legArrivalsProvider` | `Provider.autoDispose.family` | `lib/providers.dart` |
 | `stationCrowdProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
 | `crowdShareProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
 | `agentProvider` | `FutureProvider.autoDispose.family` | `lib/providers.dart` |
