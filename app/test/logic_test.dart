@@ -737,6 +737,20 @@ void main() {
       expect(widgetTrip(const S(), lunch, tue), startsWith('To Work'));
     });
 
+    test('a place saved with stops only: the app cannot tell the phone is not there', () {
+      const stopOnlyWork = Place(kind: PlaceKind.work, stops: [BusStop(code: '03011', name: 'Fullerton Sq', road: 'R', lat: 1.2856, lng: 103.8534)]);
+      const f = Favorites(places: {PlaceKind.home: home, PlaceKind.work: stopOnlyWork});
+      // In the office, 300 m from that stop: no "You're not at Work".
+      expect(homeFromHere(CardKind.evening, f, DateTime(2026, 12, 1, 18, 30), at: null, here: (lat: 1.2880, lng: 103.8520)), isFalse);
+    });
+
+    test("a plan for an earlier day is dropped when Favorites are next saved", () {
+      final stale = plan(DayPlanKind.place, tue, customer);
+      expect(withoutStalePlan(stale, wed).dayPlan, isNull);
+      expect(withoutStalePlan(stale, tue).dayPlan, isNotNull);
+      expect(identical(withoutStalePlan(base, wed), base), isTrue);
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);

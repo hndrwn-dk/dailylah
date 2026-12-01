@@ -255,6 +255,11 @@ DayPlan? todayPlan(Favorites fav, DateTime now) {
   return p != null && dateOnly(p.day) == dateOnly(now) ? p : null;
 }
 
+/// [fav] without a plan for an earlier day (the same object when there is none to drop): a plan is
+/// kept on the phone only until its day ends.
+Favorites withoutStalePlan(Favorites fav, DateTime now) =>
+    fav.dayPlan != null && todayPlan(fav, now) == null ? fav.copyWith(clearDayPlan: true) : fav;
+
 /// Today's plan says the day is spent at home.
 bool workingFromHome(Favorites fav, DateTime now) => todayPlan(fav, now)?.kind == DayPlanKind.home;
 
@@ -416,7 +421,10 @@ bool homeFromHere(CardKind kind, Favorites fav, DateTime now,
   bool near(Place p) => distanceMeters(here.lat, here.lng, p.lat, p.lng) <= arrivedMetres;
   if (near(home)) return false;
   final spent = dayPlace(fav, now, off);
-  return spent == null || !(at == spent.kind && spent.kind != PlaceKind.other) && !near(spent);
+  if (spent == null) return true;
+  // A place saved with stops only has no address to compare: the phone may well be there.
+  if (!spent.hasAddress) return false;
+  return !(at == spent.kind && spent.kind != PlaceKind.other) && !near(spent);
 }
 
 /// Minutes to log for a running trip that ends because the phone was found at its destination, or

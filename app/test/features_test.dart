@@ -1577,6 +1577,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('On the way home with the trip being timed, Today keeps that trip, not a new one from here', (tester) async {
+    final box = await today(tester, tuesdayEvening, at: customerSite);
+    expect(find.text(_s.homeFromHereWhy('Work')), findsOneWidget);
+    await tester.runAsync(() => box.read(habitsProvider.notifier).startTrip('work>home', tuesdayEvening,
+        mode: TravelMode.transit.name, to: householdFavorites.places[PlaceKind.home], stop: fullertonSq.code, bus: '10'));
+    await settle(tester);
+    expect(find.text(_s.homeFromHereWhy('Work')), findsNothing);
+    final trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.from.kind, trip.startsHere), (PlaceKind.work, false));
+    await tester.runAsync(() => box.read(habitsProvider.notifier).cancelTrip());
+    await settle(tester);
+  });
+
+  testWidgets("A school is never named as where the rider is: the way home from here, plainly", (tester) async {
+    final schoolOnly = householdFavorites.copyWith(places: {
+      for (final e in householdFavorites.places.entries)
+        if (e.key != PlaceKind.work) e.key: e.value,
+    });
+    await today(tester, tuesdayEvening, fav: schoolOnly, at: customerSite);
+    expect(find.text(_s.homeFromHere), findsOneWidget);
+    expect(find.text(_s.homeFromHereWhy('School')), findsNothing);
+    expect(find.text(_s.usePlannedTrip('School')), findsNothing);
+  });
+
+  testWidgets("Saving anything drops yesterday's plan from the phone", (tester) async {
+    final box = await today(tester, tuesdayMorning,
+        fav: householdFavorites.copyWith(dayPlan: DayPlan(day: DateTime(2026, 10, 19), kind: DayPlanKind.home)));
+    await tester.runAsync(() => box.read(favoritesProvider.notifier).setMrtLine('home>work', 'EWL'));
+    expect(box.read(favoritesProvider).dayPlan, isNull);
+  });
+
   testWidgets('A plan on a Saturday makes it a trip day', (tester) async {
     await today(tester, saturdayMorning);
     expect(find.byType(TripSection), findsNothing);

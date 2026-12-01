@@ -33,7 +33,8 @@ class FavoritesNotifier extends Notifier<Favorites> {
   Favorites build() => ref.watch(initialFavoritesProvider);
 
   Future<void> update(Favorites Function(Favorites) change) async {
-    state = change(state);
+    // A plan for an earlier day goes with the next save: it is kept only until its day ends.
+    state = withoutStalePlan(change(state), ref.read(clockProvider).value ?? DateTime.now());
     await ref.read(favoritesStoreProvider).save(state);
   }
 

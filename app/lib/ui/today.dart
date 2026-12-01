@@ -191,6 +191,8 @@ class TodayPage extends ConsumerWidget {
     final fromHere = here != null &&
         home != null &&
         !ref.watch(usePlannedTripProvider) &&
+        // A trip being timed keeps its own card and board: no new plan from a moving position.
+        ref.watch(habitsProvider.select((h) => h.tripStart == null)) &&
         homeFromHere(kind, fav, now, at: phoneAt, here: here, off: off);
     final herePlace =
         fromHere ? Place(kind: PlaceKind.other, name: s.hereNow, addrLat: here.lat, addrLng: here.lng) : null;
@@ -285,8 +287,13 @@ class TodayPage extends ConsumerWidget {
       if (herePlace != null)
         FullWidth(
           child: _FromHereLine(
-            text: spent == null ? s.homeFromHere : s.homeFromHereWhy(placeTitle(s.placeLabel, spent)),
-            action: spent == null ? null : s.usePlannedTrip(placeTitle(s.placeLabel, spent)),
+            // A school may be a child's: it is never named as where the rider is (or is not).
+            text: spent == null || spent.kind == PlaceKind.school
+                ? s.homeFromHere
+                : s.homeFromHereWhy(placeTitle(s.placeLabel, spent)),
+            action: spent == null || spent.kind == PlaceKind.school
+                ? null
+                : s.usePlannedTrip(placeTitle(s.placeLabel, spent)),
           ),
         ),
       if (herePlace != null && home != null)

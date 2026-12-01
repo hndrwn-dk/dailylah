@@ -105,7 +105,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `commuteTimes` in logic.dart). A plan for today (`DayPlan` in models.dart, `Favorites.dayPlan`, JSON `dp`, one date, not in
   the share code; `ui/day_plan.dart`: `DayPlanRow` first on Today, "Today: Work" with a down arrow, amber once picked, opens
   `DayPlanSheet`: the office, Working from home, the saved places, Search for a place, Back to my usual day;
-  `FavoritesNotifier.setDayPlan`) says where the day is spent, on any day: `todayPlan` (a plan for another day is ignored),
+  `FavoritesNotifier.setDayPlan`) says where the day is spent, on any day: `todayPlan` (a plan for another day is ignored, and dropped from the phone at the next save or background pass, `withoutStalePlan`),
   `dayPlace` (the planned place, else `commutePlace`; null at home), `workingFromHome` and `dayEnds` (the day's trip as
   two `Place`s: home to that place in the morning, back in the evening), which Today, the hero weather, `todayAlerts`,
   the widget (`widgetTrip`, `placeShortName`), lunch (`lunchPlace`) and the background pass read instead of

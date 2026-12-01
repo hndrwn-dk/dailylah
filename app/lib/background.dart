@@ -118,6 +118,11 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   final store = FavoritesStore();
   var fav = await store.load();
   if (!fav.isSetUp) return;
+  // A plan for an earlier day is dropped from the phone, also when the app is never opened.
+  if (!identical(withoutStalePlan(fav, now), fav)) {
+    fav = withoutStalePlan(fav, now);
+    await store.save(fav);
+  }
   await initNotifications();
   const s = S();
   final log = AlertLog(await SharedPreferences.getInstance());
