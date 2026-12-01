@@ -406,6 +406,19 @@ Place? restingPlace(CardKind kind, Favorites fav, DateTime now,
   return now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes ? spent : null;
 }
 
+/// Today's evening trip starts where the phone is ([here], this open's position) instead of at
+/// today's place: the phone is away from home (more than [arrivedMetres], and not [at] it) and
+/// away from today's place, on any day. Never in the morning, and never without a position.
+bool homeFromHere(CardKind kind, Favorites fav, DateTime now,
+    {required PlaceKind? at, required ({double lat, double lng})? here, DaysOff off = const DaysOff()}) {
+  final home = fav.places[PlaceKind.home];
+  if (kind != CardKind.evening || here == null || home == null || !home.hasAddress || at == PlaceKind.home) return false;
+  bool near(Place p) => distanceMeters(here.lat, here.lng, p.lat, p.lng) <= arrivedMetres;
+  if (near(home)) return false;
+  final spent = dayPlace(fav, now, off);
+  return spent == null || !(at == spent.kind && spent.kind != PlaceKind.other) && !near(spent);
+}
+
 /// Minutes to log for a running trip that ends because the phone was found at its destination, or
 /// null to drop it: the app may have been opened long after arriving, so the time only counts when
 /// it is no more than 15 min over the [usual] time of that trip (unknown: never).

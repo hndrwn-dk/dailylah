@@ -700,6 +700,23 @@ void main() {
       expect(restingPlace(CardKind.evening, plan(DayPlanKind.home, tue), tue, at: PlaceKind.home, here: null), isNull);
     });
 
+    test('the way home from here: in the evening, away from home and from today\'s place', () {
+      const far = (lat: 1.3917, lng: 103.8480); // the customer's office, 2 km+ from home and work
+      final eve = DateTime(2026, 12, 1, 18, 30);
+      expect(homeFromHere(CardKind.evening, base, eve, at: null, here: far), isTrue);
+      expect(homeFromHere(CardKind.morning, base, tue, at: null, here: far), isFalse);
+      expect(homeFromHere(CardKind.evening, base, eve, at: null, here: null), isFalse);
+      expect(homeFromHere(CardKind.evening, base, eve, at: PlaceKind.home, here: (lat: 1.35, lng: 103.94)), isFalse);
+      expect(homeFromHere(CardKind.evening, base, eve, at: PlaceKind.work, here: (lat: 1.2847, lng: 103.8515)), isFalse);
+      // At the planned place the planned trip already starts there.
+      expect(homeFromHere(CardKind.evening, plan(DayPlanKind.place, tue, customer), eve, at: null, here: far), isFalse);
+      // A day off or a day at home, out in the evening: still the way home.
+      expect(homeFromHere(CardKind.evening, base, DateTime(2026, 12, 6, 19), at: null, here: far), isTrue);
+      expect(homeFromHere(CardKind.evening, plan(DayPlanKind.home, tue), eve, at: null, here: far), isTrue);
+      // No home address to go to.
+      expect(homeFromHere(CardKind.evening, const Favorites(), eve, at: null, here: far), isFalse);
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);

@@ -677,6 +677,9 @@ class S {
   String get dayPlanSub => 'DailyLah shows the trip and the reminders for this place, until midnight.';
   String get dayPlanSearch => 'Search for a place';
   String get dayPlanUsual => 'Back to my usual day';
+  String homeFromHereWhy(String place) => noOrphan("You're not at $place: the way home from here");
+  String get homeFromHere => 'The way home from here';
+  String usePlannedTrip(String place) => 'Use $place';
   String get wfhCardTitle => 'Working from home today';
   String get wfhCardSub => 'No commute and no leave reminders today.';
   String get wakeStop => 'Stop';

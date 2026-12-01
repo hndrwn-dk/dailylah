@@ -125,6 +125,34 @@ class AtPlaceCard extends ConsumerWidget {
   }
 }
 
+/// Why Today shows the trip from the phone's position, with a way back to the planned trip.
+class _FromHereLine extends ConsumerWidget {
+  const _FromHereLine({required this.text, this.action});
+  final String text;
+  final String? action;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(text, style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+          if (action != null)
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => ref.read(usePlannedTripProvider.notifier).state = true,
+              child: Text(action!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class TodayPage extends ConsumerWidget {
   const TodayPage({super.key, this.controller});
 
@@ -157,6 +185,15 @@ class TodayPage extends ConsumerWidget {
         : restingPlace(kind, fav, now, at: phoneAt, here: ref.watch(phoneHereProvider), off: off);
     // Lunch (switched on in More > Alerts): at the office, an open hawker centre near it inside the
     // greeting; elsewhere a card that opens Nearby > Eat, since Today does not know where that is.
+    // In the evening, away from home and from today's place: the way home from where the phone is.
+    final here = ref.watch(phoneHereProvider);
+    final home = fav.places[PlaceKind.home];
+    final fromHere = here != null &&
+        home != null &&
+        !ref.watch(usePlannedTripProvider) &&
+        homeFromHere(kind, fav, now, at: phoneAt, here: here, off: off);
+    final herePlace =
+        fromHere ? Place(kind: PlaceKind.other, name: s.hereNow, addrLat: here.lat, addrLng: here.lng) : null;
     final lunchSpot = lunchCardDue(now, fav.lunchAt) ? lunchPlace(fav, now, off) : null;
     final lunchHere = lunchSpot == null || resting?.kind != lunchSpot.kind
         ? null
@@ -245,7 +282,28 @@ class TodayPage extends ConsumerWidget {
         ),
       if (planned != null) PlanTripCard(toName: placeTitle(s.placeLabel, planned)),
       if (lunchHere == null && lunchSpot != null && phoneAt != PlaceKind.home) const LunchCard(),
-      if (commute && origin != null && dest != null && resting != null)
+      if (herePlace != null)
+        FullWidth(
+          child: _FromHereLine(
+            text: spent == null ? s.homeFromHere : s.homeFromHereWhy(placeTitle(s.placeLabel, spent)),
+            action: spent == null ? null : s.usePlannedTrip(placeTitle(s.placeLabel, spent)),
+          ),
+        ),
+      if (herePlace != null && home != null)
+        FullWidth(
+          child: TripSection(
+            // The phone's position: never sent (startsHere), and not a saved place to edit.
+            fromKey: null,
+            from: herePlace,
+            fromLabel: s.hereNow,
+            startsHere: true,
+            to: home,
+            modeKey: plannedModeKey(herePlace, home),
+            modePlace: home,
+            weatherAbove: true,
+          ),
+        )
+      else if (commute && origin != null && dest != null && resting != null)
         AtPlaceCard(
           kind: resting.kind,
           name: resting.kind == PlaceKind.other ? placeTitle(s.placeLabel, resting) : null,

@@ -585,6 +585,9 @@ final phoneHereProvider = StateProvider<({double lat, double lng})?>((ref) => nu
 /// "Show my trip anyway" on Today's "you're there" card, until the app is next opened.
 final showTripAnywayProvider = StateProvider<bool>((ref) => false);
 
+/// "Use (place)" on Today's way home from here: the planned trip again, until the app is next opened.
+final usePlannedTripProvider = StateProvider<bool>((ref) => false);
+
 /// Today's mode override per trip key (e.g. "work", "extra:0"); in memory only.
 final modeOverrideProvider = StateProvider<Map<String, TravelMode>>((ref) => const {});
 

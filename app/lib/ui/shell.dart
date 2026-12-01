@@ -140,6 +140,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       ref.read(phoneHereProvider.notifier).state = null;
     }
     ref.read(showTripAnywayProvider.notifier).state = false;
+    ref.read(usePlannedTripProvider.notifier).state = false;
     _locate();
     if (_awaySince case final since?) {
       final card = cardFor(DateTime.now(), ref.read(favoritesProvider));

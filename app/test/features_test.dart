@@ -1467,11 +1467,14 @@ void main() {
   });
 
   // Today follows a plan for the day: the office, working from home, or somewhere else.
-  Future<ProviderContainer> today(WidgetTester tester, DateTime now, {Favorites fav = householdFavorites}) async {
-    await applyCondition(tester, _normal);
+  Future<ProviderContainer> today(WidgetTester tester, DateTime now,
+      {Favorites fav = householdFavorites, Condition c = _normal, ({double lat, double lng})? at}) async {
+    await applyCondition(tester, c);
+    // Where the phone is when the shell reads the position (the app's own first read).
+    if (at != null) GeolocatorPlatform.instance = FakeGeolocator(c.location, at: at);
     // A fresh app each time: a second pump would keep the first one's providers (and its clock).
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(appUnder(_normal, fav, now));
+    await tester.pumpWidget(appUnder(c, fav, now));
     await settle(tester);
     return containerOf(tester);
   }
@@ -1502,7 +1505,7 @@ void main() {
     var trip = tester.widget<TripSection>(find.byType(TripSection));
     expect((trip.from.kind, trip.to.lat, trip.commute), (PlaceKind.home, place.lat, false));
     // The evening of the same day: from that place to home.
-    box = await today(tester, tuesdayEvening, fav: box.read(favoritesProvider));
+    box = await today(tester, tuesdayEvening, fav: box.read(favoritesProvider), at: (lat: place.lat, lng: place.lng));
     trip = tester.widget<TripSection>(find.byType(TripSection));
     expect((trip.from.lat, trip.to.kind, trip.fromKey), (place.lat, PlaceKind.home, null));
     expect(tester.takeException(), isNull);
@@ -1528,6 +1531,50 @@ void main() {
     expect(find.byType(TripSection), findsOneWidget);
     expect(find.text(_s.dayPlanRow('Work')), findsOneWidget);
     expect(find.text(_s.wfhCardTitle), findsNothing);
+  });
+
+  // The customer's office in Ang Mo Kio: far from the household's home and office.
+  const customerSite = (lat: 1.3917, lng: 103.8480);
+
+  testWidgets('Today in the evening, away from my places, shows the way home from here', (tester) async {
+    final box = await today(tester, tuesdayEvening, at: customerSite);
+    expect(box.read(phoneHereProvider), customerSite);
+    var trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.from.name, trip.from.lat, trip.to.kind, trip.startsHere, trip.fromKey),
+        (_s.hereNow, customerSite.lat, PlaceKind.home, true, null));
+    expect(find.text(_s.homeFromHereWhy('Work')), findsOneWidget);
+    // "Use Work" brings the planned trip back.
+    final use = find.text(_s.usePlannedTrip('Work'));
+    await tester.ensureVisible(use);
+    await tester.pump();
+    await tester.tap(use);
+    await settle(tester);
+    trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.from.kind, trip.to.kind), (PlaceKind.work, PlaceKind.home));
+    expect(find.text(_s.homeFromHereWhy('Work')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Today in the morning, or without location, keeps the planned trip', (tester) async {
+    await today(tester, tuesdayMorning, at: customerSite);
+    var trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.from.kind, trip.to.kind), (PlaceKind.home, PlaceKind.work));
+    const denied = Condition('denied', location: LocationPermission.denied);
+    final box = await today(tester, tuesdayEvening, c: denied);
+    expect(box.read(phoneHereProvider), isNull);
+    trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.from.kind, trip.to.kind), (PlaceKind.work, PlaceKind.home));
+    expect(find.textContaining('the way home from here'), findsNothing);
+  });
+
+  testWidgets('On a day off in the evening, out of the house, Today shows the way home above the weekend card',
+      (tester) async {
+    await today(tester, DateTime(2026, 10, 24, 19), at: customerSite);
+    final trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.startsHere, trip.to.kind), (true, PlaceKind.home));
+    expect(find.text(_s.homeFromHere), findsOneWidget);
+    expect(find.textContaining('Use '), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('A plan on a Saturday makes it a trip day', (tester) async {
