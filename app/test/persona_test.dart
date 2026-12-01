@@ -21,6 +21,7 @@ import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/today.dart';
+import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/ui/trip.dart';
 import 'package:dailylah/ui/wake.dart';
 import 'package:dailylah/ui/widgets.dart';
@@ -280,6 +281,27 @@ void main() {
       expect(trip.route, 'home>work');
       expect(trip.minutes, inInclusiveRange(10, 11));
       expect(arrived, findsNothing);
+    });
+  });
+
+  group('Office worker, a day at a customer', () {
+    testWidgets('Tells Today he is at the gym\'s building today: the trip goes there, and tomorrow is the office again',
+        (tester) async {
+      await applyCondition(tester, _normal);
+      await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+      await settle(tester);
+      expect(tester.widget<TripSection>(find.byType(TripSection)).to.kind, PlaceKind.work);
+      await tester.tap(find.byType(DayPlanRow));
+      await settle(tester);
+      await tester.tap(find.descendant(of: find.byType(DayPlanSheet), matching: find.text('Gym')));
+      await settle(tester);
+      expect(find.text(_s.dayPlanRow('Gym')), findsOneWidget);
+      expect(tester.widget<TripSection>(find.byType(TripSection)).to.name, 'Gym');
+      // The plan is for that day only: the rules read the office again the next morning.
+      final fav = containerOf(tester).read(favoritesProvider);
+      expect(dayPlace(fav, tuesdayMorning)?.name, 'Gym');
+      expect(dayPlace(fav, tuesdayMorning.add(const Duration(days: 1)))?.kind, PlaceKind.work);
+      expect(tester.takeException(), isNull);
     });
   });
 

@@ -2710,10 +2710,16 @@ int alertsOn(Favorites f) => [
       f.busAlerts,
     ].where((on) => on).length;
 
-/// The place to suggest lunch near today: work or school on a day the user goes there (not on a
-/// public or school holiday), null on other days or while the suggestion is switched off.
+/// The place to suggest lunch near today: where the day is spent ([dayPlace]: work or school on a
+/// day the user goes there, or the place planned for today), null when working from home, on
+/// other days or while the suggestion is switched off.
 Place? lunchPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) =>
-    fav.lunchAlerts ? commutePlace(fav, now, off) : null;
+    fav.lunchAlerts ? dayPlace(fav, now, off) : null;
+
+/// A place's short name for a note or the widget: its own name for a place that is not Home, Work
+/// or School, else that label.
+String placeShortName(S s, Place p) =>
+    p.kind == PlaceKind.other && (p.name?.isNotEmpty ?? false) ? p.name! : s.placeLabel(p.kind.name);
 
 /// The lunch notification goes out in the 45 minutes from the time set (the background check runs
 /// every 15 minutes or so), once a day.
@@ -4023,11 +4029,11 @@ String weatherKind(String forecast, DateTime now) {
 /// Today's usual trip for the widget ("To Work · usual 08.10"), or '' with no commute today
 /// (day off, a public holiday, or the school's holiday).
 String widgetTrip(S s, Favorites fav, DateTime now, {DaysOff off = const DaysOff()}) {
-  final p = commutePlace(fav, now, off);
+  final p = dayPlace(fav, now, off);
   if (p == null) return '';
   final (go, back) = commuteTimes(fav, now);
   return cardFor(now, fav) == CardKind.morning
-      ? s.widgetTripTo(s.placeLabel(p.kind.name), go.format())
+      ? s.widgetTripTo(placeShortName(s, p), go.format())
       : s.widgetTripHome(back.format());
 }
 

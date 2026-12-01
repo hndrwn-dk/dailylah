@@ -102,7 +102,19 @@ Each feature with its screens, rules (logic.dart) and providers. Update it in th
 feature, screen, provider or rule moves, appears or goes away.
 - Routines: each place has travel modes (`Place.modes`, first = default) and custom places a
   `when`; work/school places carry their own `days` and `go`/`back` times (`commutePlace`,
-  `commuteTimes` in logic.dart). MRT: the Today card (`_MrtCard` in `ui/today.dart`) leads with
+  `commuteTimes` in logic.dart). A plan for today (`DayPlan` in models.dart, `Favorites.dayPlan`, JSON `dp`, one date, not in
+  the share code; `ui/day_plan.dart`: `DayPlanRow` first on Today, "Today: Work" with a down arrow, amber once picked, opens
+  `DayPlanSheet`: the office, Working from home, the saved places, Search for a place, Back to my usual day;
+  `FavoritesNotifier.setDayPlan`) says where the day is spent, on any day: `todayPlan` (a plan for another day is ignored),
+  `dayPlace` (the planned place, else `commutePlace`; null at home), `workingFromHome` and `dayEnds` (the day's trip as
+  two `Place`s: home to that place in the morning, back in the evening), which Today, the hero weather, `todayAlerts`,
+  the widget (`widgetTrip`, `placeShortName`), lunch (`lunchPlace`) and the background pass read instead of
+  `originFor`/`destinationFor` (kept for Home/Work/School kinds). A planned place that is not Home, Work or School is a
+  planned trip (`TripSection(commute: false)`, mode key `plannedModeKey`); working from home shows `WfhCard` and no
+  commute. In the evening, when the position of this open (`phoneHereProvider`, memory only, set by the shell's
+  `_locate`) is away from home and from today's place (`homeFromHere`), Today shows the trip from Current location
+  to Home (`_FromHereLine` with "Use (place)", `usePlannedTripProvider`), on days off too. Tests: "a plan for today" in
+  `test/logic_test.dart`, "Today's plan" and "Today in the evening" in `test/features_test.dart`. MRT: the Today card (`_MrtCard` in `ui/today.dart`) leads with
   one status pill (all running, lines disrupted, or closed at night), a red box per disrupted
   line, the starred lines as tiles with their crowd level (`crowdLevel` in logic.dart) and the
   other lines as plates to star; `Favorites.lines` are the starred ones (max 3), and alerts cover every line when none is starred (`watchedLines`). Today shows the commute trip
@@ -299,6 +311,11 @@ feature, screen, provider or rule moves, appears or goes away.
   (never a stray one). The ID and channel (`locationServiceNoteId`, `locationServiceChannel`) are private
   constants of geolocator_android: a test fails when its version in `pubspec.lock` differs from
   `locationServicePluginVersion`, so a geolocator upgrade re-reads them in `GeolocatorLocationService.java`.
+  Leave for home (`homeNote`, ID 26, once a day `home:<day>`, behind `Favorites.leaveAlerts`): on the evening card, in
+  `inLeaveWindow` of the usual time to leave, from today's place (`dayEnds`; the stops of a searched place come from
+  `tripStops`) for the first bus worth leaving for; never from a school place (`noteFromPlace`), none when working from
+  home, and never from a position. A planned day on a public holiday keeps its leave-by. Test: "evening: one note" in
+  `test/background_rules_test.dart`.
   Lunch (`lunchNote`, ID 23; `Favorites.lunchAlerts`, off until switched on in More > Alerts, with its time
   `Favorites.lunchAt`, 12:00 by default): on a work or school day (`lunchPlace`: `commutePlace`, so never on a
   public or school holiday) the background pass sends one note in the 45 min from the time set (`inLunchWindow`,
@@ -311,7 +328,7 @@ feature, screen, provider or rule moves, appears or goes away.
   Halal places are not suggested in the note (no room for `S.halalDisclaimer`); Nearby > Eat lists them.
   The note always has its picture (`NoteArt.lunch`, a bowl) and a pill: with no hawker centre to name, "Where to eat".
   A new alert is a new `...Note` builder; no two alerts share an ID (a test checks the samples). More > Alerts > "Show me an
-  example" (`showExampleAlerts`, `sampleNotes`) posts every alert (18) with sample values, titled "Example: ..." and
+  example" (`showExampleAlerts`, `sampleNotes`) posts every alert (19) with sample values, titled "Example: ..." and
   under their own IDs (the alert's + 100), so a sample never replaces a real alert, and never touches
   `AlertLog`. The MRT note's line pill is the trip's line the plan B bus goes around (`planBBus`), not just the
   first disrupted one. The body gives way to the pills: 9 lines with none (a long digest), two fewer per row. Tests: "rich notes" in `test/logic_test.dart`, "alerts with pills" in
@@ -362,7 +379,7 @@ feature, screen, provider or rule moves, appears or goes away.
   Already there (Today): when the app opens or comes back to the front and location is already allowed
   (it never asks), the shell reads the position once (`_locate` in `ui/shell.dart`) and keeps only which
   saved Home, Work or School the phone is at (`savedPlaceAt`, within `arrivedMetres` of the address;
-  `phoneAtProvider`, memory only). Today then shows `AtPlaceCard` (`ui/today.dart`: "Have a good day at
+  `phoneAtProvider`, memory only). Today then shows `AtPlaceCard` (`restingPlace`: also at today's planned place, by name) (`ui/today.dart`: "Have a good day at
   work", "You're home. Take a rest.") instead of the commute `TripSection` and the MRT card (`restingAt`: at
   the trip's destination, or still at work or school on the evening card until `leaveSoonMinutes` before the
   usual time to leave); "Show my trip anyway" (`showTripAnywayProvider`) brings the trip back until the app

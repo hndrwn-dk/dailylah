@@ -726,6 +726,17 @@ void main() {
       expect(sampleNotes(const S()).any((x) => x.id == 126), isTrue);
     });
 
+    test('lunch and the widget follow where the day is spent', () {
+      final lunch = base.copyWith(lunchAlerts: true);
+      Favorites on(DayPlanKind k, [Place? p]) => lunch.copyWith(dayPlan: DayPlan(day: dateOnly(tue), kind: k, place: p));
+      expect(lunchPlace(lunch, tue)?.kind, PlaceKind.work);
+      expect(lunchPlace(on(DayPlanKind.place, customer), tue)?.name, 'ST Engineering Hub');
+      expect(lunchPlace(on(DayPlanKind.home), tue), isNull);
+      expect(widgetTrip(const S(), on(DayPlanKind.place, customer), tue), startsWith('To ST Engineering Hub'));
+      expect(widgetTrip(const S(), on(DayPlanKind.home), tue), '');
+      expect(widgetTrip(const S(), lunch, tue), startsWith('To Work'));
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);

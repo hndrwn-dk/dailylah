@@ -282,8 +282,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       final walk = walkMinutesTo(distanceMeters(from.lat, from.lng, st.lat, st.lng));
       final lb = leaveBy(etas, services, walk);
       if (lb == null || lb.leaveIn > 10) continue;
-      final name = from.kind == PlaceKind.other && (from.name?.isNotEmpty ?? false) ? from.name! : s.placeLabel(from.kind.name);
-      await showNote(homeNote(s, lb, placeName: name), s: s);
+      await showNote(homeNote(s, lb, placeName: placeShortName(s, from)), s: s);
       await log.markSent('home:$day');
       return;
     }
@@ -387,7 +386,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final f = forecastBody == null ? null : forecastNear(forecastBody!, place.lat, place.lng);
     await showNote(
       lunchNote(s,
-          place: s.placeLabel(place.kind.name),
+          place: placeShortName(s, place),
           pick: lunchPick(all, fav.hawkers, place.lat, place.lng, dateOnly(now)),
           rainy: f != null && f.isRainy),
       s: s,
