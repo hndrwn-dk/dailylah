@@ -249,6 +249,43 @@ Place? commutePlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]
   return null;
 }
 
+/// The plan picked for today on the Today tab, or null: a plan for another day is not used.
+DayPlan? todayPlan(Favorites fav, DateTime now) {
+  final p = fav.dayPlan;
+  return p != null && dateOnly(p.day) == dateOnly(now) ? p : null;
+}
+
+/// Today's plan says the day is spent at home.
+bool workingFromHome(Favorites fav, DateTime now) => todayPlan(fav, now)?.kind == DayPlanKind.home;
+
+/// Where today is spent, away from home: the place of today's plan (the office also on a day
+/// [off], when the rider picked it), else the usual work or school place ([commutePlace]). Null
+/// when working from home or on a day off without a plan.
+Place? dayPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  final plan = todayPlan(fav, now);
+  return switch (plan?.kind) {
+    DayPlanKind.place => plan!.place,
+    DayPlanKind.office => fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school],
+    DayPlanKind.home => null,
+    null => commutePlace(fav, now, off),
+  };
+}
+
+/// The day's trip: [from] and [to] for the card, and where the day is [spent]. Morning: home to
+/// that place. Evening: that place to home. Without a place: [from] is home and there is no trip.
+typedef DayEnds = ({Place? from, Place? to, Place? spent});
+
+DayEnds dayEnds(CardKind kind, Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  final spent = dayPlace(fav, now, off);
+  final home = fav.places[PlaceKind.home];
+  if (spent == null) return (from: home, to: null, spent: null);
+  return kind == CardKind.morning ? (from: home, to: spent, spent: spent) : (from: spent, to: home, spent: spent);
+}
+
+/// The evening note may say "leave <place>": only for the work place or a place the rider picked.
+/// A school place can be a child's school, so it never names where the rider is.
+bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.school;
+
 /// Usual (go, back) times for today's commute, falling back to the global defaults.
 (TimeOfDayHM, TimeOfDayHM) commuteTimes(Favorites fav, DateTime now) {
   final p = commutePlace(fav, now) ?? fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];

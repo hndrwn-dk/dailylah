@@ -631,6 +631,68 @@ void main() {
     expect(fav.copyWith(theme: 'dark').dayPlan, isNotNull);
   });
 
+  group('a plan for today', () {
+    const home = Place(kind: PlaceKind.home, addrLat: 1.35, addrLng: 103.94);
+    const work = Place(kind: PlaceKind.work, addrLat: 1.2847, addrLng: 103.8515, go: TimeOfDayHM(8, 0), back: TimeOfDayHM(18, 30));
+    const school = Place(kind: PlaceKind.school, addrLat: 1.36, addrLng: 103.95);
+    const customer = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', addrLat: 1.3917, addrLng: 103.8480);
+    const base = Favorites(places: {PlaceKind.home: home, PlaceKind.work: work});
+    final tue = DateTime(2026, 12, 1, 9), wed = DateTime(2026, 12, 2, 9), sat = DateTime(2026, 12, 5, 9);
+    Favorites plan(DayPlanKind k, DateTime day, [Place? p]) => base.copyWith(dayPlan: DayPlan(day: dateOnly(day), kind: k, place: p));
+
+    test('no plan: the usual day', () {
+      expect(todayPlan(base, tue), isNull);
+      expect(dayPlace(base, tue)?.kind, PlaceKind.work);
+      expect(dayPlace(base, sat), isNull);
+      expect(workingFromHome(base, tue), isFalse);
+      final m = dayEnds(CardKind.morning, base, tue), e = dayEnds(CardKind.evening, base, tue);
+      expect((m.from?.kind, m.to?.kind, e.from?.kind, e.to?.kind), (PlaceKind.home, PlaceKind.work, PlaceKind.work, PlaceKind.home));
+      final off = dayEnds(CardKind.evening, base, sat);
+      expect((off.from?.kind, off.to, off.spent), (PlaceKind.home, null, null));
+    });
+
+    test('working from home: no place, no trip', () {
+      final f = plan(DayPlanKind.home, tue);
+      expect(workingFromHome(f, tue), isTrue);
+      expect(dayPlace(f, tue), isNull);
+      expect(dayEnds(CardKind.morning, f, tue).to, isNull);
+      expect(dayEnds(CardKind.evening, f, tue).to, isNull);
+    });
+
+    test('somewhere else: home to the place, and the place to home', () {
+      final f = plan(DayPlanKind.place, tue, customer);
+      final m = dayEnds(CardKind.morning, f, tue), e = dayEnds(CardKind.evening, f, tue);
+      expect((m.from?.kind, m.to?.name), (PlaceKind.home, 'ST Engineering Hub'));
+      expect((e.from?.name, e.to?.kind, e.spent?.name), ('ST Engineering Hub', PlaceKind.home, 'ST Engineering Hub'));
+    });
+
+    test("yesterday's plan is not used", () {
+      final f = plan(DayPlanKind.place, tue, customer);
+      expect(todayPlan(f, wed), isNull);
+      expect(dayPlace(f, wed)?.kind, PlaceKind.work);
+      expect(workingFromHome(plan(DayPlanKind.home, tue), wed), isFalse);
+    });
+
+    test('a plan on a day off makes it a trip day, with the work times', () {
+      final c = dayEnds(CardKind.evening, plan(DayPlanKind.place, sat, customer), sat);
+      expect((c.from?.name, c.to?.kind), ('ST Engineering Hub', PlaceKind.home));
+      final o = dayEnds(CardKind.evening, plan(DayPlanKind.office, sat), sat);
+      expect((o.from?.kind, o.to?.kind), (PlaceKind.work, PlaceKind.home));
+      final (go, back) = commuteTimes(plan(DayPlanKind.office, sat), sat);
+      expect((go.minutes, back.minutes), (8 * 60, 18 * 60 + 30));
+      // Office without a work place is the school; with neither, nothing.
+      const onlySchool = Favorites(places: {PlaceKind.home: home, PlaceKind.school: school});
+      expect(dayPlace(onlySchool.copyWith(dayPlan: DayPlan(day: dateOnly(sat), kind: DayPlanKind.office)), sat)?.kind, PlaceKind.school);
+    });
+
+    test('the evening note names only a place the rider chose or works at', () {
+      expect(noteFromPlace(work), isTrue);
+      expect(noteFromPlace(customer), isTrue);
+      expect(noteFromPlace(school), isFalse);
+      expect(noteFromPlace(null), isFalse);
+    });
+  });
+
   group('start stops from a rough GPS fix', () {
     // Reported: standing at Opp D'Ecosia for Icon@Changi, the fix landed on Marine Parade Rd and
     // the trip showed Tao Nan Sch (bus 15, 11 stops) and CHIJ Katong Convent instead of the stop
