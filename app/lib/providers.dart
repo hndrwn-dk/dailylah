@@ -44,11 +44,11 @@ class FavoritesNotifier extends Notifier<Favorites> {
   Future<void> removePlace(PlaceKind kind) =>
       update((f) => f.copyWith(places: {...f.places}..remove(kind)));
 
-  /// Remembers the line picked for a trip; null goes back to the usual route.
   /// The plan for today picked on Today (null: back to the usual day).
   Future<void> setDayPlan(DayPlan? plan) =>
       update((f) => plan == null ? f.copyWith(clearDayPlan: true) : f.copyWith(dayPlan: plan));
 
+  /// Remembers the line picked for a trip; null goes back to the usual route.
   Future<void> setMrtLine(String routeKey, String? line) => update((f) {
         final m = {...f.mrtLines}..remove(routeKey);
         if (line != null) {
