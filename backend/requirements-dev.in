@@ -9,4 +9,4 @@ respx==0.23.1
 ruff==0.17.6
 pip-audit==2.10.1
 # The tests parse the workflow files (tests/test_push_data.py); same version as requirements.txt.
-pyyaml==6.0.3
+pyyaml==6.0.4
