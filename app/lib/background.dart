@@ -233,14 +233,14 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       await log.markSent('holiday:$day');
       return;
     }
-    // No "leave now" for a rider who already tapped "I'm leaving".
-    final remind = fav.leaveAlerts &&
-        !quiet &&
-        !await log.alreadySent('leave:$day') &&
-        !alreadyLeft(await HabitsStore().load(), now, goAt);
     final to = ends.to;
     final stops = usableStops(origin);
     if (to == null || stops.isEmpty) return;
+    // No "leave now" for a rider who already tapped "I'm leaving" for this trip.
+    final remind = fav.leaveAlerts &&
+        !quiet &&
+        !await log.alreadySent('leave:$day') &&
+        !alreadyLeft(await HabitsStore().load(), now, goAt, route: dayRouteKey(s, origin, to));
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
@@ -277,7 +277,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     if (kind != CardKind.evening || from == null || to == null || !noteFromPlace(ends.spent)) return;
     final backAt = commuteTimes(fav, now).$2;
     if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, backAt)) return;
-    if (await log.alreadySent('home:$day') || alreadyLeft(await HabitsStore().load(), now, backAt)) return;
+    if (await log.alreadySent('home:$day')) return;
+    if (alreadyLeft(await HabitsStore().load(), now, backAt, route: dayRouteKey(s, from, to))) return;
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;

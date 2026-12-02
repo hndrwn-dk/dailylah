@@ -781,20 +781,27 @@ void main() {
       expect([for (final a in alerts) if (a.kind == AlertKind.rain) a.text], ['Rain expected near ST Engineering Hub']);
     });
 
-    test('a trip started near the usual time means the rider has left, running or ended', () {
+    test('a trip to the same place started near the usual time means the rider has left', () {
       final now = DateTime(2026, 12, 1, 17, 50);
       const usual = TimeOfDayHM(18, 0);
-      Habits running(Duration ago) => Habits(tripStart: now.subtract(ago));
-      Habits ended(Duration ago) =>
-          Habits(trips: [TripLog(route: 'work>home', start: now.subtract(ago), minutes: 12)]);
-      expect(alreadyLeft(const Habits(), now, usual), isFalse);
-      expect(alreadyLeft(running(const Duration(minutes: 10)), now, usual), isTrue);
-      expect(alreadyLeft(ended(const Duration(minutes: 20)), now, usual), isTrue);
+      Habits running(Duration ago, [String route = 'work>home']) =>
+          Habits(tripStart: now.subtract(ago), tripRoute: route);
+      Habits ended(Duration ago, [String route = 'work>home']) =>
+          Habits(trips: [TripLog(route: route, start: now.subtract(ago), minutes: 12)]);
+      bool left(Habits h) => alreadyLeft(h, now, usual, route: 'work>home');
+      expect(left(const Habits()), isFalse);
+      expect(left(running(const Duration(minutes: 10))), isTrue);
+      expect(left(ended(const Duration(minutes: 20))), isTrue);
+      // From anywhere, as long as it goes home.
+      expect(left(running(const Duration(minutes: 10), 'Near Bugis station>home')), isTrue);
+      // An errand from the office and back is not the trip home.
+      expect(left(ended(const Duration(minutes: 40), 'work>NTUC')), isFalse);
+      expect(left(ended(const Duration(minutes: 20), 'NTUC>work')), isFalse);
       // 16:30 is the earliest start that counts; this morning's trips do not.
-      expect(alreadyLeft(running(const Duration(minutes: 80)), now, usual), isTrue);
-      expect(alreadyLeft(running(const Duration(minutes: 81)), now, usual), isFalse);
-      expect(alreadyLeft(ended(const Duration(hours: 9)), now, usual), isFalse);
-      expect(alreadyLeft(running(const Duration(minutes: -5)), now, usual), isFalse);
+      expect(left(running(const Duration(minutes: 80))), isTrue);
+      expect(left(running(const Duration(minutes: 81))), isFalse);
+      expect(left(ended(const Duration(hours: 9), 'home>work')), isFalse);
+      expect(left(running(const Duration(minutes: -5))), isFalse);
     });
 
     test('the evening note names only a place the rider chose or works at', () {

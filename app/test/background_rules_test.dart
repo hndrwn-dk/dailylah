@@ -309,8 +309,11 @@ void main() {
           trips: [TripLog(route: 'work>home', start: eve.subtract(const Duration(minutes: 15)), minutes: 9)]));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
       expect(notes(), isEmpty);
-      await withHabits(Habits(
-          trips: [TripLog(route: 'home>work', start: eve.subtract(const Duration(hours: 10)), minutes: 40)]));
+      // This morning's trip and an errand an hour ago do not hold the note back.
+      await withHabits(Habits(trips: [
+        TripLog(route: 'home>work', start: eve.subtract(const Duration(hours: 10)), minutes: 40),
+        TripLog(route: 'work>NTUC', start: eve.subtract(const Duration(minutes: 60)), minutes: 8),
+      ]));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
       expect(notes(), hasLength(1));
 
