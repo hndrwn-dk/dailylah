@@ -781,14 +781,20 @@ void main() {
       expect([for (final a in alerts) if (a.kind == AlertKind.rain) a.text], ['Rain expected near ST Engineering Hub']);
     });
 
-    test('a trip started within three hours means the rider has left', () {
+    test('a trip started near the usual time means the rider has left, running or ended', () {
       final now = DateTime(2026, 12, 1, 17, 50);
-      Habits started(Duration ago) => Habits(tripStart: now.subtract(ago));
-      expect(alreadyLeft(const Habits(), now), isFalse);
-      expect(alreadyLeft(started(const Duration(minutes: 10)), now), isTrue);
-      expect(alreadyLeft(started(const Duration(hours: 3)), now), isTrue);
-      expect(alreadyLeft(started(const Duration(hours: 4)), now), isFalse);
-      expect(alreadyLeft(started(const Duration(minutes: -5)), now), isFalse);
+      const usual = TimeOfDayHM(18, 0);
+      Habits running(Duration ago) => Habits(tripStart: now.subtract(ago));
+      Habits ended(Duration ago) =>
+          Habits(trips: [TripLog(route: 'work>home', start: now.subtract(ago), minutes: 12)]);
+      expect(alreadyLeft(const Habits(), now, usual), isFalse);
+      expect(alreadyLeft(running(const Duration(minutes: 10)), now, usual), isTrue);
+      expect(alreadyLeft(ended(const Duration(minutes: 20)), now, usual), isTrue);
+      // 16:30 is the earliest start that counts; this morning's trips do not.
+      expect(alreadyLeft(running(const Duration(minutes: 80)), now, usual), isTrue);
+      expect(alreadyLeft(running(const Duration(minutes: 81)), now, usual), isFalse);
+      expect(alreadyLeft(ended(const Duration(hours: 9)), now, usual), isFalse);
+      expect(alreadyLeft(running(const Duration(minutes: -5)), now, usual), isFalse);
     });
 
     test('the evening note names only a place the rider chose or works at', () {

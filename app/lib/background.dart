@@ -237,7 +237,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final remind = fav.leaveAlerts &&
         !quiet &&
         !await log.alreadySent('leave:$day') &&
-        !alreadyLeft(await HabitsStore().load(), now);
+        !alreadyLeft(await HabitsStore().load(), now, goAt);
     final to = ends.to;
     final stops = usableStops(origin);
     if (to == null || stops.isEmpty) return;
@@ -275,8 +275,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   await guard(() async {
     final from = ends.from, to = ends.to;
     if (kind != CardKind.evening || from == null || to == null || !noteFromPlace(ends.spent)) return;
-    if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, commuteTimes(fav, now).$2)) return;
-    if (await log.alreadySent('home:$day') || alreadyLeft(await HabitsStore().load(), now)) return;
+    final backAt = commuteTimes(fav, now).$2;
+    if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, backAt)) return;
+    if (await log.alreadySent('home:$day') || alreadyLeft(await HabitsStore().load(), now, backAt)) return;
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;

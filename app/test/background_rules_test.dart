@@ -266,6 +266,23 @@ void main() {
   });
 
   group('alerts with pills (custom layout)', () {
+    test('morning: no "Time to go" once the rider has tapped I\'m leaving; the widget keeps its bus', () async {
+      final morning = DateTime(2026, 10, 20, 7, 50); // Tuesday, 10 min before the usual 08:00
+      await _withFavorites(householdFavorites);
+      await runChecks(_EveningApi((7, 50)), morning, bundles: FileBundles());
+      expect(rich.where((n) => n['title'] == 'Time to go'), hasLength(1));
+      final bus = widgetSaved['dl_bus'];
+      expect('$bus', isNotEmpty);
+
+      rich.clear();
+      await _withFavorites(householdFavorites);
+      await (await SharedPreferences.getInstance()).setString('habits.v1',
+          jsonEncode(Habits(tripStart: morning.subtract(const Duration(minutes: 5)), tripRoute: 'home>work').toJson()));
+      await runChecks(_EveningApi((7, 50)), morning, bundles: FileBundles());
+      expect(rich.where((n) => n['title'] == 'Time to go'), isEmpty);
+      expect(widgetSaved['dl_bus'], bus);
+    });
+
     test('evening: one note to leave for home from today\'s place, none at home or from a school', () async {
       final eve = DateTime(2026, 10, 20, 17, 50); // Tuesday, 10 min before the usual 18:00
       Iterable<Map<Object?, Object?>> notes() => rich.where((n) => n['id'] == 26);
@@ -277,19 +294,23 @@ void main() {
       await runChecks(_EveningApi(), eve.add(const Duration(minutes: 15)), bundles: FileBundles());
       expect(notes(), hasLength(1), reason: 'once a day');
 
-      // Already on the way ("I'm leaving" 10 minutes ago): no note. A start from this morning is
-      // a forgotten Arrived and does not hold the note back.
+      // Already on the way ("I'm leaving" 10 minutes ago), or already home after a short ride: no
+      // note. A trip from this morning does not hold the note back.
       rich.clear();
-      Future<void> leftAt(DateTime start) async {
+      Future<void> withHabits(Habits h) async {
         await _withFavorites(householdFavorites);
-        await (await SharedPreferences.getInstance())
-            .setString('habits.v1', jsonEncode(Habits(tripStart: start, tripRoute: 'work>home').toJson()));
+        await (await SharedPreferences.getInstance()).setString('habits.v1', jsonEncode(h.toJson()));
       }
 
-      await leftAt(eve.subtract(const Duration(minutes: 10)));
+      await withHabits(Habits(tripStart: eve.subtract(const Duration(minutes: 10)), tripRoute: 'work>home'));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
       expect(notes(), isEmpty);
-      await leftAt(eve.subtract(const Duration(hours: 10)));
+      await withHabits(Habits(
+          trips: [TripLog(route: 'work>home', start: eve.subtract(const Duration(minutes: 15)), minutes: 9)]));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      await withHabits(Habits(
+          trips: [TripLog(route: 'home>work', start: eve.subtract(const Duration(hours: 10)), minutes: 40)]));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
       expect(notes(), hasLength(1));
 

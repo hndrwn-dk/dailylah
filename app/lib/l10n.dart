@@ -1181,7 +1181,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Fixed: the reminders to leave (in the morning and for home) no longer come after you have tapped "I\'m leaving". The privacy policy now says the way home from where you are can show from the afternoon on, not only in the evening.',
+        'Fixed: the reminders to leave (in the morning and for home) no longer come after you have tapped "I\'m leaving". The privacy policy now says more exactly when the way home from where you are can show: once Today shows the trip home, not only in the evening.',
       ];
 
   // about
