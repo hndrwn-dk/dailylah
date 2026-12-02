@@ -3263,6 +3263,15 @@ const hereNameMetres = 300.0;
   return (saved: null, station: null, stop: stop);
 }
 
+/// The rider tapped "I'm leaving" and that trip can still be running (within [tripMinutes]'
+/// limit): a note to leave now would come too late. An older start is a forgotten Arrived.
+bool alreadyLeft(Habits h, DateTime now) {
+  final start = h.tripStart;
+  if (start == null) return false;
+  final m = now.difference(start).inMinutes;
+  return m >= 0 && m <= 180;
+}
+
 int? tripMinutes(DateTime start, DateTime end) {
   final m = end.difference(start).inMinutes;
   return m < 3 || m > 180 ? null : m;

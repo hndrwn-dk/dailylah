@@ -277,6 +277,22 @@ void main() {
       await runChecks(_EveningApi(), eve.add(const Duration(minutes: 15)), bundles: FileBundles());
       expect(notes(), hasLength(1), reason: 'once a day');
 
+      // Already on the way ("I'm leaving" 10 minutes ago): no note. A start from this morning is
+      // a forgotten Arrived and does not hold the note back.
+      rich.clear();
+      Future<void> leftAt(DateTime start) async {
+        await _withFavorites(householdFavorites);
+        await (await SharedPreferences.getInstance())
+            .setString('habits.v1', jsonEncode(Habits(tripStart: start, tripRoute: 'work>home').toJson()));
+      }
+
+      await leftAt(eve.subtract(const Duration(minutes: 10)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      await leftAt(eve.subtract(const Duration(hours: 10)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), hasLength(1));
+
       // A day at a customer's (a searched place with no stops of its own, at Excelsior Gdns).
       rich.clear();
       const customer = Place(kind: PlaceKind.other, name: 'Customer', address: 'x', addrLat: 1.325011, addrLng: 103.95232);

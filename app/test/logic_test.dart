@@ -781,6 +781,16 @@ void main() {
       expect([for (final a in alerts) if (a.kind == AlertKind.rain) a.text], ['Rain expected near ST Engineering Hub']);
     });
 
+    test('a trip started within three hours means the rider has left', () {
+      final now = DateTime(2026, 12, 1, 17, 50);
+      Habits started(Duration ago) => Habits(tripStart: now.subtract(ago));
+      expect(alreadyLeft(const Habits(), now), isFalse);
+      expect(alreadyLeft(started(const Duration(minutes: 10)), now), isTrue);
+      expect(alreadyLeft(started(const Duration(hours: 3)), now), isTrue);
+      expect(alreadyLeft(started(const Duration(hours: 4)), now), isFalse);
+      expect(alreadyLeft(started(const Duration(minutes: -5)), now), isFalse);
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);
