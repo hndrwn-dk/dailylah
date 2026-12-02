@@ -30,8 +30,11 @@ class FavoritesStore {
 class HabitsStore {
   static const _key = 'habits.v1';
 
-  Future<Habits> load() async {
+  /// The stored habits. [fresh] reads them again from disk first: the background pass runs in
+  /// its own isolate and would not see a tap made in the app since it started.
+  Future<Habits> load({bool fresh = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (fresh) await prefs.reload();
     final raw = prefs.getString(_key);
     if (raw == null) return Habits.empty;
     try {

@@ -3266,14 +3266,15 @@ const hereNameMetres = 300.0;
 /// The rider has left for the trip [route] ([dayRouteKey]) whose [usual] time to leave this is:
 /// "I'm leaving" was tapped today, from 90 minutes before that time on, for a trip to the same
 /// place (from anywhere), whether it still runs or has ended (it is in History). A note to leave
-/// now would come too late. An earlier start or a trip elsewhere (an errand) does not count.
+/// now would come too late. An earlier start or a trip elsewhere (an errand) does not count. [now]
+/// is the start of the background pass: a tap in the few minutes the pass may take still counts.
 bool alreadyLeft(Habits h, DateTime now, TimeOfDayHM usual, {required String route}) {
   final to = tripRouteEnds(route)?.$2;
   final since = DateTime(now.year, now.month, now.day, usual.hour, usual.minute).subtract(const Duration(minutes: 90));
   bool counts(DateTime? start, String? r) =>
       start != null &&
       !start.isBefore(since) &&
-      !start.isAfter(now) &&
+      !start.isAfter(now.add(const Duration(minutes: 10))) &&
       to != null &&
       r != null &&
       tripRouteEnds(r)?.$2 == to;

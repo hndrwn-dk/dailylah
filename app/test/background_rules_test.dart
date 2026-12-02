@@ -100,13 +100,22 @@ class HotApi extends FakeApi {
 
 /// Bus 10 in 8 and 20 minutes on the evening of the fixture's Tuesday.
 class _EveningApi extends FakeApi {
-  _EveningApi([this.from = const (17, 50)]);
+  _EveningApi([this.from = const (17, 50), this.tapLeaving = false]);
 
   /// The pass's clock (hour, minute): the buses come 8 and 20 minutes after it.
   final (int, int) from;
 
+  /// The rider taps "I'm leaving" for the trip home (a minute after the pass started) while it
+  /// fetches the bus times.
+  final bool tapLeaving;
+
   @override
   Future<Map<String, dynamic>> busArrival(String stopCode) async {
+    if (tapLeaving) {
+      final start = DateTime(2026, 10, 20, from.$1, from.$2 + 1);
+      final h = Habits(tripStart: start, tripRoute: 'work>home');
+      await (await SharedPreferences.getInstance()).setString('habits.v1', jsonEncode(h.toJson()));
+    }
     String at(int plus) => DateTime(2026, 10, 20, from.$1, from.$2 + plus).toIso8601String();
     return {
       'data': {
@@ -308,6 +317,10 @@ void main() {
       await withHabits(Habits(
           trips: [TripLog(route: 'work>home', start: eve.subtract(const Duration(minutes: 15)), minutes: 9)]));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      // "I'm leaving" tapped in the app while the pass fetches the bus times: no note.
+      await withHabits(const Habits());
+      await runChecks(_EveningApi((17, 50), true), eve, bundles: FileBundles());
       expect(notes(), isEmpty);
       // This morning's trip and an errand an hour ago do not hold the note back.
       await withHabits(Habits(trips: [
