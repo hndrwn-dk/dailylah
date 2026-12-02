@@ -238,7 +238,15 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     if (to == null || stops.isEmpty) return;
     final route = dayRouteKey(s, origin, to);
     // No "leave now" for a rider who already tapped "I'm leaving" for this trip.
-    Future<bool> left() async => alreadyLeft(await HabitsStore().load(fresh: true), now, goAt, route: route);
+    // A failed read only loses this check (as before), never the widget's bus below.
+    Future<bool> left() async {
+      try {
+        return alreadyLeft(await HabitsStore().load(fresh: true), now, goAt, route: route);
+      } on Object {
+        return false;
+      }
+    }
+
     final remind = fav.leaveAlerts && !quiet && !await log.alreadySent('leave:$day') && !await left();
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
@@ -280,7 +288,14 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, backAt)) return;
     if (await log.alreadySent('home:$day')) return;
     final route = dayRouteKey(s, from, to);
-    Future<bool> left() async => alreadyLeft(await HabitsStore().load(fresh: true), now, backAt, route: route);
+    Future<bool> left() async {
+      try {
+        return alreadyLeft(await HabitsStore().load(fresh: true), now, backAt, route: route);
+      } on Object {
+        return false;
+      }
+    }
+
     if (await left()) return;
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');

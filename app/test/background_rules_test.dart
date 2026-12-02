@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'support/harness.dart';
 
@@ -114,7 +115,8 @@ class _EveningApi extends FakeApi {
     if (tapLeaving) {
       final start = DateTime(2026, 10, 20, from.$1, from.$2 + 1);
       final h = Habits(tripStart: start, tripRoute: 'work>home');
-      await (await SharedPreferences.getInstance()).setString('habits.v1', jsonEncode(h.toJson()));
+      // Written as the app's isolate would: to the store, not to this isolate's cached copy.
+      await SharedPreferencesStorePlatform.instance.setValue('String', 'flutter.habits.v1', jsonEncode(h.toJson()));
     }
     String at(int plus) => DateTime(2026, 10, 20, from.$1, from.$2 + plus).toIso8601String();
     return {
