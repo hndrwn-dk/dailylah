@@ -754,6 +754,33 @@ void main() {
       expect(identical(withoutStalePlan(base, wed), base), isTrue);
     });
 
+    test('an office plan with no Work or School place is no plan', () {
+      const homeOnly = Favorites(places: {PlaceKind.home: home});
+      final f = homeOnly.copyWith(dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.office));
+      expect(todayPlan(f, tue), isNull);
+      expect(withoutStalePlan(f, tue).dayPlan, isNull);
+      // With a School place alone the office plan holds.
+      final withSchool = Favorites(places: const {PlaceKind.home: home, PlaceKind.school: school}, dayPlan: f.dayPlan);
+      expect(todayPlan(withSchool, tue)?.kind, DayPlanKind.office);
+    });
+
+    test('a trip to a planned place is looked up under the name it is logged with', () {
+      expect(dayRouteKey(const S(), home, work), 'home>work');
+      expect(dayRouteKey(const S(), home, customer), 'home>ST Engineering Hub');
+      expect(dayRouteKey(const S(), customer, home), 'ST Engineering Hub>home');
+    });
+
+    test('the rain alert names the planned place', () {
+      // Rain over Tampines, dry in the City (forecastBody): the customer is in Tampines.
+      const cityHome = Place(kind: PlaceKind.home, addrLat: 1.292, addrLng: 103.844);
+      const site = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', addrLat: 1.345, addrLng: 103.944);
+      final f = Favorites(
+          places: const {PlaceKind.home: cityHome, PlaceKind.work: work},
+          dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.place, place: site));
+      final alerts = todayAlerts(fav: f, now: DateTime(2026, 12, 1, 18), s: const S(), forecast: forecastBody());
+      expect([for (final a in alerts) if (a.kind == AlertKind.rain) a.text], ['Rain expected near ST Engineering Hub']);
+    });
+
     test('the evening note names only a place the rider chose or works at', () {
       expect(noteFromPlace(work), isTrue);
       expect(noteFromPlace(customer), isTrue);

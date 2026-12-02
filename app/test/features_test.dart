@@ -1552,6 +1552,13 @@ void main() {
     trip = tester.widget<TripSection>(find.byType(TripSection));
     expect((trip.from.kind, trip.to.kind), (PlaceKind.work, PlaceKind.home));
     expect(find.text(_s.homeFromHereWhy('Work')), findsNothing);
+    // A short look at another app keeps the answer: the position it was given for still holds.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(box.read(usePlannedTripProvider), isTrue);
+    trip = tester.widget<TripSection>(find.byType(TripSection));
+    expect((trip.from.kind, trip.to.kind), (PlaceKind.work, PlaceKind.home));
     expect(tester.takeException(), isNull);
   });
 

@@ -215,8 +215,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     if (kind != CardKind.morning || origin == null) return;
     final (goAt, _) = commuteTimes(fav, now);
     if (!inLeaveWindow(now, goAt)) return;
-    // A day the rider planned (a customer visit on a holiday) keeps its leave-by.
-    if (off.publicOn(now) != null && todayPlan(fav, now) == null) {
+    // A day the rider planned away from home (a customer visit on a holiday) keeps its leave-by;
+    // working from home on a holiday is still a holiday.
+    if (off.publicOn(now) != null && ends.to == null) {
       if (!fav.leaveAlerts || quiet || await log.alreadySent('holiday:$day')) return;
       final eventsRaw = await repo.load('events');
       final note = holidayNote(s, fav, now, off,
@@ -255,7 +256,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       // "Usually 38 min": the learned door-to-door time of this trip, when there is one.
       int? usual;
       if (fav.learnHabits) {
-        usual = tripStats((await HabitsStore().load()).trips, tripRouteKey(origin.kind.name, to.kind.name)).usual;
+        usual = tripStats((await HabitsStore().load()).trips, dayRouteKey(s, origin, to)).usual;
       }
       await showNote(leaveNote(s, lb, usualMinutes: usual), s: s);
       await log.markSent('leave:$day');

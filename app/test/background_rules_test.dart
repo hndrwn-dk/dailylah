@@ -494,6 +494,19 @@ void main() {
       expect(shown.where((m) => m['id'] == 20), isEmpty);
     });
 
+    test('working from home on a holiday is still a holiday; a planned office day is not', () async {
+      Favorites on(DayPlanKind k) =>
+          householdFavorites.copyWith(dayPlan: DayPlan(day: DateTime(2026, 11, 9), kind: k));
+      await _withFavorites(on(DayPlanKind.home));
+      await runChecks(FakeApi(), deepavaliMorning, bundles: FileBundles());
+      expect(shown.where((m) => m['id'] == 20), hasLength(1));
+
+      shown.clear();
+      await _withFavorites(on(DayPlanKind.office));
+      await runChecks(FakeApi(), deepavaliMorning, bundles: FileBundles());
+      expect(shown.where((m) => m['id'] == 20), isEmpty);
+    });
+
     test('no holiday notification on a normal workday or with leave alerts off', () async {
       await _withFavorites(householdFavorites);
       await runChecks(FakeApi(), DateTime(2026, 11, 10, 7, 45), bundles: FileBundles());

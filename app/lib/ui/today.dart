@@ -229,7 +229,6 @@ class TodayPage extends ConsumerWidget {
     }
 
     // The trip's mode belongs to the end that is not home; a planned place has the planner's key.
-    String endName(Place p) => p.kind == PlaceKind.other ? placeTitle(s.placeLabel, p) : p.kind.name;
     final savedTrip = spent != null && spent.kind != PlaceKind.other;
     final modeKey = spent == null || origin == null || dest == null
         ? null
@@ -246,7 +245,7 @@ class TodayPage extends ConsumerWidget {
     final tripSlot = todayTripSlot(
       h: habits,
       commuteShown: commuteCard,
-      commuteRoute: commuteCard ? tripRouteKey(endName(origin), endName(dest)) : null,
+      commuteRoute: commuteCard ? dayRouteKey(s, origin, dest) : null,
       plannedKey: plannedKey,
     );
     final tripStop = ref.watch(busStopsByCodeProvider)[habits.tripStop];

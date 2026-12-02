@@ -249,14 +249,17 @@ Place? commutePlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]
   return null;
 }
 
-/// The plan picked for today on the Today tab, or null: a plan for another day is not used.
+/// The plan picked for today on the Today tab, or null: a plan for another day is not used, nor
+/// an office plan once the Work and School places are gone (there is no office to go to).
 DayPlan? todayPlan(Favorites fav, DateTime now) {
   final p = fav.dayPlan;
-  return p != null && dateOnly(p.day) == dateOnly(now) ? p : null;
+  if (p == null || dateOnly(p.day) != dateOnly(now)) return null;
+  final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+  return p.kind == DayPlanKind.office && office == null ? null : p;
 }
 
-/// [fav] without a plan for an earlier day (the same object when there is none to drop): a plan is
-/// kept on the phone only until its day ends.
+/// [fav] without a plan that no longer holds ([todayPlan]; the same object when there is none to
+/// drop): a plan is kept on the phone only until its day ends.
 Favorites withoutStalePlan(Favorites fav, DateTime now) =>
     fav.dayPlan != null && todayPlan(fav, now) == null ? fav.copyWith(clearDayPlan: true) : fav;
 
@@ -925,7 +928,7 @@ List<TodayAlert> todayAlerts({
       if (p == null) continue;
       final f = forecastNear(forecast, p.lat, p.lng);
       if (f != null && f.isRainy) {
-        out.add(TodayAlert(AlertKind.rain, s.rainAt(s.placeLabel(p.kind.name))));
+        out.add(TodayAlert(AlertKind.rain, s.rainAt(placeShortName(s, p))));
         break;
       }
     }
@@ -2734,6 +2737,13 @@ Place? lunchPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) 
 /// or School, else that label.
 String placeShortName(S s, Place p) =>
     p.kind == PlaceKind.other && (p.name?.isNotEmpty ?? false) ? p.name! : s.placeLabel(p.kind.name);
+
+/// The [tripRouteKey] of Today's trip between two places: "home>work" between Home, Work and
+/// School, and the name shown for any other place, as the trip is logged.
+String dayRouteKey(S s, Place from, Place to) {
+  String end(Place p) => p.kind == PlaceKind.other ? placeShortName(s, p) : p.kind.name;
+  return tripRouteKey(end(from), end(to));
+}
 
 /// The lunch notification goes out in the 45 minutes from the time set (the background check runs
 /// every 15 minutes or so), once a day.

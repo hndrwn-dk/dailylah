@@ -138,9 +138,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     if (_awaySince case final since? when DateTime.now().difference(since) >= liveRefreshAfter) {
       ref.read(phoneAtProvider.notifier).state = null;
       ref.read(phoneHereProvider.notifier).state = null;
+      // "Use Work" holds while the position it answered does: a look at another app keeps it.
+      ref.read(usePlannedTripProvider.notifier).state = false;
     }
     ref.read(showTripAnywayProvider.notifier).state = false;
-    ref.read(usePlannedTripProvider.notifier).state = false;
     _locate();
     if (_awaySince case final since?) {
       final card = cardFor(DateTime.now(), ref.read(favoritesProvider));
