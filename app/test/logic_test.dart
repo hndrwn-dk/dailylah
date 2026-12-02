@@ -715,6 +715,9 @@ void main() {
       expect(homeFromHere(CardKind.evening, plan(DayPlanKind.home, tue), eve, at: null, here: far), isTrue);
       // No home address to go to.
       expect(homeFromHere(CardKind.evening, const Favorites(), eve, at: null, here: far), isFalse);
+      // Abroad (or an emulator's default position): no bus goes home from there, the planned trip stays.
+      expect(homeFromHere(CardKind.evening, base, eve, at: null, here: (lat: 37.422, lng: -122.084)), isFalse);
+      expect(homeFromHere(CardKind.evening, base, eve, at: null, here: (lat: 3.139, lng: 101.687)), isFalse); // Kuala Lumpur
     });
 
     test('the evening note: leave today\'s place for home', () {

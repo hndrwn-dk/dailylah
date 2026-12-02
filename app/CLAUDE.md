@@ -112,7 +112,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `originFor`/`destinationFor` (kept for Home/Work/School kinds). A planned place that is not Home, Work or School is a
   planned trip (`TripSection(commute: false)`, mode key `plannedModeKey`); working from home shows `WfhCard` and no
   commute. In the evening, when the position of this open (`phoneHereProvider`, memory only, set by the shell's
-  `_locate`) is away from home and from today's place (`homeFromHere`), Today shows the trip from Current location
+  `_locate`) is away from home and from today's place (`homeFromHere`; not further than `homeFromHereMaxMetres` from home, so not abroad), Today shows the trip from Current location
   to Home (`_FromHereLine` with "Use (place)", `usePlannedTripProvider`), on days off too. Tests: "a plan for today" in
   `test/logic_test.dart`, "Today's plan" and "Today in the evening" in `test/features_test.dart`. MRT: the Today card (`_MrtCard` in `ui/today.dart`) leads with
   one status pill (all running, lines disrupted, or closed at night), a red box per disrupted

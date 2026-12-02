@@ -411,6 +411,10 @@ Place? restingPlace(CardKind kind, Favorites fav, DateTime now,
   return now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes ? spent : null;
 }
 
+/// Further from home than this, the phone is not in Singapore (the island is about 50 km across):
+/// [homeFromHere] offers nothing from there.
+const homeFromHereMaxMetres = 60000.0;
+
 /// Today's evening trip starts where the phone is ([here], this open's position) instead of at
 /// today's place: the phone is away from home (more than [arrivedMetres], and not [at] it) and
 /// away from today's place, on any day. Never in the morning, and never without a position.
@@ -420,6 +424,8 @@ bool homeFromHere(CardKind kind, Favorites fav, DateTime now,
   if (kind != CardKind.evening || here == null || home == null || !home.hasAddress || at == PlaceKind.home) return false;
   bool near(Place p) => distanceMeters(here.lat, here.lng, p.lat, p.lng) <= arrivedMetres;
   if (near(home)) return false;
+  // Out of reach of the bus and MRT data (abroad): there is no way home to show from there.
+  if (distanceMeters(here.lat, here.lng, home.lat, home.lng) > homeFromHereMaxMetres) return false;
   final spent = dayPlace(fav, now, off);
   if (spent == null) return true;
   // A place saved with stops only has no address to compare: the phone may well be there.
