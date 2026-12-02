@@ -9,7 +9,7 @@ import '../providers.dart';
 import 'widgets.dart';
 
 /// Search an address on OneMap (postal code, block and street, or building), or use the
-/// phone's location. Pops with an [AddressHit]. With [places] (Plan a trip only) place names
+/// phone's location. Pops with an [AddressHit]. With [places] (Plan a trip, and the plan for today on Today) place names
 /// are searched too (`placeSearchProvider`).
 class AddressPickerPage extends ConsumerStatefulWidget {
   const AddressPickerPage({super.key, required this.title, this.note, this.places = false});

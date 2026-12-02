@@ -607,6 +607,11 @@ class S {
       ? 'Leave now to catch $service ($walk min walk)'
       : 'Leave in $minutes min to catch $service ($walk min walk)';
   String get leaveTitle => 'Time to go';
+  String get sampleCustomer => 'ST Engineering Hub';
+  /// The evening note: time to leave today's place for home.
+  String homeNoteTitle(String place, int minutes) =>
+      noOrphan(minutes <= 0 ? 'Leave $place now' : 'Leave $place in $minutes min');
+  String homeNoteBody(String line) => 'For home: $line';
   String wakeMeAt(String stop) => 'Wake me before $stop';
   String get wakeTitle => 'Wake me at my stop';
   String wakeRiding(String service, String stop) => 'On bus $service to $stop';
@@ -668,6 +673,20 @@ class S {
       ? 'Your trip is hidden while you are here.'
       : 'You usually leave at $leaveAt. Your trip home shows up an hour before.';
   String get showTripAnyway => 'Show my trip anyway';
+  String atPlaceNamed(String name) => noOrphan('Have a good day at $name');
+  // The plan for today (Today's row and its sheet).
+  String dayPlanRow(String what) => 'Today: $what';
+  String get dayPlanHome => 'Working from home';
+  String get dayPlanDayOff => 'Day off';
+  String get dayPlanTitle => 'Where are you today?';
+  String get dayPlanSub => 'DailyLah shows the trip and the reminders for this place, until midnight.';
+  String get dayPlanSearch => 'Search for a place';
+  String get dayPlanUsual => 'Back to my usual day';
+  String homeFromHereWhy(String place) => noOrphan("You're not at $place: the way home from here");
+  String get homeFromHere => 'The way home from here';
+  String usePlannedTrip(String place) => 'Use $place';
+  String get wfhCardTitle => 'Working from home today';
+  String get wfhCardSub => 'No commute and no leave reminders today.';
   String get wakeStop => 'Stop';
   String get wakeDone => 'Done';
 
@@ -1162,7 +1181,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        "Trips with changes: each bus now shows its live time inside Ways with changes, and a bus after a change shows the one that fits when you get there. At a change DailyLah waits with you for the next bus (live countdown and alert) before Wake me starts. While the trip runs, Plan a trip shows your steps instead of a new plan. At the stop it says \"857 in 4 min\", not \"Leave in\". A bell asks before turning off Wake me for another bus.",
+        "Today now follows your day. Tell it where you are today: the office, working from home, or somewhere else such as a customer's office. The trip, the greeting and the reminders follow that place until midnight. New evening reminder: when to leave for home from today's place. In the evening, away from your places, Today shows the way home from where you are.",
       ];
 
   // about

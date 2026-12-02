@@ -10,6 +10,7 @@ import '../logic.dart';
 import '../models.dart';
 import '../providers.dart';
 import 'bus_sheet.dart';
+import 'day_plan.dart';
 import 'place_sheet.dart';
 import 'stop_picker.dart';
 import 'theme.dart';
@@ -46,8 +47,11 @@ class LunchCard extends ConsumerWidget {
 /// Today's card when the phone is at the office, the school or back home ([restingAt]): a
 /// greeting in place of the trip, with a way to see the trip anyway.
 class AtPlaceCard extends ConsumerWidget {
-  const AtPlaceCard({super.key, required this.kind, required this.leaveAt, this.lunch});
+  const AtPlaceCard({super.key, required this.kind, required this.leaveAt, this.lunch, this.name});
   final PlaceKind kind;
+
+  /// The name of today's planned place when it is not Home, Work or School.
+  final String? name;
 
   /// The usual time to leave work or school.
   final TimeOfDayHM leaveAt;
@@ -72,6 +76,7 @@ class AtPlaceCard extends ConsumerWidget {
                 Icon(switch (kind) {
                   PlaceKind.home => Icons.weekend_outlined,
                   PlaceKind.school => Icons.school_outlined,
+                  PlaceKind.other => Icons.place_outlined,
                   _ => Icons.work_outline,
                 }, color: DL.ink),
                 const SizedBox(width: 10),
@@ -79,9 +84,11 @@ class AtPlaceCard extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(s.atPlaceTitle(kind.name), style: t.titleMedium?.copyWith(color: DL.ink)),
+                      Text(name == null ? s.atPlaceTitle(kind.name) : s.atPlaceNamed(name!),
+                          style: t.titleMedium?.copyWith(color: DL.ink)),
                       const SizedBox(height: 2),
-                      Text(s.atPlaceSub(kind.name, leaveAt.format()), style: t.bodyMedium?.copyWith(color: DL.ink)),
+                      Text(s.atPlaceSub(name == null ? kind.name : 'work', leaveAt.format()),
+                          style: t.bodyMedium?.copyWith(color: DL.ink)),
                       if (lunch case final l?) ...[
                         const SizedBox(height: 8),
                         Text(s.lunchNear(l.hawker.name, s.metres(l.metres)),
@@ -118,6 +125,34 @@ class AtPlaceCard extends ConsumerWidget {
   }
 }
 
+/// Why Today shows the trip from the phone's position, with a way back to the planned trip.
+class _FromHereLine extends ConsumerWidget {
+  const _FromHereLine({required this.text, this.action});
+  final String text;
+  final String? action;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(text, style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+          if (action != null)
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => ref.read(usePlannedTripProvider.notifier).state = true,
+              child: Text(action!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class TodayPage extends ConsumerWidget {
   const TodayPage({super.key, this.controller});
 
@@ -132,21 +167,37 @@ class TodayPage extends ConsumerWidget {
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     // Public holidays switch off work and school trips; MOE school holidays only the school trip.
     final off = ref.watch(daysOffProvider);
-    final origin = fav.places[originFor(kind, fav, now, off)];
+    // The day's trip follows the plan for today (the office, another place, or none at home).
+    final ends = dayEnds(kind, fav, now, off);
+    final origin = ends.from;
+    final spent = ends.spent;
+    final wfh = workingFromHome(fav, now);
     final usual = commutePlace(fav, now);
     final publicHoliday = usual == null ? null : off.publicOn(now);
     final schoolHoliday =
         publicHoliday == null && usual?.kind == PlaceKind.school ? schoolHolidayOn(off.school, now) : null;
-    final commute = isCommuteDay(fav, now, off);
-    final destKind = destinationFor(kind, fav, now, off);
-    final dest = destKind == null ? null : fav.places[destKind];
-    // Already at the office or back home: a greeting instead of bus times and I'm leaving.
+    final dest = ends.to;
+    final commute = ends.to != null;
+    // Already at the office (or today's place) or back home: a greeting instead of bus times and I'm leaving.
     final phoneAt = ref.watch(phoneAtProvider);
-    final resting = ref.watch(showTripAnywayProvider) ? null : restingAt(kind, fav, now, phoneAt, off);
+    final resting = ref.watch(showTripAnywayProvider)
+        ? null
+        : restingPlace(kind, fav, now, at: phoneAt, here: ref.watch(phoneHereProvider), off: off);
     // Lunch (switched on in More > Alerts): at the office, an open hawker centre near it inside the
     // greeting; elsewhere a card that opens Nearby > Eat, since Today does not know where that is.
+    // In the evening, away from home and from today's place: the way home from where the phone is.
+    final here = ref.watch(phoneHereProvider);
+    final home = fav.places[PlaceKind.home];
+    final fromHere = here != null &&
+        home != null &&
+        !ref.watch(usePlannedTripProvider) &&
+        // A trip being timed keeps its own card and board: no new plan from a moving position.
+        ref.watch(habitsProvider.select((h) => h.tripStart == null)) &&
+        homeFromHere(kind, fav, now, at: phoneAt, here: here, off: off);
+    final herePlace =
+        fromHere ? Place(kind: PlaceKind.other, name: s.hereNow, addrLat: here.lat, addrLng: here.lng) : null;
     final lunchSpot = lunchCardDue(now, fav.lunchAt) ? lunchPlace(fav, now, off) : null;
-    final lunchHere = lunchSpot == null || resting != lunchSpot.kind
+    final lunchHere = lunchSpot == null || resting?.kind != lunchSpot.kind
         ? null
         : lunchPick(ref.watch(hawkersProvider).value ?? const [], fav.hawkers, lunchSpot.lat, lunchSpot.lng,
             dateOnly(now));
@@ -177,8 +228,12 @@ class TodayPage extends ConsumerWidget {
       await ref.read(forecastProvider.future).catchError((_) => <String, dynamic>{});
     }
 
-    final modeEnd = kind == CardKind.morning ? dest : origin;
-    final tripMode = modeEnd == null ? null : ref.watch(modeOverrideProvider)[modeEnd.kind.name] ?? modeEnd.mode;
+    // The trip's mode belongs to the end that is not home; a planned place has the planner's key.
+    final savedTrip = spent != null && spent.kind != PlaceKind.other;
+    final modeKey = spent == null || origin == null || dest == null
+        ? null
+        : (savedTrip ? spent.kind.name : plannedModeKey(origin, dest));
+    final tripMode = spent == null ? null : ref.watch(modeOverrideProvider)[modeKey] ?? spent.mode;
 
     // Under the weather: the board of a trip being timed (any day), or the planner card naming a
     // destination picked but not left for. The commute card is not shown twice.
@@ -190,7 +245,7 @@ class TodayPage extends ConsumerWidget {
     final tripSlot = todayTripSlot(
       h: habits,
       commuteShown: commuteCard,
-      commuteRoute: commuteCard ? tripRouteKey(origin.kind.name, dest.kind.name) : null,
+      commuteRoute: commuteCard ? dayRouteKey(s, origin, dest) : null,
       plannedKey: plannedKey,
     );
     final tripStop = ref.watch(busStopsByCodeProvider)[habits.tripStop];
@@ -206,17 +261,20 @@ class TodayPage extends ConsumerWidget {
       for (final a in alerts)
         if (a.kind != AlertKind.rain || origin == null)
           FullWidth(child: AlertBanner(icon: _alertIcon(a.kind), text: a.text)),
-      if (publicHoliday != null)
+      const FullWidth(child: DayPlanRow()),
+      // "No work or school trip today" only while there is none: a plan for today overrides the holiday.
+      if (publicHoliday != null && !commute)
         FullWidth(
           child: AlertBanner(
               icon: Icons.celebration_outlined, tone: AlertTone.info, text: s.publicHolidayToday(publicHoliday.name)),
         ),
-      if (schoolHoliday != null)
+      if (schoolHoliday != null && !commute)
         FullWidth(
           child: AlertBanner(
               icon: Icons.beach_access_outlined, tone: AlertTone.info, text: s.schoolHolidayToday(schoolHoliday.name)),
         ),
-      if (origin != null) _WeatherTiles(origin: origin),
+      // The readings are for where the shown trip starts: the phone's position on the way home from here.
+      if ((herePlace ?? origin) case final start?) _WeatherTiles(origin: start),
       if (tripSlot == TodayTripSlot.running && tripStop != null && habits.tripTo != null)
         TripBusCard(
           stop: tripStop,
@@ -227,21 +285,55 @@ class TodayPage extends ConsumerWidget {
         ),
       if (planned != null) PlanTripCard(toName: placeTitle(s.placeLabel, planned)),
       if (lunchHere == null && lunchSpot != null && phoneAt != PlaceKind.home) const LunchCard(),
-      if (commute && origin != null && dest != null && resting != null)
-        AtPlaceCard(kind: resting, leaveAt: commuteTimes(fav, now).$2, lunch: lunchHere)
+      if (herePlace != null)
+        FullWidth(
+          child: _FromHereLine(
+            // A school may be a child's: it is never named as where the rider is (or is not).
+            text: spent == null || spent.kind == PlaceKind.school
+                ? s.homeFromHere
+                : s.homeFromHereWhy(placeTitle(s.placeLabel, spent)),
+            action: spent == null || spent.kind == PlaceKind.school
+                ? null
+                : s.usePlannedTrip(placeTitle(s.placeLabel, spent)),
+          ),
+        ),
+      if (herePlace != null && home != null)
+        FullWidth(
+          child: TripSection(
+            // The phone's position: never sent (startsHere), and not a saved place to edit.
+            fromKey: null,
+            from: herePlace,
+            fromLabel: s.hereNow,
+            startsHere: true,
+            to: home,
+            modeKey: plannedModeKey(herePlace, home),
+            modePlace: home,
+            weatherAbove: true,
+          ),
+        )
+      else if (commute && origin != null && dest != null && resting != null)
+        AtPlaceCard(
+          kind: resting.kind,
+          name: resting.kind == PlaceKind.other ? placeTitle(s.placeLabel, resting) : null,
+          leaveAt: commuteTimes(fav, now).$2,
+          lunch: lunchHere,
+        )
       else if (commute && origin != null && dest != null)
         // Across both columns on a wide window: the trip splits its own cards (bus | MRT).
         FullWidth(
           child: TripSection(
-          commute: true,
-          fromKey: origin.kind.name,
+          // The daily trip keeps its History key ("home>work"); a planned place is a planned trip.
+          commute: savedTrip,
+          fromKey: origin.kind == PlaceKind.other ? null : origin.kind.name,
           from: origin,
           to: dest,
-          modeKey: (kind == CardKind.morning ? dest : origin).kind.name,
-          modePlace: kind == CardKind.morning ? dest : origin,
+          modeKey: modeKey!,
+          modePlace: spent!,
           weatherAbove: true,
           ),
-        ),
+        )
+      else if (wfh)
+        const WfhCard(),
       if (resting == null && (!commute || (tripMode ?? TravelMode.transit) == TravelMode.transit))
         _MrtCard(showCrowd: kind == CardKind.evening),
       if (!commute && fav.places[PlaceKind.home] != null) _WeekendCard(home: fav.places[PlaceKind.home]!),
@@ -282,9 +374,18 @@ class TodayPage extends ConsumerWidget {
                   ),
                   Text(s.greeting(now.hour), style: t.displayLarge),
                   const SizedBox(height: 18),
-                  if (origin != null)
+                  if (herePlace != null && home != null)
+                    // The way home from here: the weather where the phone is and at home.
+                    _HeroWeather(
+                      origin: herePlace,
+                      dest: home,
+                      kind: kind,
+                      tripMode: ref.watch(modeOverrideProvider)[plannedModeKey(herePlace, home)] ?? home.mode,
+                    )
+                  else if (origin != null)
                     _HeroWeather(
                       origin: origin,
+                      dest: dest,
                       kind: kind,
                       // The rain tip for the trip's mode, while the trip shows below.
                       tripMode: commute && dest != null && resting == null ? tripMode : null,
@@ -330,8 +431,11 @@ IconData _alertIcon(AlertKind k) => switch (k) {
 
 /// Weather for the trip, set in large type inside the hero.
 class _HeroWeather extends ConsumerWidget {
-  const _HeroWeather({required this.origin, required this.kind, this.tripMode});
+  const _HeroWeather({required this.origin, required this.kind, this.dest, this.tripMode});
   final Place origin;
+
+  /// Where the shown trip goes (null: no trip today).
+  final Place? dest;
   final CardKind kind;
 
   /// The mode of the trip shown under the card, for its rain tip; null when no trip shows.
@@ -340,9 +444,7 @@ class _HeroWeather extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
-    final fav = ref.watch(favoritesProvider);
-    final dest = destinationFor(kind, fav, ref.watch(clockProvider).value, ref.watch(daysOffProvider));
-    final destPlace = dest == null ? null : fav.places[dest];
+    final destPlace = dest;
     final body = ref.watch(forecastProvider);
     final t = Theme.of(context).textTheme;
     final dim = t.bodyMedium;

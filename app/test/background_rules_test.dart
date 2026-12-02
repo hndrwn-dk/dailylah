@@ -98,6 +98,30 @@ class HotApi extends FakeApi {
   }
 }
 
+/// Bus 10 in 8 and 20 minutes on the evening of the fixture's Tuesday.
+class _EveningApi extends FakeApi {
+  _EveningApi([this.from = const (17, 50)]);
+
+  /// The pass's clock (hour, minute): the buses come 8 and 20 minutes after it.
+  final (int, int) from;
+
+  @override
+  Future<Map<String, dynamic>> busArrival(String stopCode) async {
+    String at(int plus) => DateTime(2026, 10, 20, from.$1, from.$2 + plus).toIso8601String();
+    return {
+      'data': {
+        'Services': [
+          {
+            'ServiceNo': '10',
+            'NextBus': {'EstimatedArrival': at(8), 'Load': 'SEA'},
+            'NextBus2': {'EstimatedArrival': at(20), 'Load': 'SEA'},
+          },
+        ],
+      },
+    };
+  }
+}
+
 /// Home screen widget data saved during a test (HomeWidget.saveWidgetData).
 final widgetSaved = <String, Object?>{};
 
@@ -242,6 +266,69 @@ void main() {
   });
 
   group('alerts with pills (custom layout)', () {
+    test('evening: one note to leave for home from today\'s place, none at home or from a school', () async {
+      final eve = DateTime(2026, 10, 20, 17, 50); // Tuesday, 10 min before the usual 18:00
+      Iterable<Map<Object?, Object?>> notes() => rich.where((n) => n['id'] == 26);
+      // A plain office day: from Work (Fullerton Sq), bus 10 to Tampines.
+      await _withFavorites(householdFavorites);
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Work'));
+      expect(pillsOf(notes().single).first, '10');
+      await runChecks(_EveningApi(), eve.add(const Duration(minutes: 15)), bundles: FileBundles());
+      expect(notes(), hasLength(1), reason: 'once a day');
+
+      // A day at a customer's (a searched place with no stops of its own, at Excelsior Gdns).
+      rich.clear();
+      const customer = Place(kind: PlaceKind.other, name: 'Customer', address: 'x', addrLat: 1.325011, addrLng: 103.95232);
+      Favorites on(DayPlanKind k, DateTime day, [Place? p]) =>
+          householdFavorites.copyWith(dayPlan: DayPlan(day: day, kind: k, place: p));
+      await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 20), customer));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Customer'));
+
+      // Working from home, yesterday's customer plan, the switch off, a school-only day: per the rules.
+      rich.clear();
+      await _withFavorites(on(DayPlanKind.home, DateTime(2026, 10, 20)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 19), customer));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Work'));
+      // That pass also dropped yesterday's plan from the phone.
+      final saved = jsonDecode((await SharedPreferences.getInstance()).getString('favorites.v1')!) as Map;
+      expect(saved.containsKey('dp'), isFalse);
+      rich.clear();
+      await _withFavorites(householdFavorites.copyWith(leaveAlerts: false));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      final schoolOnly = householdFavorites.copyWith(places: {
+        for (final e in householdFavorites.places.entries)
+          if (e.key != PlaceKind.work) e.key: e.value,
+      });
+      // The school (leaves 13:30) with stops that have bus 10 home in 8 minutes: only the rule
+      // keeps the note away. The same place as a work place is the control.
+      final school = schoolOnly.places[PlaceKind.school]!;
+      Favorites at(PlaceKind kind) => schoolOnly.copyWith(places: {
+            PlaceKind.home: schoolOnly.places[PlaceKind.home]!,
+            kind: Place(kind: kind, stops: const [fullertonSq], address: school.address, addrLat: 1.2841, addrLng: 103.8514,
+                go: school.go, back: school.back),
+          });
+      await _withFavorites(at(PlaceKind.school));
+      await runChecks(_EveningApi((13, 20)), DateTime(2026, 10, 20, 13, 20), bundles: FileBundles());
+      expect(notes(), isEmpty, reason: "a school may be a child's: never the rider's start");
+      await _withFavorites(at(PlaceKind.work));
+      await runChecks(_EveningApi((13, 20)), DateTime(2026, 10, 20, 13, 20), bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Work'));
+
+      // A place whose saved stop is on the wrong side of the road: a nearby stop with a direct bus is used.
+      rich.clear();
+      const wrongSide = BusStop(code: '85039', name: 'Opp Excelsior Gdns', road: 'Bedok Rd', lat: 1.324425, lng: 103.952986);
+      await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 20),
+          const Place(kind: PlaceKind.other, name: 'Customer', address: 'x', addrLat: 1.325011, addrLng: 103.95232, stops: [wrongSide])));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Customer'));
+    });
+
     test('lunch: once at the time set on a work day, only when switched on, never on a day off', () async {
       final lunchOn = householdFavorites.copyWith(lunchAlerts: true);
       final noon = DateTime(2026, 10, 20, 12, 5);
@@ -404,6 +491,19 @@ void main() {
 
       shown.clear();
       await runChecks(FakeApi(), deepavaliMorning.add(const Duration(minutes: 10)), bundles: FileBundles());
+      expect(shown.where((m) => m['id'] == 20), isEmpty);
+    });
+
+    test('working from home on a holiday is still a holiday; a planned office day is not', () async {
+      Favorites on(DayPlanKind k) =>
+          householdFavorites.copyWith(dayPlan: DayPlan(day: DateTime(2026, 11, 9), kind: k));
+      await _withFavorites(on(DayPlanKind.home));
+      await runChecks(FakeApi(), deepavaliMorning, bundles: FileBundles());
+      expect(shown.where((m) => m['id'] == 20), hasLength(1));
+
+      shown.clear();
+      await _withFavorites(on(DayPlanKind.office));
+      await runChecks(FakeApi(), deepavaliMorning, bundles: FileBundles());
       expect(shown.where((m) => m['id'] == 20), isEmpty);
     });
 

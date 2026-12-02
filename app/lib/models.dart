@@ -238,6 +238,41 @@ class Place {
       );
 }
 
+/// Where today is spent, picked on Today: the office, home (working from home) or another place.
+enum DayPlanKind { office, home, place }
+
+/// The plan for one day ([day], a date). Kept on the phone; a plan for another day is ignored
+/// (`todayPlan`). [place] is the plan's own copy of the place for [DayPlanKind.place].
+class DayPlan {
+  const DayPlan({required this.day, required this.kind, this.place});
+  final DateTime day;
+  final DayPlanKind kind;
+  final Place? place;
+
+  static String _d(DateTime t) =>
+      '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> toJson() => {'d': _d(day), 'k': kind.name, if (place != null) 'p': place!.toJson()};
+
+  /// Null for anything that is not a whole plan (an unknown kind, no date, a place plan without one).
+  static DayPlan? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final day = DateTime.tryParse('${j['d']}');
+    final kind = DayPlanKind.values.asNameMap()['${j['k']}'];
+    if (day == null || kind == null) return null;
+    Place? place;
+    if (j['p'] case final Map p) {
+      try {
+        place = Place.fromJson(p.cast<String, dynamic>());
+      } on Object {
+        place = null;
+      }
+    }
+    if (kind == DayPlanKind.place && (place == null || !place.hasPosition)) return null;
+    return DayPlan(day: DateTime(day.year, day.month, day.day), kind: kind, place: kind == DayPlanKind.place ? place : null);
+  }
+}
+
 /// Simple HH:MM time of day.
 class TimeOfDayHM {
   const TimeOfDayHM(this.hour, this.minute);
@@ -290,6 +325,7 @@ class Favorites {
     this.extraPlaces = const [],
     this.workDays = const {1, 2, 3, 4, 5},
     this.mrtLines = const {},
+    this.dayPlan,
     this.wtlArea = '',
     this.wtlMode = '',
     this.wtlFlat = '',
@@ -371,6 +407,9 @@ class Favorites {
 
   /// Line picked for a trip's MRT part ([tripRouteKey] -> 'EWL'...); absent = the usual route.
   final Map<String, String> mrtLines;
+
+  /// The plan picked for one day on Today ([DayPlan]); not in the family share code.
+  final DayPlan? dayPlan;
   static const maxMrtLines = 20;
 
   /// Commute and all-in cost on "Prices, rent and commute": office area picked by hand ('' = the one
@@ -414,6 +453,8 @@ class Favorites {
     List<Place>? extraPlaces,
     Set<int>? workDays,
     Map<String, String>? mrtLines,
+    DayPlan? dayPlan,
+    bool clearDayPlan = false,
     String? wtlArea,
     String? wtlMode,
     String? wtlFlat,
@@ -450,6 +491,7 @@ class Favorites {
         extraPlaces: extraPlaces ?? this.extraPlaces,
         workDays: workDays ?? this.workDays,
         mrtLines: mrtLines ?? this.mrtLines,
+        dayPlan: clearDayPlan ? null : (dayPlan ?? this.dayPlan),
         wtlArea: wtlArea ?? this.wtlArea,
         wtlMode: wtlMode ?? this.wtlMode,
         wtlFlat: wtlFlat ?? this.wtlFlat,
@@ -487,6 +529,7 @@ class Favorites {
         if (extraPlaces.isNotEmpty) 'extra': [for (final p in extraPlaces) p.toJson()],
         'workDays': workDays.toList()..sort(),
         if (mrtLines.isNotEmpty) 'mrtLines': mrtLines,
+        if (dayPlan != null) 'dp': dayPlan!.toJson(),
         if (wtlArea.isNotEmpty) 'wtlArea': wtlArea,
         if (wtlMode.isNotEmpty) 'wtlMode': wtlMode,
         if (wtlFlat.isNotEmpty) 'wtlFlat': wtlFlat,
@@ -540,6 +583,7 @@ class Favorites {
       mrtLines: {
         for (final e in ((j['mrtLines'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}',
       },
+      dayPlan: DayPlan.fromJson(j['dp']),
       wtlArea: '${j['wtlArea'] ?? ''}',
       wtlMode: '${j['wtlMode'] ?? ''}',
       wtlFlat: '${j['wtlFlat'] ?? ''}',

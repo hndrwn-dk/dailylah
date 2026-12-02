@@ -249,6 +249,51 @@ Place? commutePlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]
   return null;
 }
 
+/// The plan picked for today on the Today tab, or null: a plan for another day is not used, nor
+/// an office plan once the Work and School places are gone (there is no office to go to).
+DayPlan? todayPlan(Favorites fav, DateTime now) {
+  final p = fav.dayPlan;
+  if (p == null || dateOnly(p.day) != dateOnly(now)) return null;
+  final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+  return p.kind == DayPlanKind.office && office == null ? null : p;
+}
+
+/// [fav] without a plan that no longer holds ([todayPlan]; the same object when there is none to
+/// drop): a plan is kept on the phone only until its day ends.
+Favorites withoutStalePlan(Favorites fav, DateTime now) =>
+    fav.dayPlan != null && todayPlan(fav, now) == null ? fav.copyWith(clearDayPlan: true) : fav;
+
+/// Today's plan says the day is spent at home.
+bool workingFromHome(Favorites fav, DateTime now) => todayPlan(fav, now)?.kind == DayPlanKind.home;
+
+/// Where today is spent, away from home: the place of today's plan (the office also on a day
+/// [off], when the rider picked it), else the usual work or school place ([commutePlace]). Null
+/// when working from home or on a day off without a plan.
+Place? dayPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  final plan = todayPlan(fav, now);
+  return switch (plan?.kind) {
+    DayPlanKind.place => plan!.place,
+    DayPlanKind.office => fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school],
+    DayPlanKind.home => null,
+    null => commutePlace(fav, now, off),
+  };
+}
+
+/// The day's trip: [from] and [to] for the card, and where the day is [spent]. Morning: home to
+/// that place. Evening: that place to home. Without a place: [from] is home and there is no trip.
+typedef DayEnds = ({Place? from, Place? to, Place? spent});
+
+DayEnds dayEnds(CardKind kind, Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  final spent = dayPlace(fav, now, off);
+  final home = fav.places[PlaceKind.home];
+  if (spent == null) return (from: home, to: null, spent: null);
+  return kind == CardKind.morning ? (from: home, to: spent, spent: spent) : (from: spent, to: home, spent: spent);
+}
+
+/// The evening note may say "leave" with a place name: only for the work place or a place the rider picked.
+/// A school place can be a child's school, so it never names where the rider is.
+bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.school;
+
 /// Usual (go, back) times for today's commute, falling back to the global defaults.
 (TimeOfDayHM, TimeOfDayHM) commuteTimes(Favorites fav, DateTime now) {
   final p = commutePlace(fav, now) ?? fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
@@ -346,14 +391,49 @@ const leaveSoonMinutes = 60;
 /// place: the trip's destination (arrived at work, or back home), or still at work or school on
 /// the evening card more than [leaveSoonMinutes] before the usual time to leave. Null shows the trip.
 PlaceKind? restingAt(CardKind kind, Favorites fav, DateTime now, PlaceKind? at, [DaysOff off = const DaysOff()]) {
-  final place = commutePlace(fav, now, off);
-  if (at == null || place == null) return null;
-  if (at == destinationFor(kind, fav, now, off)) return at;
-  if (kind == CardKind.evening && at == place.kind) {
-    final back = place.back ?? fav.leaveWork;
-    if (now.hour * 60 + now.minute < back.minutes - leaveSoonMinutes) return at;
+  final ends = dayEnds(kind, fav, now, off);
+  final place = ends.spent;
+  if (at == null || place == null || ends.to == null) return null;
+  if (ends.to!.kind != PlaceKind.other && at == ends.to!.kind) return at;
+  if (kind == CardKind.evening && place.kind != PlaceKind.other && at == place.kind) {
+    if (now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes) return at;
   }
   return null;
+}
+
+/// The place Today greets ([restingAt]), as a place: also today's planned place when it is not a
+/// saved Home, Work or School and the phone ([here], this open's position) is within
+/// [arrivedMetres] of it, on the morning card or until [leaveSoonMinutes] before the time to leave.
+Place? restingPlace(CardKind kind, Favorites fav, DateTime now,
+    {required PlaceKind? at, required ({double lat, double lng})? here, DaysOff off = const DaysOff()}) {
+  if (restingAt(kind, fav, now, at, off) case final k?) return fav.places[k];
+  final spent = dayPlace(fav, now, off);
+  if (spent == null || spent.kind != PlaceKind.other || here == null) return null;
+  if (distanceMeters(here.lat, here.lng, spent.lat, spent.lng) > arrivedMetres) return null;
+  if (kind == CardKind.morning) return spent;
+  return now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes ? spent : null;
+}
+
+/// Further from home than this, the phone is not in Singapore (the island is about 50 km across):
+/// [homeFromHere] offers nothing from there.
+const homeFromHereMaxMetres = 60000.0;
+
+/// Today's evening trip starts where the phone is ([here], this open's position) instead of at
+/// today's place: the phone is away from home (more than [arrivedMetres], and not [at] it) and
+/// away from today's place, on any day. Never in the morning, and never without a position.
+bool homeFromHere(CardKind kind, Favorites fav, DateTime now,
+    {required PlaceKind? at, required ({double lat, double lng})? here, DaysOff off = const DaysOff()}) {
+  final home = fav.places[PlaceKind.home];
+  if (kind != CardKind.evening || here == null || home == null || !home.hasAddress || at == PlaceKind.home) return false;
+  bool near(Place p) => distanceMeters(here.lat, here.lng, p.lat, p.lng) <= arrivedMetres;
+  if (near(home)) return false;
+  // Out of reach of the bus and MRT data (abroad): there is no way home to show from there.
+  if (distanceMeters(here.lat, here.lng, home.lat, home.lng) > homeFromHereMaxMetres) return false;
+  final spent = dayPlace(fav, now, off);
+  if (spent == null) return true;
+  // A place saved with stops only has no address to compare: the phone may well be there.
+  if (!spent.hasAddress) return false;
+  return !(at == spent.kind && spent.kind != PlaceKind.other) && !near(spent);
 }
 
 /// Minutes to log for a running trip that ends because the phone was found at its destination, or
@@ -842,13 +922,13 @@ List<TodayAlert> todayAlerts({
   }
 
   if (forecast != null) {
-    final dest = destinationFor(kind, fav, now, off);
-    final candidates = [fav.places[originFor(kind, fav, now, off)], if (dest != null) fav.places[dest]];
+    final ends = dayEnds(kind, fav, now, off);
+    final candidates = [ends.from, if (ends.to != null) ends.to];
     for (final p in candidates) {
       if (p == null) continue;
       final f = forecastNear(forecast, p.lat, p.lng);
       if (f != null && f.isRainy) {
-        out.add(TodayAlert(AlertKind.rain, s.rainAt(s.placeLabel(p.kind.name))));
+        out.add(TodayAlert(AlertKind.rain, s.rainAt(placeShortName(s, p))));
         break;
       }
     }
@@ -2647,10 +2727,23 @@ int alertsOn(Favorites f) => [
       f.busAlerts,
     ].where((on) => on).length;
 
-/// The place to suggest lunch near today: work or school on a day the user goes there (not on a
-/// public or school holiday), null on other days or while the suggestion is switched off.
+/// The place to suggest lunch near today: where the day is spent ([dayPlace]: work or school on a
+/// day the user goes there, or the place planned for today), null when working from home, on
+/// other days or while the suggestion is switched off.
 Place? lunchPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) =>
-    fav.lunchAlerts ? commutePlace(fav, now, off) : null;
+    fav.lunchAlerts ? dayPlace(fav, now, off) : null;
+
+/// A place's short name for a note or the widget: its own name for a place that is not Home, Work
+/// or School, else that label.
+String placeShortName(S s, Place p) =>
+    p.kind == PlaceKind.other && (p.name?.isNotEmpty ?? false) ? p.name! : s.placeLabel(p.kind.name);
+
+/// The [tripRouteKey] of Today's trip between two places: "home>work" between Home, Work and
+/// School, and the name shown for any other place, as the trip is logged.
+String dayRouteKey(S s, Place from, Place to) {
+  String end(Place p) => p.kind == PlaceKind.other ? placeShortName(s, p) : p.kind.name;
+  return tripRouteKey(end(from), end(to));
+}
 
 /// The lunch notification goes out in the 45 minutes from the time set (the background check runs
 /// every 15 minutes or so), once a day.
@@ -3960,11 +4053,11 @@ String weatherKind(String forecast, DateTime now) {
 /// Today's usual trip for the widget ("To Work · usual 08.10"), or '' with no commute today
 /// (day off, a public holiday, or the school's holiday).
 String widgetTrip(S s, Favorites fav, DateTime now, {DaysOff off = const DaysOff()}) {
-  final p = commutePlace(fav, now, off);
+  final p = dayPlace(fav, now, off);
   if (p == null) return '';
   final (go, back) = commuteTimes(fav, now);
   return cardFor(now, fav) == CardKind.morning
-      ? s.widgetTripTo(s.placeLabel(p.kind.name), go.format())
+      ? s.widgetTripTo(placeShortName(s, p), go.format())
       : s.widgetTripHome(back.format());
 }
 
@@ -4706,6 +4799,18 @@ RichNote leaveNote(S s, LeaveBy lb, {int id = 9, String? placeName, int? usualMi
   );
 }
 
+/// The evening note: the bus to leave for from today's place ([placeName]) to go home.
+RichNote homeNote(S s, LeaveBy lb, {required String placeName}) => RichNote(
+      id: 26,
+      title: s.homeNoteTitle(placeName, lb.leaveIn),
+      body: s.homeNoteBody(s.leaveIn(lb.service, lb.leaveIn, lb.walk)),
+      pills: [
+        NotePill(lb.service, PillTone.board),
+        NotePill(lb.leaveIn == 0 ? s.leaveNowPill : s.leaveInPill(lb.leaveIn), PillTone.teal),
+      ],
+      link: _todayLink,
+    );
+
 /// Disrupted lines ([bad], not empty). With a [planB] (from [planBBus]) the line pill and the
 /// text are those of the trip's line the bus goes around; otherwise the first disrupted line.
 RichNote mrtNote(S s, List<LineStatus> bad, {({String line, String bus})? planB}) {
@@ -5073,6 +5178,7 @@ List<RichNote> sampleNotes(S s) => [
             pick: LunchPick(Hawker(id: '', name: s.sampleHawkerAlt, address: '', lat: 0, lng: 0), 250, starred: true)),
         busNearNote(s, service: '197', stop: s.sampleStop, to: s.placeLabel('work'), minutes: 2, load: 'SEA'),
         betterWayNote(s, first: '70', rides: '70 > 854', saved: 8),
+        homeNote(s, const LeaveBy('857', 6, 2), placeName: s.sampleCustomer),
       ])
         n.asSample(s.exampleTitle(n.title)),
     ];

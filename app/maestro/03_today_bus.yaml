@@ -10,7 +10,8 @@ name: 03 Today bus arrivals
     permissions:
       notifications: deny
 - startRecording: 03_today_bus
-- tapOn: "(?s)Today.*"
+# The tab, not the "Today: Work" row of the plan for today (which starts with the same word).
+- tapOn: "(?s)Today(?!:).*"
 # The trip card, or the public holiday banner that replaces it (near the top of Today).
 - scrollUntilVisible:
     element: "(?s).*(Buses (to|from) |public holiday, no work or school trip today).*"

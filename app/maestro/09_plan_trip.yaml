@@ -13,7 +13,8 @@ name: 09 Plan a trip
       location: allow
       notifications: deny
 - startRecording: 09_plan_trip
-- tapOn: "(?s)Today.*"
+# The tab, not the "Today: Work" row of the plan for today.
+- tapOn: "(?s)Today(?!:).*"
 - scrollUntilVisible:
     element: "(?s)Plan a trip.*"
     direction: DOWN
