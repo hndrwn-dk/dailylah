@@ -233,10 +233,14 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       await log.markSent('holiday:$day');
       return;
     }
-    final remind = fav.leaveAlerts && !quiet && !await log.alreadySent('leave:$day');
     final to = ends.to;
     final stops = usableStops(origin);
     if (to == null || stops.isEmpty) return;
+    // No "leave now" for a rider who already tapped "I'm leaving" for this trip.
+    final remind = fav.leaveAlerts &&
+        !quiet &&
+        !await log.alreadySent('leave:$day') &&
+        !alreadyLeft(await HabitsStore().load(), now, goAt, route: dayRouteKey(s, origin, to));
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
@@ -266,12 +270,15 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
 
   // Leave for home: one note near the usual time to leave, from today's place (the office, or the
   // place picked on Today), for the first bus worth leaving for. Never from a position, never
-  // from a school (it may be a child's), none when working from home.
+  // from a school (it may be a child's), none when working from home or once the rider has
+  // tapped "I'm leaving".
   await guard(() async {
     final from = ends.from, to = ends.to;
     if (kind != CardKind.evening || from == null || to == null || !noteFromPlace(ends.spent)) return;
-    if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, commuteTimes(fav, now).$2)) return;
+    final backAt = commuteTimes(fav, now).$2;
+    if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, backAt)) return;
     if (await log.alreadySent('home:$day')) return;
+    if (alreadyLeft(await HabitsStore().load(), now, backAt, route: dayRouteKey(s, from, to))) return;
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;

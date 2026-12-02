@@ -314,7 +314,9 @@ feature, screen, provider or rule moves, appears or goes away.
   Leave for home (`homeNote`, ID 26, once a day `home:<day>`, behind `Favorites.leaveAlerts`): on the evening card, in
   `inLeaveWindow` of the usual time to leave, from today's place (`dayEnds`; the stops of a searched place come from
   `tripStops`) for the first bus worth leaving for; never from a school place (`noteFromPlace`), none when working from
-  home, and never from a position. A planned day on a public holiday keeps its leave-by. Test: "evening: one note" in
+  home, and never from a position. Neither this note nor the morning leave-by is sent once the rider has left
+  (`alreadyLeft`: "I'm leaving" tapped from 90 minutes before the usual time on for a trip to the same place,
+  running or ended). A planned day on a public holiday keeps its leave-by. Test: "evening: one note" in
   `test/background_rules_test.dart`.
   Lunch (`lunchNote`, ID 23; `Favorites.lunchAlerts`, off until switched on in More > Alerts, with its time
   `Favorites.lunchAt`, 12:00 by default): on a work or school day (`lunchPlace`: `commutePlace`, so never on a
