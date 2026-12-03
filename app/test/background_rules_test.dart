@@ -114,7 +114,8 @@ class _EveningApi extends FakeApi {
   Future<Map<String, dynamic>> busArrival(String stopCode) async {
     if (tapLeaving) {
       final start = DateTime(2026, 10, 20, from.$1, from.$2 + 1);
-      final h = Habits(tripStart: start, tripRoute: 'work>home');
+      // The trip of the pass's note: to work in the morning, home in the evening.
+      final h = Habits(tripStart: start, tripRoute: from.$1 < 12 ? 'home>work' : 'work>home');
       // Written as the app's isolate would: to the store, not to this isolate's cached copy.
       await SharedPreferencesStorePlatform.instance.setValue('String', 'flutter.habits.v1', jsonEncode(h.toJson()));
     }
@@ -290,6 +291,13 @@ void main() {
       await (await SharedPreferences.getInstance()).setString('habits.v1',
           jsonEncode(Habits(tripStart: morning.subtract(const Duration(minutes: 5)), tripRoute: 'home>work').toJson()));
       await runChecks(_EveningApi((7, 50)), morning, bundles: FileBundles());
+      expect(rich.where((n) => n['title'] == 'Time to go'), isEmpty);
+      expect(widgetSaved['dl_bus'], bus);
+
+      // "I'm leaving" tapped in the app while the pass fetches the bus times: no note either.
+      rich.clear();
+      await _withFavorites(householdFavorites);
+      await runChecks(_EveningApi((7, 50), true), morning, bundles: FileBundles());
       expect(rich.where((n) => n['title'] == 'Time to go'), isEmpty);
       expect(widgetSaved['dl_bus'], bus);
     });
