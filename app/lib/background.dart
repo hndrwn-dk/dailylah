@@ -236,11 +236,18 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final to = ends.to;
     final stops = usableStops(origin);
     if (to == null || stops.isEmpty) return;
+    final route = dayRouteKey(s, origin, to);
     // No "leave now" for a rider who already tapped "I'm leaving" for this trip.
-    final remind = fav.leaveAlerts &&
-        !quiet &&
-        !await log.alreadySent('leave:$day') &&
-        !alreadyLeft(await HabitsStore().load(), now, goAt, route: dayRouteKey(s, origin, to));
+    // A failed read only loses this check (as before), never the widget's bus below.
+    Future<bool> left() async {
+      try {
+        return alreadyLeft(await HabitsStore().load(fresh: true), now, goAt, route: route);
+      } on Object {
+        return false;
+      }
+    }
+
+    final remind = fav.leaveAlerts && !quiet && !await log.alreadySent('leave:$day') && !await left();
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
@@ -260,8 +267,10 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       // "Usually 38 min": the learned door-to-door time of this trip, when there is one.
       int? usual;
       if (fav.learnHabits) {
-        usual = tripStats((await HabitsStore().load()).trips, dayRouteKey(s, origin, to)).usual;
+        usual = tripStats((await HabitsStore().load()).trips, route).usual;
       }
+      // Read again: "I'm leaving" may have been tapped while the bus times were fetched.
+      if (await left()) return;
       await showNote(leaveNote(s, lb, usualMinutes: usual), s: s);
       await log.markSent('leave:$day');
       return;
@@ -278,7 +287,16 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final backAt = commuteTimes(fav, now).$2;
     if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, backAt)) return;
     if (await log.alreadySent('home:$day')) return;
-    if (alreadyLeft(await HabitsStore().load(), now, backAt, route: dayRouteKey(s, from, to))) return;
+    final route = dayRouteKey(s, from, to);
+    Future<bool> left() async {
+      try {
+        return alreadyLeft(await HabitsStore().load(fresh: true), now, backAt, route: route);
+      } on Object {
+        return false;
+      }
+    }
+
+    if (await left()) return;
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
@@ -295,6 +313,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       final walk = walkMinutesTo(distanceMeters(from.lat, from.lng, st.lat, st.lng));
       final lb = leaveBy(etas, services, walk);
       if (lb == null || lb.leaveIn > 10) continue;
+      // Read again: "I'm leaving" may have been tapped while the bus times were fetched.
+      if (await left()) return;
       await showNote(homeNote(s, lb, placeName: placeShortName(s, from)), s: s);
       await log.markSent('home:$day');
       return;

@@ -801,7 +801,9 @@ void main() {
       expect(left(running(const Duration(minutes: 80))), isTrue);
       expect(left(running(const Duration(minutes: 81))), isFalse);
       expect(left(ended(const Duration(hours: 9), 'home>work')), isFalse);
-      expect(left(running(const Duration(minutes: -5))), isFalse);
+      // A tap during the background pass (a few minutes at most) counts; a start further on does not.
+      expect(left(running(const Duration(minutes: -5))), isTrue);
+      expect(left(running(const Duration(minutes: -15))), isFalse);
     });
 
     test('the evening note names only a place the rider chose or works at', () {

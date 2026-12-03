@@ -1,7 +1,7 @@
 name: dailylah
 description: DailyLah — know before you go lah.
 publish_to: "none"
-version: 2.26.1+62
+version: 2.26.2+63
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -30,6 +30,8 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Tests write the stored settings behind the back of a SharedPreferences cache (another isolate).
+  shared_preferences_platform_interface: ^2.4.2
 
 flutter:
   uses-material-design: true
