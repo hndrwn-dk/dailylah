@@ -42,9 +42,10 @@ three tries, and checks with `sdkmanager --list_installed` that every package re
 download it once more).
 Gradle's downloads are cached (`setup-java` `cache: gradle`). These three caused nearly every
 failed emulator job before: a corrupt SDK zip ("Error reading Zip content"), Maven Central
-answering 429 Too Many Requests, and "Failed to start Dart Development Service", which
-`--no-dds` on the on-device `flutter test` runs removes. An emulator job that still fails is
-worth reading before a re-run.
+answering 429 Too Many Requests, and "Failed to start Dart Development Service" before any
+test runs, after which `scripts/emulator_test.sh` runs the on-device `flutter test` once more
+(that failure only; `--no-dds` is no way out: on-device tests then fail to load). An emulator
+job that still fails is worth reading before a re-run.
 
 ## Manual releases (no Play upload)
 

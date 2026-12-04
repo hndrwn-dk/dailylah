@@ -45,7 +45,6 @@ adb -s "$DEVICE" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/
 adb -s "$DEVICE" shell pm revoke "$PKG" android.permission.ACCESS_FINE_LOCATION 2>/dev/null || true
 adb -s "$DEVICE" shell pm revoke "$PKG" android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
 
-flutter test integration_test/app_test.dart -d "$DEVICE" --no-dds --reporter expanded --file-reporter json:it.json \
-  || { python3 ../scripts/test_failures.py it.json; exit 1; }
+bash ../scripts/emulator_test.sh "$DEVICE" integration_test/app_test.dart
 
 echo "- On-device flows incl. real notification: passed ✅" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
