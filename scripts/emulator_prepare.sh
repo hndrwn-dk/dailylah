@@ -13,6 +13,7 @@ trap 'echo "::error file=$0,line=$LINENO::Failed: $BASH_COMMAND"' ERR
 
 API="${1:?api level}"
 MODE="${2:-}"
+case "$MODE" in ""|debug|release) ;; *) echo "::error::Unknown build mode: $MODE"; exit 1 ;; esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
@@ -25,7 +26,6 @@ retry() {
     echo "::warning::Attempt $n of 3 failed, retrying: $*"
     sleep $((n * 20))
   done
-  echo "::error::Failed 3 times: $*"
   return 1
 }
 
@@ -50,10 +50,11 @@ install_sdk() {
     grep -qxF "$p" <<<"$installed" || { echo "Not installed: $p"; return 1; }
   done
 }
-retry install_sdk
+# Still missing after three tries: carry on. The emulator step and Gradle download what is
+# missing once more, and fail with their own error if that fails too.
+retry install_sdk || echo "::warning::SDK packages still missing after 3 tries; the next steps download them again."
 
-case "$MODE" in
-  "") ;;
-  debug|release) cd "$ROOT/app" && retry flutter build apk "--$MODE" ;;
-  *) echo "::error::Unknown build mode: $MODE"; exit 1 ;;
-esac
+if [ -n "$MODE" ]; then
+  cd "$ROOT/app"
+  retry flutter build apk "--$MODE" || { echo "::error::flutter build apk --$MODE failed 3 times."; exit 1; }
+fi
