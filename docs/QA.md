@@ -35,6 +35,18 @@ The data is published from the branch `data` (docs/DEPLOY.md "Data branch"), so 
 `main` is not updated daily; refresh it with a pull request when a test needs newer data.
 The API, location and storage are faked. A test fails on any exception or layout overflow.
 
+Each `emulator` job runs `scripts/emulator_prepare.sh` before the emulator starts: it downloads
+the emulator, the system image and the NDK Flutter asks for, and builds the APK, each with up to
+three tries, and checks with `sdkmanager --list_installed` that every package really installed
+(an SDK package still missing after that is only a warning: the emulator step and Gradle
+download it once more).
+Gradle's downloads are cached (`setup-java` `cache: gradle`). These three caused nearly every
+failed emulator job before: a corrupt SDK zip ("Error reading Zip content"), Maven Central
+answering 429 Too Many Requests, and "Failed to start Dart Development Service" before any
+test runs, after which `scripts/emulator_test.sh` runs the on-device `flutter test` once more
+(that failure only; `--no-dds` is no way out: on-device tests then fail to load). An emulator
+job that still fails is worth reading before a re-run.
+
 ## Manual releases (no Play upload)
 
 What a version bump on `main` does is set by the repository variable `PLAY_PUSH_TRACK`

@@ -168,6 +168,9 @@ built from data.gov.sg (NEA, HDB, CEA) and LTA DataMall. Tourist mode is out of 
 - One branch and one PR per batch, squash-merged into `main`.
 - GitHub deletes the head branch automatically after a merge ("Automatically delete head
   branches" is on), so there is no branch cleanup step.
+- Design specs and step plans written by agent skills (default `docs/superpowers/`) are never
+  committed: the repo is public and they hold the owner's private context. `.gitignore` keeps that
+  folder out; keep them in the owner's private notes instead.
 - Commits and PR descriptions carry no AI attribution: no `Co-Authored-By: Claude` or
   `Claude-Session` trailers, and no "Generated with/by Claude Code" line.
 - In `hndrwn-dk/dailylah`, PR descriptions follow `.github/pull_request_template.md`. The AI review

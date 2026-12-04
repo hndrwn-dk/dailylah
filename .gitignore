@@ -29,3 +29,6 @@ GoogleService-Info.plist
 # Local agent state (oh-my-claudecode). Only the shared skills are committed.
 .omc/*
 !.omc/skills/
+
+# Design specs and plans that agent skills write here by default: private, never committed.
+docs/superpowers/

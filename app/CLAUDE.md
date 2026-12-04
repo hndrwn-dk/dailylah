@@ -147,7 +147,7 @@ feature, screen, provider or rule moves, appears or goes away.
   does not start, but keeps the open way's steps on the running trip (`TripStep` in models.dart, `stepsOf` in
   transit.dart; `Habits.tripSteps` JSON `st`, `tripStepIndex` `si`, cleared with the trip; rules `stepAfter`,
   `remainingMinutes`, `nextRideIndex`; tests `test/trip_nav_test.dart`) for trip navigation
-  (docs/superpowers/specs/2026-11-26-trip-navigation-design.md; phases 1-4). While walking to the next ride or
+  (phases 1-4). While walking to the next ride or
   waiting for it, the navigator's `checkBetter` (every tick) runs `transitOptions` from that stop to `Habits.tripTo`
   and `betterWay` (transit.dart: at least `betterWayMinutes` sooner than the rest of the plan, other rides) puts a
   faster way in `betterWayProvider`; `BetterWayCard` on the trip page offers Switch (`switchToBetter`, the rest of
