@@ -297,7 +297,8 @@ Claude plan: no secret in GitHub Actions, no workflow, no laptop.
 - On request, in any Claude Code session on this repo: "review PR #N" (or "review open PRs") runs
   the `review-pr` skill (`.claude/skills/review-pr/SKILL.md`). For open PRs it skips forks, drafts,
   bot PRs (dailylah-bot, Dependabot) and PRs already reviewed at their head commit (only its own
-  marker comments count). There is no scheduled run: most PRs here come from Claude sessions that
+  marker comments count). The session that opens a PR runs "review PR #N" on it after its last
+  push, with the security gate, and again after any later push. There is no scheduled run: most PRs here come from Claude sessions that
   already run the security gate, so a timed reviewer mostly spent plan usage without new findings.
 - What it checks and how it writes is in `.github/prompts/review.md` (change the prompt there, no
   workflow change needed). It reads `.claude/security-profile.md` for the threat model.

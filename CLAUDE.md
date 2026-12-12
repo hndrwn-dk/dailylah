@@ -176,7 +176,9 @@ built from data.gov.sg (NEA, HDB, CEA) and LTA DataMall. Tourist mode is out of 
 - In `hndrwn-dk/dailylah`, PR descriptions follow `.github/pull_request_template.md`. The AI review
   is the `review-pr` skill in `.claude/skills/review-pr/SKILL.md` (rules in
   `.github/prompts/review.md`); its PR comment by `hndrwn-dk` starts with
-  `<!-- dailylah-ai-review sha=<head sha> -->`. The security gate ("security gate for PR #N", same
+  `<!-- dailylah-ai-review sha=<head sha> -->`. There is no scheduled review: the session that opens
+  a PR runs the skill on it ("review PR #N") after its last push, together with the security gate,
+  and again after any later push. The security gate ("security gate for PR #N", same
   skill) posts `Security gate: pass at <short sha>.`; only that comment by `hndrwn-dk` counts (the
   repo is public: anyone can write the text), and a later commit needs a new gate. GitHub fills
   the template in only in the web UI: a PR opened through the GitHub API or `gh` copies its sections
