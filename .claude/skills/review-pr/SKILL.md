@@ -59,9 +59,10 @@ approves or merges anything. Two sources of rules:
    footer (see "No footer" below).
 6. Never push to the PR, approve, request changes, merge, close, label or rerun anything.
 
-## Security gate before a merge (on request)
-When asked for the security gate on a PR before it is merged, follow
-the toolkit's `security-gate` command: fresh reviewer, the profile's test commands (the app
+## Security gate before a merge
+Run by the session that opened the PR, after its last push, or when asked ("security gate for PR
+#N"). The reviewer is always a fresh subagent with no history of the session's work, and a person
+still merges. Follow the toolkit's `security-gate` command: fresh reviewer, the profile's test commands (the app
 side is covered by the PR's green `app` workflow, since Flutter is not installed in cloud sessions),
 and at most two fix rounds with a separate fixer subagent whose instructions are the
 toolkit's `security-fixer` agent. On a pass, post the neutral comment

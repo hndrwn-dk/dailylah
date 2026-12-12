@@ -176,7 +176,8 @@ None of these block the Google Play upload; a red `security` run is fixed before
   (infos are fatal) in the `app` workflow and by the AI review.
 - CodeQL reads only the Kotlin versions it supports (CodeQL 2.27.6: below 2.4.30); a newer
   Kotlin Gradle plugin fails `CodeQL (java-kotlin)` with "Kotlin version … is too recent", so
-  `dependabot.yml` holds Kotlin back until CodeQL catches up.
+  `dependabot.yml` holds the Kotlin Gradle plugin back until CodeQL catches up (that also stops
+  its security updates: on a Kotlin advisory, bump it by hand).
 - The java-kotlin build takes about 10 minutes, so on PRs it only runs when `app/android/` or `app/packages/`
   or `security.yml` changes; the Monday run and manual runs always include it.
 - A baseline takes **Low findings only**, each with a reason (and for osv a date to look
