@@ -174,6 +174,10 @@ None of these block the Google Play upload; a red `security` run is fixed before
 
 - **Dart is not supported by CodeQL.** The app's Dart code is covered by `dart analyze`
   (infos are fatal) in the `app` workflow and by the AI review.
+- CodeQL reads only the Kotlin versions it supports (CodeQL 2.27.6: below 2.4.30); a newer
+  Kotlin Gradle plugin fails `CodeQL (java-kotlin)` with "Kotlin version … is too recent", so
+  `dependabot.yml` holds the Kotlin Gradle plugin back until CodeQL catches up (that also stops
+  its security updates: on a Kotlin advisory, bump it by hand).
 - The java-kotlin build takes about 10 minutes, so on PRs it only runs when `app/android/` or `app/packages/`
   or `security.yml` changes; the Monday run and manual runs always include it.
 - A baseline takes **Low findings only**, each with a reason (and for osv a date to look
@@ -294,7 +298,8 @@ Claude plan: no secret in GitHub Actions, no workflow, no laptop.
 - On request, in any Claude Code session on this repo: "review PR #N" (or "review open PRs") runs
   the `review-pr` skill (`.claude/skills/review-pr/SKILL.md`). For open PRs it skips forks, drafts,
   bot PRs (dailylah-bot, Dependabot) and PRs already reviewed at their head commit (only its own
-  marker comments count). There is no scheduled run: most PRs here come from Claude sessions that
+  marker comments count). The session that opens a PR runs "review PR #N" on it after its last
+  push, with the security gate, and again after any later push. There is no scheduled run: most PRs here come from Claude sessions that
   already run the security gate, so a timed reviewer mostly spent plan usage without new findings.
 - What it checks and how it writes is in `.github/prompts/review.md` (change the prompt there, no
   workflow change needed). It reads `.claude/security-profile.md` for the threat model.
