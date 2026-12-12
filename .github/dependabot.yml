@@ -26,6 +26,11 @@ updates:
     groups:
       gradle-minor:
         update-types: [minor, patch]
+    # CodeQL java-kotlin (security.yml) cannot read Kotlin 2.5 yet: CodeQL 2.27.6 supports versions
+    # below 2.4.30, and a newer Kotlin fails that job. Drop this once CodeQL supports 2.5.
+    ignore:
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">= 2.4.30"]
 
   - package-ecosystem: pip
     directory: /backend
