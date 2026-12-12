@@ -170,7 +170,7 @@ None of these block the Google Play upload; a red `security` run is fixed before
 | zizmor | `.github/workflows/` | High; Medium is a warning | `.github/zizmor.yml` |
 | ruff `S` (bandit) | `backend/` | any finding | inline `# noqa: Sxxx` with the reason; tests may assert and use fake tokens |
 | pip-audit | backend runtime lock `requirements.txt` (hashes required) | any known vulnerability | `--ignore-vuln ID` in `backend.yml`, with a comment |
-| Dependabot | pub, gradle, pip, github-actions | opens update PRs weekly (Monday), minor/patch grouped | — |
+| Dependabot | pub, gradle, pip, github-actions, npm | opens update PRs weekly (Monday), minor/patch grouped, each release 7 days old (`cooldown`; security updates are not delayed) | — |
 
 - **Dart is not supported by CodeQL.** The app's Dart code is covered by `dart analyze`
   (infos are fatal) in the `app` workflow and by the AI review.

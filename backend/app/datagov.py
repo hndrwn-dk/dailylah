@@ -35,6 +35,8 @@ class DataGovKey:
         retry = await client.get(url, params=params)
         if retry.is_success:
             if not self.rejected:
+                # Semgrep reads the message as a secret; only the HTTP status is logged.
+                # nosemgrep
                 log.warning(
                     "DATAGOV_API_KEY rejected (HTTP %s); continuing without it. "
                     "Renew the key on data.gov.sg and update the GitHub secret and Render env.",
