@@ -1,6 +1,8 @@
 # Weekly dependency updates (docs/QA.md, "Security scans"). Minor and patch bumps come as one
 # grouped PR per ecosystem; major bumps come one PR each, because they can break the build.
-# Security updates (Dependabot alerts) are opened as soon as an advisory appears.
+# Security updates (Dependabot alerts) are opened as soon as an advisory appears. Version updates
+# wait 7 days after a release (`cooldown`): time for a bad or malicious publish to be pulled.
+# The cooldown does not delay security updates.
 version: 2
 updates:
   - package-ecosystem: pub
@@ -10,6 +12,8 @@ updates:
       day: monday
       time: "08:00"
       timezone: Asia/Singapore
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       pub-minor:
@@ -22,6 +26,8 @@ updates:
       day: monday
       time: "08:00"
       timezone: Asia/Singapore
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       gradle-minor:
@@ -34,6 +40,8 @@ updates:
       day: monday
       time: "08:00"
       timezone: Asia/Singapore
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       pip-minor:
@@ -47,6 +55,8 @@ updates:
       day: monday
       time: "08:00"
       timezone: Asia/Singapore
+    cooldown:
+      default-days: 7
     groups:
       ci-tools:
         update-types: [minor, patch]
@@ -59,7 +69,6 @@ updates:
       day: monday
       time: "08:00"
       timezone: Asia/Singapore
-    # A new npm release waits a week before it is proposed (time for a bad publish to be pulled).
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
@@ -75,6 +84,8 @@ updates:
       day: monday
       time: "08:00"
       timezone: Asia/Singapore
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       actions-minor:

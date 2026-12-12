@@ -55,6 +55,8 @@ class OneMap:
                 self._expires = float(body.get("expiry_timestamp") or time.time() + 3 * 86400)
             except (httpx.HTTPError, KeyError, ValueError) as e:
                 # Never log the response body: it may echo account details.
+                # Semgrep reads the message as a secret; only the exception type is logged.
+                # nosemgrep
                 log.warning("OneMap token request failed: %s", type(e).__name__)
                 self._token = None
                 return None
