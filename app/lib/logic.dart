@@ -5025,7 +5025,7 @@ RichNote rideDisruptedNote(S s, String line) => RichNote(
 // version changes, so they are re-read on every upgrade.
 const locationServiceNoteId = 75415;
 const locationServiceChannel = 'geolocator_channel_01';
-const locationServicePluginVersion = '5.2.1';
+const locationServicePluginVersion = '5.3.0';
 
 /// Metres to go, rounded so the ongoing notification is not rewritten at every fix: to 50 m
 /// under 1 km (never under 50), to 0.1 km above.
