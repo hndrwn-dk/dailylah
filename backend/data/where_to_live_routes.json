@@ -1,6 +1,6 @@
 {
  "ang-mo-kio|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.36962,
@@ -14,7 +14,7 @@
   "transfers": 0
  },
  "ang-mo-kio|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.36962,
@@ -28,7 +28,7 @@
   "transfers": 2
  },
  "ang-mo-kio|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.36962,
@@ -42,7 +42,7 @@
   "transfers": 0
  },
  "ang-mo-kio|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.36962,
@@ -56,7 +56,7 @@
   "transfers": 1
  },
  "ang-mo-kio|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.36962,
@@ -70,7 +70,7 @@
   "transfers": 1
  },
  "ang-mo-kio|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 207,
   "from": [
    1.36962,
@@ -84,7 +84,7 @@
   "transfers": 0
  },
  "bedok|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 190,
   "from": [
    1.32397,
@@ -98,7 +98,7 @@
   "transfers": 0
  },
  "bedok|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 138,
   "from": [
    1.32397,
@@ -112,7 +112,7 @@
   "transfers": 1
  },
  "bedok|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 240,
   "from": [
    1.32397,
@@ -126,7 +126,7 @@
   "transfers": 0
  },
  "bedok|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.32397,
@@ -140,7 +140,7 @@
   "transfers": 1
  },
  "bedok|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 138,
   "from": [
    1.32397,
@@ -154,7 +154,7 @@
   "transfers": 0
  },
  "bedok|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 245,
   "from": [
    1.32397,
@@ -168,7 +168,7 @@
   "transfers": 2
  },
  "bishan|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 182,
   "from": [
    1.35086,
@@ -182,7 +182,7 @@
   "transfers": 0
  },
  "bishan|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.35086,
@@ -196,7 +196,7 @@
   "transfers": 2
  },
  "bishan|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 215,
   "from": [
    1.35086,
@@ -210,7 +210,7 @@
   "transfers": 1
  },
  "bishan|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 190,
   "from": [
    1.35086,
@@ -224,7 +224,7 @@
   "transfers": 0
  },
  "bishan|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.35086,
@@ -238,7 +238,7 @@
   "transfers": 0
  },
  "bishan|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.35086,
@@ -252,7 +252,7 @@
   "transfers": 0
  },
  "bukit-batok|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.34922,
@@ -266,7 +266,7 @@
   "transfers": 1
  },
  "bukit-batok|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 247,
   "from": [
    1.34922,
@@ -280,7 +280,7 @@
   "transfers": 2
  },
  "bukit-batok|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 128,
   "from": [
    1.34922,
@@ -294,7 +294,7 @@
   "transfers": 0
  },
  "bukit-batok|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.34922,
@@ -308,7 +308,7 @@
   "transfers": 2
  },
  "bukit-batok|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.34922,
@@ -322,7 +322,7 @@
   "transfers": 1
  },
  "bukit-batok|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.34922,
@@ -336,7 +336,7 @@
   "transfers": 0
  },
  "bukit-merah|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 149,
   "from": [
    1.28943,
@@ -350,7 +350,7 @@
   "transfers": 0
  },
  "bukit-merah|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.28943,
@@ -364,7 +364,7 @@
   "transfers": 1
  },
  "bukit-merah|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 190,
   "from": [
    1.28943,
@@ -378,7 +378,7 @@
   "transfers": 0
  },
  "bukit-merah|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 149,
   "from": [
    1.28943,
@@ -392,7 +392,7 @@
   "transfers": 1
  },
  "bukit-merah|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.28943,
@@ -406,7 +406,7 @@
   "transfers": 0
  },
  "bukit-merah|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 242,
   "from": [
    1.28943,
@@ -420,7 +420,7 @@
   "transfers": 1
  },
  "bukit-panjang|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 215,
   "from": [
    1.37862,
@@ -434,7 +434,7 @@
   "transfers": 1
  },
  "bukit-panjang|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 244,
   "from": [
    1.37862,
@@ -448,7 +448,7 @@
   "transfers": 0
  },
  "bukit-panjang|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.37862,
@@ -462,7 +462,7 @@
   "transfers": 1
  },
  "bukit-panjang|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 202,
   "from": [
    1.37862,
@@ -476,7 +476,7 @@
   "transfers": 1
  },
  "bukit-panjang|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.37862,
@@ -490,7 +490,7 @@
   "transfers": 1
  },
  "bukit-panjang|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.37862,
@@ -504,7 +504,7 @@
   "transfers": 1
  },
  "bukit-timah|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.34109,
@@ -518,7 +518,7 @@
   "transfers": 1
  },
  "bukit-timah|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.34109,
@@ -532,7 +532,7 @@
   "transfers": 0
  },
  "bukit-timah|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 159,
   "from": [
    1.34109,
@@ -546,7 +546,7 @@
   "transfers": 1
  },
  "bukit-timah|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.34109,
@@ -560,7 +560,7 @@
   "transfers": 1
  },
  "bukit-timah|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.34109,
@@ -574,7 +574,7 @@
   "transfers": 1
  },
  "bukit-timah|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 215,
   "from": [
    1.34109,
@@ -588,7 +588,7 @@
   "transfers": 2
  },
  "central|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 128,
   "from": [
    1.27651,
@@ -602,7 +602,7 @@
   "transfers": 0
  },
  "central|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.27651,
@@ -616,7 +616,7 @@
   "transfers": 1
  },
  "central|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 202,
   "from": [
    1.27651,
@@ -630,7 +630,7 @@
   "transfers": 0
  },
  "central|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.27651,
@@ -644,7 +644,7 @@
   "transfers": 1
  },
  "central|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.27651,
@@ -658,7 +658,7 @@
   "transfers": 0
  },
  "central|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 240,
   "from": [
    1.27651,
@@ -672,7 +672,7 @@
   "transfers": 1
  },
  "choa-chu-kang|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.38533,
@@ -686,7 +686,7 @@
   "transfers": 1
  },
  "choa-chu-kang|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 247,
   "from": [
    1.38533,
@@ -700,7 +700,7 @@
   "transfers": 2
  },
  "choa-chu-kang|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 168,
   "from": [
    1.38533,
@@ -714,7 +714,7 @@
   "transfers": 0
  },
  "choa-chu-kang|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 202,
   "from": [
    1.38533,
@@ -728,7 +728,7 @@
   "transfers": 2
  },
  "choa-chu-kang|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.38533,
@@ -742,7 +742,7 @@
   "transfers": 1
  },
  "choa-chu-kang|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 182,
   "from": [
    1.38533,
@@ -756,7 +756,7 @@
   "transfers": 0
  },
  "clementi|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.31477,
@@ -770,7 +770,7 @@
   "transfers": 0
  },
  "clementi|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 240,
   "from": [
    1.31477,
@@ -784,7 +784,7 @@
   "transfers": 1
  },
  "clementi|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 138,
   "from": [
    1.31477,
@@ -798,7 +798,7 @@
   "transfers": 0
  },
  "clementi|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 138,
   "from": [
    1.31477,
@@ -812,7 +812,7 @@
   "transfers": 1
  },
  "clementi|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 215,
   "from": [
    1.31477,
@@ -826,7 +826,7 @@
   "transfers": 0
  },
  "clementi|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.31477,
@@ -840,7 +840,7 @@
   "transfers": 1
  },
  "geylang|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 159,
   "from": [
    1.31636,
@@ -854,7 +854,7 @@
   "transfers": 0
  },
  "geylang|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 178,
   "from": [
    1.31636,
@@ -868,7 +868,7 @@
   "transfers": 1
  },
  "geylang|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.31636,
@@ -882,7 +882,7 @@
   "transfers": 0
  },
  "geylang|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.31636,
@@ -896,7 +896,7 @@
   "transfers": 1
  },
  "geylang|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 128,
   "from": [
    1.31636,
@@ -910,7 +910,7 @@
   "transfers": 0
  },
  "geylang|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 242,
   "from": [
    1.31636,
@@ -924,7 +924,7 @@
   "transfers": 2
  },
  "hougang|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.37143,
@@ -938,7 +938,7 @@
   "transfers": 1
  },
  "hougang|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.37143,
@@ -952,7 +952,7 @@
   "transfers": 2
  },
  "hougang|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 242,
   "from": [
    1.37143,
@@ -966,7 +966,7 @@
   "transfers": 2
  },
  "hougang|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 215,
   "from": [
    1.37143,
@@ -980,7 +980,7 @@
   "transfers": 1
  },
  "hougang|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.37143,
@@ -994,7 +994,7 @@
   "transfers": 1
  },
  "hougang|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.37143,
@@ -1008,7 +1008,7 @@
   "transfers": 2
  },
  "jurong-east|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 207,
   "from": [
    1.33321,
@@ -1022,7 +1022,7 @@
   "transfers": 0
  },
  "jurong-east|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 244,
   "from": [
    1.33321,
@@ -1036,7 +1036,7 @@
   "transfers": 1
  },
  "jurong-east|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.33321,
@@ -1050,7 +1050,7 @@
   "transfers": 1
  },
  "jurong-east|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.33321,
@@ -1064,7 +1064,7 @@
   "transfers": 0
  },
  "jurong-east|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.33321,
@@ -1078,7 +1078,7 @@
   "transfers": 0
  },
  "jurong-west|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.33848,
@@ -1092,7 +1092,7 @@
   "transfers": 0
  },
  "jurong-west|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 249,
   "from": [
    1.33848,
@@ -1106,7 +1106,7 @@
   "transfers": 1
  },
  "jurong-west|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 149,
   "from": [
    1.33848,
@@ -1120,7 +1120,7 @@
   "transfers": 0
  },
  "jurong-west|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.33848,
@@ -1134,7 +1134,7 @@
   "transfers": 1
  },
  "jurong-west|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 240,
   "from": [
    1.33848,
@@ -1148,7 +1148,7 @@
   "transfers": 0
  },
  "jurong-west|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.33848,
@@ -1162,7 +1162,7 @@
   "transfers": 1
  },
  "kallang-whampoa|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 149,
   "from": [
    1.31909,
@@ -1176,7 +1176,7 @@
   "transfers": 1
  },
  "kallang-whampoa|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.31909,
@@ -1190,7 +1190,7 @@
   "transfers": 1
  },
  "kallang-whampoa|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.31909,
@@ -1204,7 +1204,7 @@
   "transfers": 1
  },
  "kallang-whampoa|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.31909,
@@ -1218,8 +1218,8 @@
   "transfers": 1
  },
  "kallang-whampoa|paya-lebar": {
-  "at": "2026-11-08",
-  "fare": 138,
+  "at": "2026-12-14",
+  "fare": null,
   "from": [
    1.31909,
    103.86137
@@ -1232,7 +1232,7 @@
   "transfers": 0
  },
  "kallang-whampoa|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.31909,
@@ -1246,8 +1246,8 @@
   "transfers": 2
  },
  "marine-parade|cbd": {
-  "at": "2026-11-08",
-  "fare": 186,
+  "at": "2026-12-14",
+  "fare": null,
   "from": [
    1.30378,
    103.90684
@@ -1260,7 +1260,7 @@
   "transfers": 2
  },
  "marine-parade|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.30378,
@@ -1274,7 +1274,7 @@
   "transfers": 1
  },
  "marine-parade|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.30378,
@@ -1288,7 +1288,7 @@
   "transfers": 1
  },
  "marine-parade|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.30378,
@@ -1302,8 +1302,8 @@
   "transfers": 2
  },
  "marine-parade|paya-lebar": {
-  "at": "2026-11-08",
-  "fare": 138,
+  "at": "2026-12-14",
+  "fare": null,
   "from": [
    1.30378,
    103.90684
@@ -1316,7 +1316,7 @@
   "transfers": 1
  },
  "marine-parade|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 249,
   "from": [
    1.30378,
@@ -1330,7 +1330,7 @@
   "transfers": 0
  },
  "pasir-ris|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.37286,
@@ -1344,7 +1344,7 @@
   "transfers": 0
  },
  "pasir-ris|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 159,
   "from": [
    1.37286,
@@ -1358,7 +1358,7 @@
   "transfers": 1
  },
  "pasir-ris|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 248,
   "from": [
    1.37286,
@@ -1372,7 +1372,7 @@
   "transfers": 0
  },
  "pasir-ris|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 242,
   "from": [
    1.37286,
@@ -1386,7 +1386,7 @@
   "transfers": 1
  },
  "pasir-ris|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.37286,
@@ -1400,7 +1400,7 @@
   "transfers": 0
  },
  "pasir-ris|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.37286,
@@ -1414,7 +1414,7 @@
   "transfers": 1
  },
  "punggol|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.40482,
@@ -1428,7 +1428,7 @@
   "transfers": 1
  },
  "punggol|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": null,
   "from": [
    1.40482,
@@ -1442,7 +1442,7 @@
   "transfers": 0
  },
  "punggol|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 243,
   "from": [
    1.40482,
@@ -1456,7 +1456,7 @@
   "transfers": 2
  },
  "punggol|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 230,
   "from": [
    1.40482,
@@ -1470,7 +1470,7 @@
   "transfers": 1
  },
  "punggol|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 194,
   "from": [
    1.40482,
@@ -1484,7 +1484,7 @@
   "transfers": 1
  },
  "punggol|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.40482,
@@ -1498,7 +1498,7 @@
   "transfers": 2
  },
  "queenstown|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 168,
   "from": [
    1.29485,
@@ -1512,7 +1512,7 @@
   "transfers": 0
  },
  "queenstown|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 230,
   "from": [
    1.29485,
@@ -1526,7 +1526,7 @@
   "transfers": 1
  },
  "queenstown|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 182,
   "from": [
    1.29485,
@@ -1540,7 +1540,7 @@
   "transfers": 0
  },
  "queenstown|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 128,
   "from": [
    1.29485,
@@ -1554,7 +1554,7 @@
   "transfers": 1
  },
  "queenstown|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.29485,
@@ -1568,7 +1568,7 @@
   "transfers": 0
  },
  "queenstown|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.29485,
@@ -1582,7 +1582,7 @@
   "transfers": 1
  },
  "sembawang|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.44892,
@@ -1596,7 +1596,7 @@
   "transfers": 0
  },
  "sembawang|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 245,
   "from": [
    1.44892,
@@ -1610,7 +1610,7 @@
   "transfers": 2
  },
  "sembawang|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.44892,
@@ -1624,7 +1624,7 @@
   "transfers": 0
  },
  "sembawang|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.44892,
@@ -1638,7 +1638,7 @@
   "transfers": 1
  },
  "sembawang|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 230,
   "from": [
    1.44892,
@@ -1652,7 +1652,7 @@
   "transfers": 1
  },
  "sembawang|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 138,
   "from": [
    1.44892,
@@ -1666,7 +1666,7 @@
   "transfers": 0
  },
  "sengkang|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 202,
   "from": [
    1.39172,
@@ -1680,7 +1680,7 @@
   "transfers": 1
  },
  "sengkang|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.39172,
@@ -1694,7 +1694,7 @@
   "transfers": 2
  },
  "sengkang|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 244,
   "from": [
    1.39172,
@@ -1708,7 +1708,7 @@
   "transfers": 2
  },
  "sengkang|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.39172,
@@ -1722,7 +1722,7 @@
   "transfers": 1
  },
  "sengkang|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 190,
   "from": [
    1.39172,
@@ -1736,7 +1736,7 @@
   "transfers": 1
  },
  "sengkang|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.39172,
@@ -1750,7 +1750,7 @@
   "transfers": 0
  },
  "serangoon|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 182,
   "from": [
    1.35026,
@@ -1764,7 +1764,7 @@
   "transfers": 1
  },
  "serangoon|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 198,
   "from": [
    1.35026,
@@ -1778,7 +1778,7 @@
   "transfers": 2
  },
  "serangoon|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.35026,
@@ -1792,7 +1792,7 @@
   "transfers": 1
  },
  "serangoon|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 202,
   "from": [
    1.35026,
@@ -1806,7 +1806,7 @@
   "transfers": 0
  },
  "serangoon|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 149,
   "from": [
    1.35026,
@@ -1820,7 +1820,7 @@
   "transfers": 0
  },
  "serangoon|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.35026,
@@ -1834,7 +1834,7 @@
   "transfers": 1
  },
  "tampines|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.35432,
@@ -1848,7 +1848,7 @@
   "transfers": 0
  },
  "tampines|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 149,
   "from": [
    1.35432,
@@ -1862,7 +1862,7 @@
   "transfers": 0
  },
  "tampines|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 246,
   "from": [
    1.35432,
@@ -1876,7 +1876,7 @@
   "transfers": 0
  },
  "tampines|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.35432,
@@ -1890,7 +1890,7 @@
   "transfers": 1
  },
  "tampines|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.35432,
@@ -1904,7 +1904,7 @@
   "transfers": 0
  },
  "tampines|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 248,
   "from": [
    1.35432,
@@ -1918,7 +1918,7 @@
   "transfers": 2
  },
  "toa-payoh|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 168,
   "from": [
    1.33274,
@@ -1932,7 +1932,7 @@
   "transfers": 0
  },
  "toa-payoh|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.33274,
@@ -1946,7 +1946,7 @@
   "transfers": 2
  },
  "toa-payoh|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.33274,
@@ -1960,7 +1960,7 @@
   "transfers": 2
  },
  "toa-payoh|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.33274,
@@ -1974,7 +1974,7 @@
   "transfers": 1
  },
  "toa-payoh|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 186,
   "from": [
    1.33274,
@@ -1988,7 +1988,7 @@
   "transfers": 1
  },
  "toa-payoh|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 227,
   "from": [
    1.33274,
@@ -2002,7 +2002,7 @@
   "transfers": 0
  },
  "woodlands|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 238,
   "from": [
    1.43619,
@@ -2016,7 +2016,7 @@
   "transfers": 0
  },
  "woodlands|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 249,
   "from": [
    1.43619,
@@ -2030,7 +2030,7 @@
   "transfers": 2
  },
  "woodlands|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 211,
   "from": [
    1.43619,
@@ -2044,7 +2044,7 @@
   "transfers": 0
  },
  "woodlands|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.43619,
@@ -2058,7 +2058,7 @@
   "transfers": 1
  },
  "woodlands|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 240,
   "from": [
    1.43619,
@@ -2072,7 +2072,7 @@
   "transfers": 1
  },
  "yishun|cbd": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 224,
   "from": [
    1.42938,
@@ -2086,7 +2086,7 @@
   "transfers": 0
  },
  "yishun|changi-business-park": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 242,
   "from": [
    1.42938,
@@ -2100,7 +2100,7 @@
   "transfers": 2
  },
  "yishun|jurong-east": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 236,
   "from": [
    1.42938,
@@ -2114,7 +2114,7 @@
   "transfers": 0
  },
  "yishun|one-north": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 230,
   "from": [
    1.42938,
@@ -2128,7 +2128,7 @@
   "transfers": 1
  },
  "yishun|paya-lebar": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 220,
   "from": [
    1.42938,
@@ -2142,7 +2142,7 @@
   "transfers": 1
  },
  "yishun|woodlands": {
-  "at": "2026-11-08",
+  "at": "2026-12-14",
   "fare": 175,
   "from": [
    1.42938,
