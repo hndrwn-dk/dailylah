@@ -132,7 +132,8 @@ secrets: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 This is a personal project. Changes go through one pull request per batch, squash-merged into
 `main`, using [the PR template](.github/pull_request_template.md).
 
-Found a security issue? Please don't open a public issue. Email support@tursinalabs.com instead.
+Found a security issue? Please don't open a public issue: report it privately, as described in
+[SECURITY.md](SECURITY.md).
 
 ## Data and license
 
