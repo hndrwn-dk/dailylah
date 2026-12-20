@@ -279,6 +279,7 @@ Settings > Advanced Security (or Code security):
 2. **Dependabot alerts**: Enable. **Dependabot security updates**: Enable.
 3. **Code scanning**: leave **Default setup** off (or switch it off). `security.yml` is an
    advanced setup, and GitHub rejects its CodeQL uploads while default setup is on.
+4. **Private vulnerability reporting**: Enable. [`SECURITY.md`](../SECURITY.md) sends reporters there.
 
 ## Domains
 - `dailylah.sg` is the website and the first host for data bundles; `dailylah.tursinalabs.com`
