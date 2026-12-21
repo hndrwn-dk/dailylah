@@ -98,7 +98,7 @@ jobs:
           # Gradle downloads once per dependency change, not per job: Maven Central answers a
           # runner that asks too often with 429 Too Many Requests.
           cache: gradle
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           # Pinned: a new stable release must not change CI by itself (CLAUDE.md, "CI security").
@@ -147,7 +147,7 @@ jobs:
           # Gradle downloads once per dependency change, not per job: Maven Central answers a
           # runner that asks too often with 429 Too Many Requests.
           cache: gradle
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           # Pinned: a new stable release must not change CI by itself (CLAUDE.md, "CI security").
@@ -192,7 +192,7 @@ jobs:
           # Gradle downloads once per dependency change, not per job: Maven Central answers a
           # runner that asks too often with 429 Too Many Requests.
           cache: gradle
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           # Pinned: a new stable release must not change CI by itself (CLAUDE.md, "CI security").
@@ -249,7 +249,7 @@ jobs:
           name: ${{ inputs.aab_artifact }}
           path: ${{ runner.temp }}/aab
       # Pull request: build the R8 release APK from this commit (no upload key here).
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: inputs.aab_artifact == ''
         with:
           channel: stable
