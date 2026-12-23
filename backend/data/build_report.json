@@ -5,22 +5,22 @@
   "bus_routes": 26950,
   "bus_stops": 5212,
   "carparks": 2276,
-  "dengue": 19,
+  "dengue": 17,
   "emergency": 11452,
-  "ev": 2850,
-  "events": 17,
-  "halal": 4233,
+  "ev": 2851,
+  "events": 18,
+  "halal": 4235,
   "hawkers": 108,
   "hdb_blocks": 10731,
   "hdb_rent": 27,
   "hdb_resale": 9262,
   "holidays": 13,
   "mrt_stations": 178,
-  "poi": 5715,
+  "poi": 5358,
   "prayer": 365,
-  "private_homes": 4766,
+  "private_homes": 4760,
   "taxi_stands": 316,
-  "toilets": 634
+  "toilets": 638
  },
  "datagov_key_rejected": false,
  "errors": {},
@@ -29,7 +29,7 @@
  "park_facility_unknown": {
   "ACCESS POINT": 601,
   "DROP-OFF/PICK-UP POINT": 3,
-  "MAPBOARD": 528,
-  "NOTICEBOARD": 2619
+  "MAPBOARD": 530,
+  "NOTICEBOARD": 2623
  }
 }
