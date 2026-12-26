@@ -19,7 +19,7 @@ This file maps that plan to the automated tests in this repo and describes how a
 | Golden tests `app/test/golden_test.dart` | GitHub Actions `app` (Linux only, `GOLDENS=1`) | every push touching `app/` | Today, Nearby, Home and More in light and dark, pixel by pixel against `app/test/goldens/`; see "Golden tests" below |
 | AI review (advisory) `.claude/skills/review-pr` | a Claude Code session, on request | "review PR #N" or "security gate for PR #N" before a merge | bugs, CLAUDE.md rules and security on a PR; one comment, never blocks; see "AI review" below |
 | Web check `scripts/web_check.sh` | GitHub Actions `web-check` | daily 07:23 Singapore time, and by hand | dailylah.sg opens, /privacy and /terms redirect to the policy pages, `data/manifest.json` valid on all three hosts, one bundle matches its sha256; see "Web check" below |
-| Persona journeys `app/test/persona_test.dart` | GitHub Actions `app` (flutter test) | every PR | what five kinds of users do, where no other test follows it: Wake me from start to alert, a trip timed over a restart, school as the only commute and MOE school holidays, a family code imported on screen, a slow server, a home-only household, the largest text with location denied, a meal logged for another day; see "Persona journeys" below |
+| Persona journeys `app/test/persona_test.dart` | GitHub Actions `app` (flutter test) | every PR | what eight kinds of users do, where no other test follows it: a night shift from the trip to work to the trip home, a day at two customers, office on some days only, Wake me from start to alert, a trip timed over a restart, school as the only commute and MOE school holidays, a family code imported on screen, a slow server, a home-only household, the largest text with location denied, a meal logged for another day; see "Persona journeys" below |
 | Feature tests `app/test/features_test.dart` | GitHub Actions `app` (flutter test) | every PR | each feature through the real widgets: Ate here at halal places, meal time in History, live bus position |
 | Release gate | GitHub Actions `app` jobs `e2e` + `play` + `release-tag` | every version bump on `main` and manual releases | the whole `emulator` workflow must pass on the commit before the AAB is tagged or goes to Google Play; where a version bump goes is the repository variable `PLAY_PUSH_TRACK` (unset = `manual`: no upload, see "Manual releases"); one upload at a time; the released commit is tagged `v<versionName>` and its files kept in a draft GitHub Release |
 | Production release `app.yml` job `promote` (`scripts/play_promote.py`) | GitHub Actions `app` | every version bump on `main`, after `play` and `release-tag`, while `AUTO_PROMOTE` is `on` | after the owner's approval, puts the versionCode just uploaded to `alpha` on production as a staged rollout at 20%; see "Production release (automatic)" |
@@ -339,11 +339,14 @@ sleeping, and waking it daily would only spend free-tier hours.
 
 ## Persona journeys
 
-The tests are also read by who uses the app. Five kinds of people, and where each is followed:
+The tests are also read by who uses the app. Eight kinds of people, and where each is followed:
 
 | Persona | What they do | Followed by |
 | --- | --- | --- |
 | Office worker | fixed commute at peak hours, I'm leaving, Wake me, Plan B, no alert on a public holiday | `persona_test.dart` "Office worker", "Office worker, spending" (History: the totals filter the list, an entered fare replaces the estimate) and "Office worker, lunch" (Nearby at the office: Work from the place list, each food row with its distance and a chevron; Wake me on every tab, at the stop, without location; a trip timed over a restart), `features_test.dart` (I'm leaving, public holiday, already at work or home), `logic_test.dart` (the 150 m edge of `savedPlaceAt`), `background_rules_test.dart` (holiday note, alerts with pills), Maestro 03, 09, 13 (the greeting with the emulator's location at home or at work), 14 (the sample alerts posted by the release build) |
+| Night-shift worker | a shift over midnight: to work in the evening, home the next morning, the last shift of the week ending on a day off | `persona_test.dart` "Night-shift worker" (a whole shift, Friday's shift ending on Saturday, staying home for one shift), `logic_test.dart` "a shift over midnight" (the edges, public holidays, plans, the widget, lunch), `background_rules_test.dart` "a night shift" (which leave reminder comes when) |
+| Sales person | a different customer first, another in the afternoon, parking there, home from the last one | `persona_test.dart` "Sales person", "Office worker, a day at a customer" |
+| Flexible worker | the office on some days, home or a library on the others, a change of mind | `persona_test.dart` "Flexible worker", `features_test.dart` "Today's plan" |
 | Student | school as a saved place, found by name, early start, MOE school holidays, a phone shared with family | `persona_test.dart` "Student" (school day and school holiday on Today, a family code imported on screen) and "Family" (the parent picks what to share and copies the code; the child's own home is replaced only when ticked), `integration_test/app_test.dart` (a code copied to the real clipboard, imported and kept on disk, on API 29/35/36), Maestro 11, 15 (the Share with family page and Copy code on the release build) |
 | University student | several places, Plan a trip to shop and restaurant names, Share from Google Maps, patchy network | `features_test.dart` (place search, shared places and routes), `persona_test.dart` "University student" (a server slow to wake up), the shared-place step of `scripts/emulator_release.sh`, Maestro 09 |
 | Homemaker | only a home saved, off-peak errands, Nearby, Need a toilet?, Home and block prices | `persona_test.dart` "Homemaker", "Homemaker, tidying up" (Learn my habits switched off in More, then Delete all my history at the end of History) and "Homemaker, at home" (My home > Recycling on its own page, a drop-off with its distance and sheet; no commute, every tab and section on a phone, at 130% text and on a foldable; Ate here > Another day), the History meal sheet in the screen matrix, Maestro 04, 05, 08, 10 |
@@ -365,12 +368,33 @@ The tests are also read by who uses the app. Five kinds of people, and where eac
 
 ## Open findings
 
-None. A finding that cannot be fixed in the pull request that finds it is let through by name
+No open defects. A finding that cannot be fixed in the pull request that finds it is let through by name
 (`knownSmallTargets` in the harness, `_knownIssues` in the screen matrix, a `skip` with its ID in
 `persona_test.dart` "Fixed findings"), listed here with its ID, persona, screen, steps, expected and
 actual, severity (P0 = crash, wrong alarm or route, a journey that cannot be finished; P1 = major
 usability or accessibility failure; P2 = polish) and a suggested fix, and removed from all of
 them by the pull request that fixes it.
+
+### What the app does not do yet (persona review, December 2026)
+
+Not defects: things a persona needs that no feature covers. A feature that closes one removes its
+row, adds its case to that persona, and updates `docs/legal/` when it stores or sends anything new.
+
+| ID | Persona | What is missing | Severity |
+| --- | --- | --- | --- |
+| GAP-01 | Student, Senior | fares are the adult card fare only (`adultCardFare`); a concession card pays less, so History and trip costs read too high | P1 |
+| GAP-02 | Sales person, Homemaker | one planned place a day (`DayPlan`); several stops in a row are planned one trip at a time | P1 |
+| GAP-03 | Senior | nothing says when a lift at an MRT station is under maintenance | P1 |
+| GAP-04 | Night-shift worker | quiet hours are fixed at 22:00 to 06:00 (`isQuietHour`), so a shift that starts or ends in them gets no leave, rain or MRT note | P1 |
+| GAP-05 | Flexible worker | a plan is for today only: not for tomorrow or the week | P2 |
+| GAP-06 | Night-shift worker | one pair of times per place: a rotating shift is changed by hand in Setup | P2 |
+| GAP-07 | Sales person | trip and parking costs in History cannot be exported for a claim | P2 |
+
+### Fixed in 2.26.3 (found by the persona review)
+
+| ID | Screen | What was wrong | Fix |
+| --- | --- | --- | --- |
+| QA-07 (P0) | Today, the widget, reminders | for a shift over midnight (20:00 to 08:00) the trips were the wrong way round, and no leave reminder came | the card, the days and the plan follow the shift's own day (`shiftDay`) |
 
 ### Fixed in 2.11.1 (found by the persona gate)
 

@@ -302,6 +302,22 @@ void main() {
       expect(widgetSaved['dl_bus'], bus);
     });
 
+    test('a night shift: leave for work in the evening, for home the next morning', () async {
+      final work = householdFavorites.places[PlaceKind.work]!;
+      final night = householdFavorites.copyWith(places: {
+        ...householdFavorites.places,
+        PlaceKind.work: work.copyWith(go: const TimeOfDayHM(20, 0), back: const TimeOfDayHM(8, 0)),
+      });
+      await _withFavorites(night);
+      await runChecks(_EveningApi((19, 50)), DateTime(2026, 10, 20, 19, 50), bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 26), isEmpty);
+      expect(rich.where((n) => n['id'] == 9), hasLength(1));
+      rich.clear();
+      await runChecks(_EveningApi((7, 50)), DateTime(2026, 10, 20, 7, 50), bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 9), isEmpty);
+      expect(rich.singleWhere((n) => n['id'] == 26)['title'], startsWith('Leave Work'));
+    });
+
     test('evening: one note to leave for home from today\'s place, none at home or from a school', () async {
       final eve = DateTime(2026, 10, 20, 17, 50); // Tuesday, 10 min before the usual 18:00
       Iterable<Map<Object?, Object?>> notes() => rich.where((n) => n['id'] == 26);
