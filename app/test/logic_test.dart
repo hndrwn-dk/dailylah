@@ -471,6 +471,108 @@ void main() {
     expect(e, closeTo(111.2, 1));
   });
 
+  group('a shift over midnight', () {
+    // Monday to Friday nights, 20:00 to 08:00. 1 Dec 2026 is a Tuesday.
+    const home = Place(kind: PlaceKind.home, stops: [tampines], addrLat: 1.3525, addrLng: 103.9447);
+    Favorites shift(TimeOfDayHM go, TimeOfDayHM back) => Favorites(places: {
+          PlaceKind.home: home,
+          PlaceKind.work: Place(kind: PlaceKind.work, stops: const [raffles], addrLat: 1.2841, addrLng: 103.8514, go: go, back: back),
+        });
+    final night = shift(const TimeOfDayHM(20, 0), const TimeOfDayHM(8, 0));
+    DateTime at(int day, int h, [int m = 0]) => DateTime(2026, 12, day, h, m);
+    (PlaceKind?, PlaceKind?) trip(Favorites f, DateTime t, [DaysOff off = const DaysOff()]) {
+      final e = dayEnds(cardFor(t, f), f, t, off);
+      return (e.from?.kind, e.to?.kind);
+    }
+
+    const toWork = (PlaceKind.home, PlaceKind.work), toHome = (PlaceKind.work, PlaceKind.home);
+    const none = (PlaceKind.home, null);
+
+    test('home to work before it, work to home after it', () {
+      expect(trip(night, at(1, 14)), toWork);
+      expect(trip(night, at(1, 19)), toWork);
+      expect(trip(night, at(1, 23, 59)), toWork);
+      expect(trip(night, at(2, 1, 59)), toWork);
+      expect(trip(night, at(2, 2)), toHome);
+      expect(trip(night, at(2, 8)), toHome);
+      expect(trip(night, at(2, 13, 59)), toHome);
+      expect(trip(night, at(2, 14)), toWork);
+    });
+
+    test('a late shift that ends after midnight turns before midnight', () {
+      final late = shift(const TimeOfDayHM(18, 0), const TimeOfDayHM(2, 0));
+      expect(trip(late, at(1, 17)), toWork);
+      expect(trip(late, at(1, 21, 59)), toWork);
+      expect(trip(late, at(1, 22)), toHome);
+      expect(trip(late, at(2, 1, 30)), toHome);
+      expect(trip(late, at(2, 10)), toWork);
+    });
+
+    test('the days are those the shift starts on', () {
+      // Friday night's shift ends on Saturday morning; then the weekend.
+      expect(trip(night, at(5, 8)), toHome);
+      expect(trip(night, at(5, 15)), none);
+      expect(trip(night, at(6, 8)), none);
+      // Monday morning is before the week's first shift.
+      expect(trip(night, at(7, 8)), none);
+      expect(cardFor(at(7, 8), night), CardKind.morning);
+      expect(trip(night, at(7, 15)), toWork);
+      // The month and the year turn during a shift.
+      expect(shiftDay(night, night.places[PlaceKind.work]!, DateTime(2027, 1, 1, 8)), DateTime(2026, 12, 31));
+    });
+
+    test('a public holiday is off for the shift that starts on it', () {
+      final off = DaysOff(holidays: [Holiday(DateTime(2026, 12, 2), 'Holiday')]);
+      expect(trip(night, at(2, 8), off), toHome, reason: 'the shift began the day before');
+      expect(trip(night, at(2, 19), off), none);
+      expect(trip(night, at(3, 8), off), none);
+      expect(trip(night, at(3, 19), off), toWork);
+    });
+
+    test('a plan for the day holds until its shift is over', () {
+      Favorites plan(DayPlanKind k, DateTime day, [Place? p]) =>
+          night.copyWith(dayPlan: DayPlan(day: dateOnly(day), kind: k, place: p));
+      const site = Place(kind: PlaceKind.other, name: 'Changi site', addrLat: 1.3550, addrLng: 103.9880);
+      final wfh = plan(DayPlanKind.home, at(1, 15));
+      expect(trip(wfh, at(1, 19)), none);
+      expect(trip(wfh, at(2, 8)), none, reason: 'no trip home from an office not gone to');
+      expect(withoutStalePlan(wfh, at(2, 8)).dayPlan, isNotNull);
+      expect(trip(wfh, at(2, 14)), toWork);
+      expect(withoutStalePlan(wfh, at(2, 14)).dayPlan, isNull);
+      final away = plan(DayPlanKind.place, at(1, 15), site);
+      expect(trip(away, at(1, 19)), (PlaceKind.home, PlaceKind.other));
+      expect(trip(away, at(2, 8)), (PlaceKind.other, PlaceKind.home));
+      // An errand on a day without a shift follows the ordinary day and ends with it.
+      final gym = plan(DayPlanKind.place, at(5, 9), site);
+      expect(trip(gym, at(5, 10)), (PlaceKind.home, PlaceKind.other));
+      expect(trip(gym, at(5, 16)), (PlaceKind.other, PlaceKind.home));
+      expect(todayPlan(gym, at(6, 8)), isNull);
+      // An extra shift on a Sunday, picked that morning.
+      final extra = plan(DayPlanKind.office, at(6, 10));
+      expect(trip(extra, at(6, 10)), toWork);
+      expect(trip(extra, at(6, 19)), toWork);
+      expect(trip(extra, at(7, 8)), toHome);
+    });
+
+    test('the greeting at work, the lunch place and the widget follow the shift', () {
+      PlaceKind? rests(DateTime t, PlaceKind at) => restingAt(cardFor(t, night), night, t, at);
+      expect(rests(at(1, 21), PlaceKind.work), PlaceKind.work);
+      expect(rests(at(2, 6, 59), PlaceKind.work), PlaceKind.work);
+      expect(rests(at(2, 7), PlaceKind.work), isNull);
+      expect(rests(at(2, 9), PlaceKind.work), isNull);
+      expect(rests(at(2, 9), PlaceKind.home), PlaceKind.home);
+      final late = shift(const TimeOfDayHM(18, 0), const TimeOfDayHM(2, 0));
+      expect(restingAt(cardFor(at(1, 23), late), late, at(1, 23), PlaceKind.work), PlaceKind.work);
+      expect(restingAt(cardFor(at(2, 1), late), late, at(2, 1), PlaceKind.work), isNull);
+      final lunch = night.copyWith(lunchAlerts: true);
+      expect(lunchPlace(lunch, at(2, 12)), isNull, reason: 'asleep at home');
+      expect(lunchPlace(lunch, at(1, 23))?.kind, PlaceKind.work);
+      const s = S();
+      expect(widgetTrip(s, night, at(1, 19)), s.widgetTripTo('Work', '20.00'));
+      expect(widgetTrip(s, night, at(2, 8)), s.widgetTripHome('08.00'));
+    });
+  });
+
   test('routines: card switch, commute days, extras, direct buses', () {
     const fav = Favorites(
       places: {

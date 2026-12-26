@@ -680,6 +680,7 @@ class S {
   String get dayPlanDayOff => 'Day off';
   String get dayPlanTitle => 'Where are you today?';
   String get dayPlanSub => 'DailyLah shows the trip and the reminders for this place, until midnight.';
+  String get dayPlanSubNight => 'DailyLah shows the trip and the reminders for this place, until your shift is over.';
   String get dayPlanSearch => 'Search for a place';
   String get dayPlanUsual => 'Back to my usual day';
   String homeFromHereWhy(String place) => noOrphan("You're not at $place: the way home from here");
@@ -1181,7 +1182,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Fixed: a reminder to leave no longer comes just after you tap "I\'m leaving", while the app was still checking the bus times.',
+        'Fixed: if you work nights, Today, the widget and your reminders now show the trip to work before your shift and the trip home after it.',
       ];
 
   // about

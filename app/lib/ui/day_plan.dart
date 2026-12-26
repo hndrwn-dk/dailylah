@@ -84,6 +84,8 @@ class DayPlanSheet extends ConsumerWidget {
     final fav = ref.watch(favoritesProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final plan = todayPlan(fav, now);
+    final shift = commutePlace(fav, now);
+    final nightWorker = shift != null && isOvernight(fav, shift);
     final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
     final today = dateOnly(now);
 
@@ -131,7 +133,7 @@ class DayPlanSheet extends ConsumerWidget {
         children: [
           Text(s.dayPlanTitle, style: t.titleLarge),
           const SizedBox(height: 4),
-          Text(s.dayPlanSub, style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+          Text(nightWorker ? s.dayPlanSubNight : s.dayPlanSub, style: t.bodyMedium?.copyWith(color: DL.muted(context))),
           const SizedBox(height: 14),
           if (office != null)
             option(

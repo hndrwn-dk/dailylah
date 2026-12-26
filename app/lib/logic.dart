@@ -239,22 +239,61 @@ double? highCrowdShare(Map<String, dynamic> apiBody) {
 
 enum CardKind { morning, evening }
 
-/// Work or school place in use today: work if today is one of its days, else school.
+/// The shift at [p] runs over midnight: its usual time back is earlier in the day than its time to go.
+bool isOvernight(Favorites fav, Place p) =>
+    (p.back ?? fav.leaveWork).minutes < (p.go ?? fav.leaveHome).minutes;
+
+/// The date the shift at [p] that counts [now] starts on: today, or for a shift over midnight
+/// ([isOvernight]) yesterday until halfway between coming back and going again. Its days and
+/// holidays are those of this date, so Friday night's shift still has its trip home on Saturday.
+DateTime shiftDay(Favorites fav, Place p, DateTime now) {
+  final go = (p.go ?? fav.leaveHome).minutes, back = (p.back ?? fav.leaveWork).minutes;
+  final before = isOvernight(fav, p) && now.hour * 60 + now.minute < (back + go) ~/ 2;
+  return DateTime(now.year, now.month, now.day - (before ? 1 : 0));
+}
+
+/// Work or school place in use today: work if today ([shiftDay]) is one of its days, else school.
 /// A place that is [off] today (public holiday, or the school's holiday) is skipped.
 Place? commutePlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
   for (final k in const [PlaceKind.work, PlaceKind.school]) {
     final p = fav.places[k];
-    if (p != null && p.days.contains(now.weekday) && !off.isOff(p, now)) return p;
+    if (p == null) continue;
+    final day = shiftDay(fav, p, now);
+    if (p.days.contains(day.weekday) && !off.isOff(p, day)) return p;
   }
   return null;
 }
 
+/// The place whose usual times hold today: [commutePlace], else work, else school.
+Place? _timesPlace(Favorites fav, DateTime now) =>
+    commutePlace(fav, now) ?? fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+
+/// The usual times of the shift over midnight that counts [now], or null: a day shift, no shift
+/// that day, or an errand planned for a day after the shift ([DayPlanKind.place]).
+(TimeOfDayHM, TimeOfDayHM)? _nightShift(Favorites fav, DateTime now) {
+  final p = _timesPlace(fav, now);
+  if (p == null || !isOvernight(fav, p)) return null;
+  final plan = todayPlan(fav, now);
+  final planned = plan != null && dateOnly(plan.day) == shiftDay(fav, p, now) && plan.kind == DayPlanKind.office;
+  if (!planned) {
+    if (commutePlace(fav, now) == null) return null;
+    if (plan?.kind == DayPlanKind.place && dateOnly(plan!.day) != shiftDay(fav, p, now)) return null;
+  }
+  return commuteTimes(fav, now);
+}
+
 /// The plan picked for today on the Today tab, or null: a plan for another day is not used, nor
-/// an office plan once the Work and School places are gone (there is no office to go to).
+/// an office plan once the Work and School places are gone (there is no office to go to). A plan for
+/// a shift over midnight holds until that shift gives way to the next ([shiftDay]).
 DayPlan? todayPlan(Favorites fav, DateTime now) {
   final p = fav.dayPlan;
-  if (p == null || dateOnly(p.day) != dateOnly(now)) return null;
+  if (p == null) return null;
   final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+  final day = dateOnly(p.day);
+  final shift = office != null &&
+      (p.kind == DayPlanKind.office || office.days.contains(day.weekday)) &&
+      day == shiftDay(fav, office, now);
+  if (day != dateOnly(now) && !shift) return null;
   return p.kind == DayPlanKind.office && office == null ? null : p;
 }
 
@@ -296,15 +335,21 @@ bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.sch
 
 /// Usual (go, back) times for today's commute, falling back to the global defaults.
 (TimeOfDayHM, TimeOfDayHM) commuteTimes(Favorites fav, DateTime now) {
-  final p = commutePlace(fav, now) ?? fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+  final p = _timesPlace(fav, now);
   return (p?.go ?? fav.leaveHome, p?.back ?? fav.leaveWork);
 }
 
 /// Morning card until halfway between the usual go and back times (14:00 without
-/// settings), evening card after.
+/// settings), evening card after. For a shift over midnight "morning" is the way there and
+/// "evening" the way home, whatever the clock says; it turns halfway through the shift.
 CardKind cardFor(DateTime now, [Favorites? fav]) {
   final m = now.hour * 60 + now.minute;
   if (fav == null) return m < 14 * 60 ? CardKind.morning : CardKind.evening;
+  if (_nightShift(fav, now) case (final go, final back)?) {
+    // Minutes since the date the shift starts on.
+    final since = m < (back.minutes + go.minutes) ~/ 2 ? m + 24 * 60 : m;
+    return since < (go.minutes + back.minutes + 24 * 60) ~/ 2 ? CardKind.morning : CardKind.evening;
+  }
   final (go, back) = commuteTimes(fav, now);
   if (back.minutes <= go.minutes) return m < 14 * 60 ? CardKind.morning : CardKind.evening;
   return m < (go.minutes + back.minutes) ~/ 2 ? CardKind.morning : CardKind.evening;
@@ -387,6 +432,15 @@ PlaceKind? savedPlaceAt(Favorites fav, double lat, double lng) {
 /// At work or school, the trip home comes back this long before the usual time to leave.
 const leaveSoonMinutes = 60;
 
+/// It is more than [leaveSoonMinutes] before the usual time to leave for home.
+bool _longBeforeHome(Favorites fav, DateTime now) {
+  final m = now.hour * 60 + now.minute;
+  final back = commuteTimes(fav, now).$2.minutes;
+  // The evening half of a shift over midnight: the time to leave is tomorrow's.
+  final tomorrow = _nightShift(fav, now) != null && m >= commuteTimes(fav, now).$1.minutes;
+  return m < back + (tomorrow ? 24 * 60 : 0) - leaveSoonMinutes;
+}
+
 /// The place Today greets instead of showing the commute trip, when the phone is [at] a saved
 /// place: the trip's destination (arrived at work, or back home), or still at work or school on
 /// the evening card more than [leaveSoonMinutes] before the usual time to leave. Null shows the trip.
@@ -396,7 +450,7 @@ PlaceKind? restingAt(CardKind kind, Favorites fav, DateTime now, PlaceKind? at, 
   if (at == null || place == null || ends.to == null) return null;
   if (ends.to!.kind != PlaceKind.other && at == ends.to!.kind) return at;
   if (kind == CardKind.evening && place.kind != PlaceKind.other && at == place.kind) {
-    if (now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes) return at;
+    if (_longBeforeHome(fav, now)) return at;
   }
   return null;
 }
@@ -411,7 +465,7 @@ Place? restingPlace(CardKind kind, Favorites fav, DateTime now,
   if (spent == null || spent.kind != PlaceKind.other || here == null) return null;
   if (distanceMeters(here.lat, here.lng, spent.lat, spent.lng) > arrivedMetres) return null;
   if (kind == CardKind.morning) return spent;
-  return now.hour * 60 + now.minute < commuteTimes(fav, now).$2.minutes - leaveSoonMinutes ? spent : null;
+  return _longBeforeHome(fav, now) ? spent : null;
 }
 
 /// Further from home than this, the phone is not in Singapore (the island is about 50 km across):
@@ -2729,9 +2783,16 @@ int alertsOn(Favorites f) => [
 
 /// The place to suggest lunch near today: where the day is spent ([dayPlace]: work or school on a
 /// day the user goes there, or the place planned for today), null when working from home, on
-/// other days or while the suggestion is switched off.
-Place? lunchPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) =>
-    fav.lunchAlerts ? dayPlace(fav, now, off) : null;
+/// other days, between two shifts over midnight (at home, asleep) or while the suggestion is
+/// switched off.
+Place? lunchPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  if (!fav.lunchAlerts) return null;
+  if (_nightShift(fav, now) case (final go, final back)?) {
+    final m = now.hour * 60 + now.minute;
+    if (m >= back.minutes && m < go.minutes) return null;
+  }
+  return dayPlace(fav, now, off);
+}
 
 /// A place's short name for a note or the widget: its own name for a place that is not Home, Work
 /// or School, else that label.
