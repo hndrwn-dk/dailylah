@@ -163,6 +163,18 @@ class MorePage extends ConsumerWidget {
                           sub: s.learnHabitsSub),
                     ),
                     Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: SettingTile(
+                        icon: Icons.credit_card,
+                        title: s.fareCardTitle,
+                        subtitle: s.fareCardName(fav.fareCard),
+                        onTap: () async {
+                          final card = await showFareCardPicker(context, s, fav.fareCard);
+                          if (card != null) notifier.update((f) => f.copyWith(fareCard: card));
+                        },
+                      ),
+                    ),
+                    Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: SettingTile(
                         icon: Icons.bolt_outlined,
@@ -742,6 +754,36 @@ Future<String?> showEvPlugPicker(BuildContext context, S s, String current) => s
                   trailing: plug == current ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : null,
                   selected: plug == current,
                   onTap: () => Navigator.of(context).pop(plug),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+/// The card fares are estimated for ([Favorites.fareCard]), or null when closed.
+Future<FareCard?> showFareCardPicker(BuildContext context, S s, FareCard current) => showModalBottomSheet<FareCard>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(s.fareCardAsk, style: Theme.of(context).textTheme.titleMedium),
+              ),
+              for (final card in FareCard.values)
+                ListTile(
+                  title: Text(s.fareCardName(card)),
+                  subtitle: Text(s.fareCardHint(card)),
+                  trailing: card == current ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : null,
+                  selected: card == current,
+                  onTap: () => Navigator.of(context).pop(card),
                 ),
             ],
           ),

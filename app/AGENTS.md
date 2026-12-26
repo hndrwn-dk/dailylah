@@ -259,7 +259,7 @@ feature, screen, provider or rule moves, appears or goes away.
   and Extras switch tiles; Alerts shows "9 of 10 on" beside its title (`alertsOn`, `alertKinds`). Lunch is the ninth
   alert tile, and while it is on the tile beside it is the link "Lunch time: 12.00" (the time picker); Bus arriving
   (`Favorites.busAlerts`, on by default) is the tenth and last, so Lunch keeps its time beside it. Extras is two tiles
-  side by side, then Learn my habits and My car is electric at full width (three would leave a hole); while the car
+  side by side, then Learn my habits, My fare card (`showFareCardPicker`, a link tile) and My car is electric at full width (three would leave a hole); while the car
   is electric that tile holds its plug as a row of its own under a line (`SettingTile.below`, with `holdsRow` so the tile is the same widgets on and off, `_PlugRow`: "Charger
   plug · Type 2" and a chevron, its own button for TalkBack, 48 dp), which opens `showEvPlugPicker`. "Show me an example" is a text link under the alerts. "Delete all my history"
   is not on More: it is at the end of the History tab (`S.deleteHistory`, shown while anything is logged or a car is parked).
@@ -438,8 +438,10 @@ feature, screen, provider or rule moves, appears or goes away.
   an estimated one, or "Add price" / "Add cost" (`PlaceRow.action`) where there is none; swipe to remove with
   Undo. Under the list: the swipe hint once, "Remove these N entries" in red, "Delete all my history" (everything
   logged in any period and the parked car, after a question), then the cost note. Costs: an
-  entered `costCents` wins, else an estimate — bus/MRT `adultCardFare` (PTC table, incl.
-  the 26 Dec 2026 change) on straight-line km × 1.3 (`tripFareEstimate`), and HDB EPS rates for
+  entered `costCents` wins, else an estimate — bus/MRT `cardFare` for the card in
+  `Favorites.fareCard` (`FareCard`: adult, student, senior; adults `adultCardFare`; PTC tables, incl. the
+  26 Dec 2026 change; passed as `card` to `historyEntries`, `historyPreviousCents` and `weekHabits`; Where to
+  live fares stay adult) on straight-line km × 1.3 (`tripFareEstimate`), and HDB EPS rates for
   parkings at HDB car parks (`hdbParkingCost`, Central Area list `hdbCentralCarparks`). Tap a trip
   or parking to enter what it cost. "Ate here" is on the hawker and halal place sheets (not the list
   row), with Undo; taps within 30 min count as one meal (`addMeal`). Halal places have no id, so their

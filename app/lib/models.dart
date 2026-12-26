@@ -292,6 +292,10 @@ class TimeOfDayHM {
   }
 }
 
+/// The card fares are estimated for: an adult card, a student's, or a senior citizen's (persons
+/// with disabilities pay the same). Kept on the phone, never in the share code.
+enum FareCard { adult, student, senior }
+
 class Favorites {
   const Favorites({
     this.places = const {},
@@ -314,6 +318,7 @@ class Favorites {
     this.showPrayer = false,
     this.showHalal = false,
     this.evPlug = '',
+    this.fareCard = FareCard.adult,
     this.theme = '',
     this.seenVersion = '',
     this.hawkers = const {},
@@ -370,6 +375,9 @@ class Favorites {
   /// Electric car plug for EV chargers ('' = no electric car, 'any', 'Type 2', 'CCS2', 'CHAdeMO').
   final String evPlug;
   bool get drivesEv => evPlug.isNotEmpty;
+
+  /// The card bus and MRT fares in History are estimated for.
+  final FareCard fareCard;
 
   /// Appearance: '' follows the phone, 'light' or 'dark' (see [appearanceChoices]).
   final String theme;
@@ -442,6 +450,7 @@ class Favorites {
     bool? showPrayer,
     bool? showHalal,
     String? evPlug,
+    FareCard? fareCard,
     String? theme,
     String? seenVersion,
     Set<String>? hawkers,
@@ -480,6 +489,7 @@ class Favorites {
         showPrayer: showPrayer ?? this.showPrayer,
         showHalal: showHalal ?? this.showHalal,
         evPlug: evPlug ?? this.evPlug,
+        fareCard: fareCard ?? this.fareCard,
         theme: theme ?? this.theme,
         seenVersion: seenVersion ?? this.seenVersion,
         hawkers: hawkers ?? this.hawkers,
@@ -518,6 +528,7 @@ class Favorites {
         'showPrayer': showPrayer,
         'showHalal': showHalal,
         if (evPlug.isNotEmpty) 'evPlug': evPlug,
+        if (fareCard != FareCard.adult) 'fareCard': fareCard.name,
         if (theme.isNotEmpty) 'theme': theme,
         if (seenVersion.isNotEmpty) 'seenVersion': seenVersion,
         'hawkers': hawkers.toList()..sort(),
@@ -564,6 +575,7 @@ class Favorites {
       showPrayer: (j['showPrayer'] ?? false) as bool,
       showHalal: (j['showHalal'] ?? false) as bool,
       evPlug: '${j['evPlug'] ?? ''}',
+      fareCard: FareCard.values.asNameMap()['${j['fareCard']}'] ?? FareCard.adult,
       theme: '${j['theme'] ?? ''}',
       seenVersion: '${j['seenVersion'] ?? ''}',
       hawkers: strings('hawkers'),

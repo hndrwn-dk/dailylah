@@ -3455,11 +3455,31 @@ int adultCardFare(double km, DateTime day) {
   return base + (band == 0 ? 12 : 13);
 }
 
+/// Student card and senior citizen card fares (cents) before 26 Dec 2026, in the same distance
+/// bands as [_adultCardFares]; past the last one (7.2 km) the fare stays the same. Persons with
+/// disabilities pay the senior fares. From the PTC tables on data.gov.sg.
+const _studentCardFares = [52, 60, 66, 71, 74, 78];
+const _seniorCardFares = [69, 79, 87, 94, 100, 107];
+
+/// Fare in cents paid with [card] for a journey of [km] on [day]. Concession fares went up by
+/// 5 c in every band on 26 Dec 2026. The morning pre-peak MRT discount is not counted: a logged
+/// trip does not say whether it was by bus or train.
+int cardFare(FareCard card, double km, DateTime day) {
+  final fares = switch (card) {
+    FareCard.adult => null,
+    FareCard.student => _studentCardFares,
+    FareCard.senior => _seniorCardFares,
+  };
+  if (fares == null) return adultCardFare(km, day);
+  final band = km <= 3.2 ? 0 : math.min(((km - 3.2) - 1e-9).ceil(), fares.length - 1);
+  return fares[band] + (day.isBefore(_fareChange2026) ? 0 : 5);
+}
+
 /// Bus/MRT fare estimate for a logged trip: the route is longer than the straight line, so
 /// the straight-line km is scaled by 1.3. Null for other modes or trips without a distance.
-int? tripFareEstimate(TripLog t) {
+int? tripFareEstimate(TripLog t, [FareCard card = FareCard.adult]) {
   if ((t.mode ?? TravelMode.transit.name) != TravelMode.transit.name || t.km == null) return null;
-  return adultCardFare(t.km! * 1.3, t.start);
+  return cardFare(card, t.km! * 1.3, t.start);
 }
 
 /// HDB car parks in the Central Area ($1.20 per half hour, Mon–Sat 7 am–5 pm).
@@ -3546,11 +3566,12 @@ DateTime? historySince(HistoryPeriod period, DateTime now) {
 }
 
 /// Every logged trip, parking and meal since [since] (all when null), newest first.
-List<HistoryEntry> historyEntries(Habits h, {DateTime? since}) {
+/// Trips without an entered cost are estimated for [card].
+List<HistoryEntry> historyEntries(Habits h, {DateTime? since, FareCard card = FareCard.adult}) {
   final out = <HistoryEntry>[
     for (final t in h.trips)
       HistoryEntry(HistoryKind.trip, t.start, t,
-          minutes: t.timed ? t.minutes : null, costCents: t.costCents ?? tripFareEstimate(t), estimated: t.costCents == null),
+          minutes: t.timed ? t.minutes : null, costCents: t.costCents ?? tripFareEstimate(t, card), estimated: t.costCents == null),
     for (final p in h.parkings)
       HistoryEntry(HistoryKind.parking, p.start, p,
           minutes: p.minutes, costCents: p.costCents ?? parkingEstimate(p), estimated: p.costCents == null),
@@ -3718,7 +3739,8 @@ SpendInsight historySpendInsight(List<SpendBar> bars, HistoryPeriod period, Date
 /// Monday to Thursday 9:00), for [kinds] (all when empty). Null for "all", and when a full log
 /// (`Habits.maxTrips` and so on) no longer reaches back to the start of that period, so the
 /// sum would be only part of it.
-int? historyPreviousCents(Habits h, HistoryPeriod period, DateTime now, Set<HistoryKind> kinds) {
+int? historyPreviousCents(Habits h, HistoryPeriod period, DateTime now, Set<HistoryKind> kinds,
+    {FareCard card = FareCard.adult}) {
   final start = historySince(period, now);
   if (start == null) return null;
   final days = dateOnly(now).difference(start).inDays + 1;
@@ -3735,7 +3757,7 @@ int? historyPreviousCents(Habits h, HistoryPeriod period, DateTime now, Set<Hist
     return null;
   }
   var cents = 0;
-  for (final e in historyOfKinds(historyEntries(h, since: from), kinds)) {
+  for (final e in historyOfKinds(historyEntries(h, since: from, card: card), kinds)) {
     if (!e.at.isAfter(to)) cents += e.costCents ?? 0;
   }
   return cents;
@@ -5221,14 +5243,14 @@ RichNote rideWatchNote(S s, {required String station, required String? line, req
 
 /// For the digest: trips on each of the last seven days ending [now], oldest first, and what
 /// those days cost (entered costs, else estimates, as History adds them up).
-({int cents, List<int> tripsPerDay}) weekHabits(Habits h, DateTime now) {
+({int cents, List<int> tripsPerDay}) weekHabits(Habits h, DateTime now, [FareCard card = FareCard.adult]) {
   final first = dateOnly(now).subtract(const Duration(days: 6));
   final days = List<int>.filled(7, 0);
   for (final t in h.trips) {
     final i = dateOnly(t.start).difference(first).inHours ~/ 24;
     if (i >= 0 && i < 7) days[i]++;
   }
-  return (cents: historySummary(historyEntries(h, since: first)).costCents, tripsPerDay: days);
+  return (cents: historySummary(historyEntries(h, since: first, card: card)).costCents, tripsPerDay: days);
 }
 
 /// Every alert with sample values (the first eight are the landing page's), for More > Alerts >

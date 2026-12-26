@@ -66,7 +66,7 @@ class S {
   String get historyTrips => 'Trips';
   String get historyParking => 'Parking';
   String get historyMeals => 'Meals';
-  String get historyCostNote => 'An estimate uses the adult card fare or HDB parking rates. Meals count only when they have a price. Tap a trip or parking to enter what you paid, or a meal to set its price, date or time.';
+  String get historyCostNote => 'An estimate uses the fare for your card (More > Extras) or HDB parking rates. Meals count only when they have a price. Tap a trip or parking to enter what you paid, or a meal to set its price, date or time.';
   String get historyEstimate => 'estimate';
   String get historyAddPrice => 'Add price';
   String get historyAddCost => 'Add cost';
@@ -81,7 +81,24 @@ class S {
   String historyRemoveShown(int n) => n == 1 ? 'Remove this entry' : 'Remove these $n entries';
   String historyRemoveAsk(int n) => n == 1 ? 'Remove this entry from History?' : 'Remove these $n entries from History?';
   String costEstimate(String amount) => 'Estimate: $amount';
-  String get costFareNote => 'Adult card fare for about this distance by bus or MRT. Concession cards pay less.';
+  String costFareNote(FareCard card) => switch (card) {
+        FareCard.adult => 'Adult card fare for about this distance by bus or MRT. '
+            'Student or senior? Set your card in More > Extras.',
+        FareCard.student => 'Student card fare for about this distance by bus or MRT.',
+        FareCard.senior => 'Senior card fare for about this distance by bus or MRT.',
+      };
+  String get fareCardTitle => 'My fare card';
+  String get fareCardAsk => 'Which card do you pay bus and MRT fares with?';
+  String fareCardName(FareCard card) => switch (card) {
+        FareCard.adult => 'Adult',
+        FareCard.student => 'Student',
+        FareCard.senior => 'Senior or persons with disabilities',
+      };
+  String fareCardHint(FareCard card) => switch (card) {
+        FareCard.adult => 'Also university students without a monthly pass',
+        FareCard.student => 'Primary, secondary, JC, ITE and polytechnic concession cards',
+        FareCard.senior => 'Senior Citizen or Persons with Disabilities concession card',
+      };
   String get costNoFareEstimate => 'No estimate for this trip. Enter what you paid, e.g. taxi or petrol.';
   String get costParkingNote => 'HDB car park rates for this time and length of stay.';
   String get costNoParkingEstimate => 'Rates for this car park are not known. Enter what you paid.';
@@ -1182,7 +1199,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Fixed: if you work nights, Today, the widget and your reminders now show the trip to work before your shift and the trip home after it.',
+        'Student or senior card? Pick it in More > Extras and History estimates your bus and MRT fares with concession fares.',
       ];
 
   // about

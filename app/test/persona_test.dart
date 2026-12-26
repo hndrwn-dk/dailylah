@@ -6,10 +6,10 @@
 //   Night-shift worker a shift over midnight, from the trip to work to the trip home
 //   Sales person       a different customer first, another in the afternoon, home from there
 //   Flexible worker    office on some days, home or a library on the others
-//   Student            school as the only commute, MOE school holidays, a code from a parent
+//   Student            school as the only commute, MOE school holidays, a code from a parent, student fares
 //   University student a server that is slow to wake up
 //   Homemaker          only a home saved, no commute at all
-//   Senior             the largest text, every permission denied
+//   Senior             the largest text, every permission denied, senior fares
 //
 // A new feature adds its case to the persona it matters to.
 import 'package:dailylah/bus_watch.dart';
@@ -98,6 +98,43 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// Logs one 7 km bus trip, picks [card] in More > Extras, and reads its fare in History.
+Future<void> _pickFareCard(WidgetTester tester, FareCard card, {required int before, required int after}) async {
+  final box = containerOf(tester);
+  final start = tuesdayMorning.subtract(const Duration(hours: 1));
+  await box
+      .read(habitsProvider.notifier)
+      .restore(Habits(trips: [TripLog(route: 'home>school', start: start, minutes: 30, mode: 'transit', km: 7)]));
+  Future<void> tab(String name) async {
+    box.read(shellTabProvider.notifier).state = _tabs.indexOf(name);
+    await settle(tester);
+  }
+
+  await tab('History');
+  expect(find.textContaining(_s.money(before), findRichText: true), findsWidgets, reason: 'an adult fare at first');
+
+  await tab('More');
+  final tile = find.widgetWithText(SettingTile, _s.fareCardTitle);
+  await tester.ensureVisible(tile);
+  await tester.pump();
+  await tester.tap(tile);
+  await settle(tester);
+  expect(find.text(_s.fareCardAsk), findsOneWidget);
+  await expectAccessible(tester);
+  final choice = find.widgetWithText(ListTile, _s.fareCardName(card));
+  await tester.ensureVisible(choice);
+  await tester.pump();
+  await tester.tap(choice);
+  await settle(tester);
+  expect(box.read(favoritesProvider).fareCard, card);
+  expect(find.descendant(of: tile, matching: find.text(_s.fareCardName(card))), findsOneWidget);
+
+  await tab('History');
+  expect(find.textContaining(_s.money(after), findRichText: true), findsWidgets);
+  expect(find.textContaining(_s.money(before), findRichText: true), findsNothing);
+  expect(tester.takeException(), isNull);
 }
 
 void main() {
@@ -547,6 +584,13 @@ void main() {
       expect(find.byType(TripSection), findsNothing);
       await scrollThrough(tester);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Picks the student card in More: the fares in History are for it', (tester) async {
+      await applyCondition(tester, _normal);
+      await tester.pumpWidget(appUnder(_normal, _student, tuesdayMorning));
+      await settle(tester);
+      await _pickFareCard(tester, FareCard.student, before: 182, after: 78);
     });
 
     testWidgets('A code from a parent: only what is ticked is taken, a wrong code says so', (tester) async {
@@ -999,6 +1043,14 @@ void main() {
       expect(find.byType(TripPlannerPage), findsOneWidget);
       await expectAccessible(tester);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Picks the senior card in More with the largest text: the fares in History are for it',
+        (tester) async {
+      await applyCondition(tester, senior);
+      await tester.pumpWidget(appUnder(senior, householdFavorites, tuesdayMorning));
+      await settle(tester);
+      await _pickFareCard(tester, FareCard.senior, before: 182, after: 107);
     });
   });
 
