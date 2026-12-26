@@ -1953,7 +1953,29 @@ void main() {
     expect(adultCardFare(2.0, DateTime(2026, 12, 26)), 140);
     expect(adultCardFare(10.0, DateTime(2027, 1, 5)), 199);
 
+    // Concession cards (PTC tables on data.gov.sg): flat beyond 7.2 km, +5 c from 26 Dec 2026.
+    final dec = DateTime(2026, 12, 26);
+    for (final (km, student, senior) in [
+      (3.2, 57, 74), (3.3, 65, 84), (5.2, 71, 92), (6.2, 76, 99), (7.2, 79, 105), (7.3, 83, 112), (55.0, 83, 112), //
+    ]) {
+      expect(cardFare(FareCard.student, km, dec), student, reason: 'student, $km km');
+      expect(cardFare(FareCard.senior, km, dec), senior, reason: 'senior, $km km');
+      expect(cardFare(FareCard.student, km, oct), student - 5);
+      expect(cardFare(FareCard.senior, km, oct), senior - 5);
+      expect(cardFare(FareCard.adult, km, dec), adultCardFare(km, dec));
+    }
+
     final bus = TripLog(route: 'home>work', start: oct, minutes: 40, mode: 'transit', km: 7.0);
+    expect(tripFareEstimate(bus, FareCard.student), 78);
+    final rides = Habits(trips: [bus, TripLog(route: 'home>work', start: oct, minutes: 40, mode: 'transit', km: 7.0, costCents: 500)]);
+    expect([for (final e in historyEntries(rides, card: FareCard.senior)) e.costCents], unorderedEquals([107, 500]),
+        reason: 'an entered cost stays');
+    expect(weekHabits(rides, oct, FareCard.student).cents, 578);
+    expect(historyPreviousCents(rides, HistoryPeriod.week, DateTime(2026, 11, 1, 23), {}, card: FareCard.student), 578);
+    expect(Favorites.fromJson(const Favorites(fareCard: FareCard.senior).toJson()).fareCard, FareCard.senior);
+    expect(Favorites.fromJson(const {'fareCard': 'nurse'}).fareCard, FareCard.adult);
+    expect(encodeShareCode(const Favorites(fareCard: FareCard.senior)), encodeShareCode(const Favorites()),
+        reason: 'never in the family code');
     expect(tripFareEstimate(bus), adultCardFare(9.1, oct));
     expect(tripFareEstimate(TripLog(route: 'home>work', start: oct, minutes: 40, mode: 'car', km: 7)), isNull);
     expect(tripFareEstimate(TripLog(route: 'home>work', start: oct, minutes: 40)), isNull);

@@ -459,6 +459,23 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('More: the fare card sheet', (tester) async {
+        await applyCondition(tester, c);
+        await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning));
+        await settle(tester);
+        containerOf(tester).read(shellTabProvider.notifier).state = _tabs['More']!;
+        await settle(tester);
+        final tile = find.text(const S().fareCardTitle);
+        await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).hitTestable().first);
+        await tester.ensureVisible(tile);
+        await tester.pump();
+        await tester.tap(tile);
+        await settle(tester);
+        expect(find.text(const S().fareCardAsk), findsOneWidget);
+        await expectAccessible(tester);
+        expect(tester.takeException(), isNull);
+      });
+
       // ---------------------------------------------------------------- pushed pages
       for (final entry in _pages.entries) {
         testWidgets('Page: ${entry.key}', skip: _knownIssue('Page: ${entry.key}', c), (tester) async {

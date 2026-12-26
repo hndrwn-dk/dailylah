@@ -29,12 +29,13 @@ class HistoryPage extends ConsumerWidget {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
     final on = ref.watch(favoritesProvider.select((f) => f.learnHabits));
+    final card = ref.watch(favoritesProvider.select((f) => f.fareCard));
     final habits = ref.watch(habitsProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final period = ref.watch(historyPeriodProvider);
     final kind = ref.watch(historyKindProvider);
     // The totals are the filter: they count the whole period, whatever kind is shown.
-    final all = historyEntries(habits, since: historySince(period, now));
+    final all = historyEntries(habits, since: historySince(period, now), card: card);
     final total = historySummary(all);
     final entries = historyOfKinds(all, {if (kind != null) kind});
     final bars = historySpendBars(entries, period, now);
@@ -101,7 +102,7 @@ class HistoryPage extends ConsumerWidget {
                         period: period,
                         now: now,
                         insight: historySpendInsight(bars, period, now,
-                            previousCents: historyPreviousCents(habits, period, now, {if (kind != null) kind})),
+                            previousCents: historyPreviousCents(habits, period, now, {if (kind != null) kind}, card: card)),
                       ),
                     ),
                   ),
@@ -853,13 +854,14 @@ class _CostSheetState extends ConsumerState<_CostSheet> {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
     final e = widget.entry;
+    final card = ref.watch(favoritesProvider.select((f) => f.fareCard));
     final estimate = switch (e.source) {
-      final TripLog x => tripFareEstimate(x),
+      final TripLog x => tripFareEstimate(x, card),
       final ParkLog x => parkingEstimate(x),
       _ => null,
     };
     final note = switch (e.source) {
-      TripLog() => estimate == null ? s.costNoFareEstimate : s.costFareNote,
+      TripLog() => estimate == null ? s.costNoFareEstimate : s.costFareNote(card),
       ParkLog() => estimate == null ? s.costNoParkingEstimate : s.costParkingNote,
       _ => '',
     };

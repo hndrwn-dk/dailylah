@@ -351,7 +351,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       holidays: Holiday.fromBundle(await repo.load('holidays')),
     );
     if (lines.isEmpty) return;
-    final week = habits == null ? null : weekHabits(habits, now);
+    final week = habits == null ? null : weekHabits(habits, now, fav.fareCard);
     await showNote(
       digestNote(s, lines, weekCents: week?.cents, tripsPerDay: week?.tripsPerDay ?? const []),
       s: s,
