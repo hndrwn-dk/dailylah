@@ -372,6 +372,8 @@ class S {
       };
   String get workDaysTitle => 'Work or school days';
   List<String> get dayShort => const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  List<String> get dayLong =>
+      const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   String tripTitle(String from, String to) => '$from → $to';
   String busesTo(String place) => 'Buses to $place';
   String rideInfo(int stops, double km, String alight) =>
@@ -699,15 +701,23 @@ class S {
       : 'You usually leave at $leaveAt. Your trip home shows up an hour before.';
   String get showTripAnyway => 'Show my trip anyway';
   String atPlaceNamed(String name) => noOrphan('Have a good day at $name');
-  // The plan for today (Today's row and its sheet).
+  // The plan for today and the days ahead (Today's row and its sheet).
   String dayPlanRow(String what) => 'Today: $what';
+  String dayPlanTomorrow(String what) => 'Tomorrow: $what';
+  String dayPlanOn(String day, String what) => '$day: $what';
   String get dayPlanHome => 'Working from home';
   String get dayPlanDayOff => 'Day off';
   String get dayPlanTitle => 'Where are you today?';
+  String dayPlanTitleOn(String day) => 'Where are you on $day?';
+  String get dayPlanToday => 'Today';
+  String dayPlanChanged(String day) => '$day, changed';
   String get dayPlanSub => 'DailyLah shows the trip and the reminders for this place, until midnight.';
   String get dayPlanSubNight => 'DailyLah shows the trip and the reminders for this place, until your shift is over.';
+  String get dayPlanSubAhead => 'From that morning, DailyLah shows the trip and the reminders for this place.';
+  String dayPlanSubNightAhead(String day) => 'For the shift that starts on $day.';
   // Several stops in one day.
   String get stopsTitle => 'Several stops';
+  String stopsTitleOn(String day) => 'Several stops on $day';
   String stopsCount(int n) => n == 1 ? '1 stop' : '$n stops';
   String get stopsSub => 'In the order you visit them. Today shows the trip to the next one, then home.';
   String get stopsEmpty => 'No stops yet. Add the first place you go to.';
@@ -1227,7 +1237,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Off to work late at night or before dawn? Rain, MRT and "time to go" alerts now come around that trip too, and it stays quiet otherwise.',
+        'Plan your week: tap Today and pick a day to say where you will be, up to six days ahead. The trip and the reminders follow on the day.',
       ];
 
   // about

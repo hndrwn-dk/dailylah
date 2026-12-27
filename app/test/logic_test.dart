@@ -619,6 +619,26 @@ void main() {
       expect(trip(night, at(3, 19), off), toWork);
     });
 
+    test('plans for two days: the shift keeps its own, and the new day starts after the trip home', () {
+      final f = night.copyWith(dayPlans: [
+        DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.office),
+        DayPlan(day: DateTime(2026, 12, 2), kind: DayPlanKind.home),
+      ]);
+      expect(trip(f, at(1, 19)), toWork);
+      for (final t in [at(2, 3), at(2, 8), at(2, 8, 59)]) {
+        expect((todayPlan(f, t)?.kind, planDay(f, t).day), (DayPlanKind.office, 1), reason: '$t');
+      }
+      expect(trip(f, at(2, 8)), toHome);
+      expect(withoutStalePlan(f, at(2, 8)).dayPlans, hasLength(2));
+      expect((todayPlan(f, at(2, 12))?.kind, planDay(f, at(2, 12)).day), (DayPlanKind.home, 2));
+      expect(trip(f, at(2, 19)), none);
+      expect(withoutStalePlan(f, at(2, 12)).dayPlans.single.day, DateTime(2026, 12, 2));
+      // Only the new day has a plan: the trip home from the usual shift still comes first.
+      final off = night.copyWith(dayPlan: DayPlan(day: DateTime(2026, 12, 2), kind: DayPlanKind.home));
+      expect(trip(off, at(2, 8)), toHome);
+      expect(trip(off, at(2, 12)), none);
+    });
+
     test('a plan for the day holds until its shift is over', () {
       Favorites plan(DayPlanKind k, DateTime day, [Place? p]) =>
           night.copyWith(dayPlan: DayPlan(day: dateOnly(day), kind: k, place: p));
@@ -626,9 +646,9 @@ void main() {
       final wfh = plan(DayPlanKind.home, at(1, 15));
       expect(trip(wfh, at(1, 19)), none);
       expect(trip(wfh, at(2, 8)), none, reason: 'no trip home from an office not gone to');
-      expect(withoutStalePlan(wfh, at(2, 8)).dayPlan, isNotNull);
+      expect(withoutStalePlan(wfh, at(2, 8)).dayPlans, isNotEmpty);
       expect(trip(wfh, at(2, 14)), toWork);
-      expect(withoutStalePlan(wfh, at(2, 14)).dayPlan, isNull);
+      expect(withoutStalePlan(wfh, at(2, 14)).dayPlans, isEmpty);
       final away = plan(DayPlanKind.place, at(1, 15), site);
       expect(trip(away, at(1, 19)), (PlaceKind.home, PlaceKind.other));
       expect(trip(away, at(2, 8)), (PlaceKind.other, PlaceKind.home));
@@ -810,25 +830,54 @@ void main() {
     expect(const S().legLiveLater(21, '857', 3), contains('857 ~3'));
   });
 
+  test('plans for the days ahead: one a day, in order, kept until each day is over', () {
+    const base = Favorites(places: {
+      PlaceKind.home: Place(kind: PlaceKind.home, addrLat: 1.35, addrLng: 103.94),
+      PlaceKind.work: Place(kind: PlaceKind.work, addrLat: 1.28, addrLng: 103.85),
+    });
+    DayPlan on(int d, DayPlanKind k) => DayPlan(day: DateTime(2026, 12, d), kind: k);
+    var fav = base;
+    for (final p in [on(3, DayPlanKind.home), on(1, DayPlanKind.office), on(3, DayPlanKind.office), on(7, DayPlanKind.home)]) {
+      fav = fav.copyWith(dayPlan: p);
+    }
+    String of(Favorites f) => [for (final p in f.dayPlans) '${p.day.day} ${p.kind.name}'].join(', ');
+    expect(of(fav), '1 office, 3 office, 7 home');
+    expect(of(Favorites.fromJson(fav.toJson())), of(fav));
+    // Each day has its own plan, and a day without one is the usual day.
+    expect([for (var d = 1; d <= 7; d++) todayPlan(fav, DateTime(2026, 12, d, 9))?.kind.name],
+        ['office', null, 'office', null, null, null, 'home']);
+    expect(identical(withoutStalePlan(fav, DateTime(2026, 12, 1, 9)), fav), isTrue);
+    // The first hour of a new day keeps yesterday's (a trip home may be due), then it goes.
+    expect(of(withoutStalePlan(fav, DateTime(2026, 12, 2, 0, 20))), of(fav));
+    expect(of(withoutStalePlan(fav, DateTime(2026, 12, 2, 1))), '3 office, 7 home');
+    // Further ahead than the sheet shows (the phone's date was wrong): not kept.
+    expect(of(withoutStalePlan(fav, DateTime(2026, 11, 30, 9))), '1 office, 3 office');
+    // Two saved for one day, or one that cannot be read, never cost the others.
+    final read = DayPlan.listFromJson([
+      {'d': '2026-12-02', 'k': 'home'}, 'x', {'d': '2026-12-01', 'k': 'boat'}, {'d': '2026-12-02', 'k': 'office'},
+    ]);
+    expect([for (final p in read) (p.day.day, p.kind)], [(2, DayPlanKind.office)]);
+  });
+
   test('day plan round-trips, older saves have none, a broken one is dropped', () {
     const customer = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', addrLat: 1.3917, addrLng: 103.8480);
     final fav = const Favorites().copyWith(dayPlan: DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.place, place: customer));
-    final back = Favorites.fromJson(fav.toJson()).dayPlan!;
+    final back = Favorites.fromJson(fav.toJson()).dayPlans.single;
     expect((back.day, back.kind, back.place!.lat, back.place!.name), (DateTime(2026, 12, 1), DayPlanKind.place, 1.3917, 'ST Engineering Hub'));
-    expect(Favorites.fromJson(const {}).dayPlan, isNull);
-    expect(Favorites.fromJson(const {'dp': {'d': 'x', 'k': 'boat'}}).dayPlan, isNull);
-    expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'place'}}).dayPlan, isNull, reason: 'a place plan needs its place');
-    expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'home'}}).dayPlan!.kind, DayPlanKind.home);
-    expect(fav.copyWith(clearDayPlan: true).dayPlan, isNull);
-    expect(fav.copyWith(theme: 'dark').dayPlan, isNotNull);
+    expect(Favorites.fromJson(const {}).dayPlans, isEmpty);
+    expect(Favorites.fromJson(const {'dp': {'d': 'x', 'k': 'boat'}}).dayPlans, isEmpty);
+    expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'place'}}).dayPlans, isEmpty, reason: 'a place plan needs its place');
+    expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'home'}}).dayPlans.single.kind, DayPlanKind.home);
+    expect(fav.copyWith(dayPlans: const []).dayPlans, isEmpty);
+    expect(fav.copyWith(theme: 'dark').dayPlans, isNotEmpty);
     // Several stops keep their order and how far the day is; one that cannot be read drops the plan.
     const market = Place(kind: PlaceKind.other, name: 'Market', addrLat: 1.35, addrLng: 103.94);
     final stops = const Favorites().copyWith(
         dayPlan: DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.stops, stops: const [customer, market], done: 1));
     final json = stops.toJson();
-    final read = Favorites.fromJson(json).dayPlan!;
+    final read = Favorites.fromJson(json).dayPlans.single;
     expect((read.stops.map((p) => p.name).join(','), read.done), ('ST Engineering Hub,Market', 1));
-    final dp = (json['dp'] as Map).cast<String, Object?>();
+    final dp = ((json['dp'] as List).single as Map).cast<String, Object?>();
     expect(DayPlan.fromJson({...dp, 'n': 99})!.done, 2);
     expect(DayPlan.fromJson({...dp, 'n': 'x'})!.done, 0);
     expect(DayPlan.fromJson({...dp, 's': <Object?>[]}), isNull);
@@ -898,7 +947,7 @@ void main() {
       // Tomorrow is the usual day.
       expect(dayStops(at(1), wed), isNull);
       expect(dayPlace(at(1), wed)?.kind, PlaceKind.work);
-      expect(withoutStalePlan(at(1), wed).dayPlan, isNull);
+      expect(withoutStalePlan(at(1), wed).dayPlans, isEmpty);
     });
 
     test('several stops: the phone is "there" at the next stop only, never at a finished one', () {
@@ -997,8 +1046,8 @@ void main() {
 
     test("a plan for an earlier day is dropped when Favorites are next saved", () {
       final stale = plan(DayPlanKind.place, tue, customer);
-      expect(withoutStalePlan(stale, wed).dayPlan, isNull);
-      expect(withoutStalePlan(stale, tue).dayPlan, isNotNull);
+      expect(withoutStalePlan(stale, wed).dayPlans, isEmpty);
+      expect(withoutStalePlan(stale, tue).dayPlans, isNotEmpty);
       expect(identical(withoutStalePlan(base, wed), base), isTrue);
     });
 
@@ -1006,9 +1055,9 @@ void main() {
       const homeOnly = Favorites(places: {PlaceKind.home: home});
       final f = homeOnly.copyWith(dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.office));
       expect(todayPlan(f, tue), isNull);
-      expect(withoutStalePlan(f, tue).dayPlan, isNull);
+      expect(withoutStalePlan(f, tue).dayPlans, isEmpty);
       // With a School place alone the office plan holds.
-      final withSchool = Favorites(places: const {PlaceKind.home: home, PlaceKind.school: school}, dayPlan: f.dayPlan);
+      final withSchool = Favorites(places: const {PlaceKind.home: home, PlaceKind.school: school}, dayPlans: f.dayPlans);
       expect(todayPlan(withSchool, tue)?.kind, DayPlanKind.office);
     });
 
@@ -1024,7 +1073,7 @@ void main() {
       const site = Place(kind: PlaceKind.other, name: 'ST Engineering Hub', addrLat: 1.345, addrLng: 103.944);
       final f = Favorites(
           places: const {PlaceKind.home: cityHome, PlaceKind.work: work},
-          dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.place, place: site));
+          dayPlans: [DayPlan(day: dateOnly(tue), kind: DayPlanKind.place, place: site)]);
       final alerts = todayAlerts(fav: f, now: DateTime(2026, 12, 1, 18), s: const S(), forecast: forecastBody());
       expect([for (final a in alerts) if (a.kind == AlertKind.rain) a.text], ['Rain expected near ST Engineering Hub']);
     });

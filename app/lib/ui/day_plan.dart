@@ -1,9 +1,10 @@
-// The plan for today on the Today tab: a row that says where the day is spent, and the sheet that
-// changes it (the office, working from home, a saved place, a place found by search, or several
+// The plan for today and the next six days on the Today tab: a row that says where the day is spent, and
+// the sheet that changes it for the day picked (the office, working from home, a saved place, a place found by search, or several
 // stops: their card on Today and the page that edits them).
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
 import '../providers.dart';
@@ -31,7 +32,17 @@ class DayPlanRow extends ConsumerWidget {
                 ? s.stopsCount(stops.stops.length)
                 : placeTitle(s.placeLabel, spent);
     final picked = todayPlan(fav, now) != null;
-    final label = s.dayPlanRow(what);
+    final row = s.dayPlanRow(what);
+    final day = planDay(fav, now);
+    final nextDay = DateTime(day.year, day.month, day.day + 1);
+    final next = planOn(fav, nextDay);
+    // During a shift over midnight the next day has already begun: it goes by its own name.
+    final tomorrow = switch (next) {
+      null => null,
+      final p when nextDay == dateOnly(now) => s.dayPlanOn(s.dayLong[nextDay.weekday - 1], _planName(s, fav, p)),
+      final p => s.dayPlanTomorrow(_planName(s, fav, p)),
+    };
+    final label = [row, if (tomorrow != null) tomorrow].join('. ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(
@@ -56,7 +67,16 @@ class DayPlanRow extends ConsumerWidget {
                   children: [
                     Icon(Icons.event_available_outlined, size: 20, color: picked ? DL.ink : null),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(label, style: t.titleSmall?.copyWith(color: picked ? DL.ink : null))),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(row, style: t.titleSmall?.copyWith(color: picked ? DL.ink : null)),
+                          if (tomorrow != null)
+                            Text(tomorrow, style: t.bodySmall?.copyWith(color: picked ? DL.ink : DL.muted(context))),
+                        ],
+                      ),
+                    ),
                     Icon(Icons.expand_more, color: picked ? DL.ink : DL.muted(context)),
                   ],
                 ),
@@ -69,6 +89,14 @@ class DayPlanRow extends ConsumerWidget {
   }
 }
 
+/// What a plan says in a few words: "Working from home", "4 stops", or its place.
+String _planName(S s, Favorites fav, DayPlan p) => switch (p.kind) {
+      DayPlanKind.home => s.dayPlanHome,
+      DayPlanKind.stops => s.stopsCount(p.stops.length),
+      DayPlanKind.place => placeTitle(s.placeLabel, p.place!),
+      DayPlanKind.office => placeTitle(s.placeLabel, (fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school])!),
+    };
+
 Future<void> showDayPlanSheet(BuildContext context) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -76,29 +104,61 @@ Future<void> showDayPlanSheet(BuildContext context) => showModalBottomSheet<void
       builder: (_) => const DayPlanSheet(),
     );
 
-/// Where are you today? The office, working from home, a saved place, a searched place, or back
-/// to the usual day. The pick is kept for today only ([Favorites.dayPlan]).
-class DayPlanSheet extends ConsumerWidget {
+/// Where are you today, or on one of the next six days? The office, working from home, a saved place,
+/// a searched place, several stops, or back to the usual day. A pick is kept for its own day only
+/// ([Favorites.dayPlans]). Picking for today closes the sheet; for another day it stays, to go on
+/// with the week.
+class DayPlanSheet extends ConsumerStatefulWidget {
   const DayPlanSheet({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DayPlanSheet> createState() => _DayPlanSheetState();
+}
+
+class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
+  /// The day picked in the row of days; null is today.
+  DateTime? _day;
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
     final fav = ref.watch(favoritesProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
-    final plan = todayPlan(fav, now);
-    final shift = commutePlace(fav, now);
+    final today = planDay(fav, now);
+    final days = [for (var i = 0; i <= DayPlan.daysAhead; i++) DateTime(today.year, today.month, today.day + i)];
+    // A day that is over while the sheet is open gives way to today.
+    final day = days.contains(_day) ? _day! : today;
+    final ahead = day != today;
+    final dayName = s.dayLong[day.weekday - 1];
+    final plan = planOn(fav, day);
+    final shift = ahead
+        ? [fav.places[PlaceKind.work], fav.places[PlaceKind.school]]
+            .nonNulls
+            .where((p) => p.days.contains(day.weekday))
+            .firstOrNull
+        : commutePlace(fav, now);
     final nightWorker = shift != null && isOvernight(fav, shift);
     final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
-    final today = dateOnly(now);
 
-    // The sheet closes at once and the save follows: a pop after a slow save could close
+    // For today the sheet closes at once and the save follows: a pop after a slow save could close
     // whatever page was opened meanwhile.
     Future<void> pick(DayPlan? p) async {
       final notifier = ref.read(favoritesProvider.notifier);
-      Navigator.of(context).pop();
-      await notifier.setDayPlan(p);
+      if (!ahead) Navigator.of(context).pop();
+      await (p == null ? notifier.clearDayPlan(day) : notifier.setDayPlan(p));
+    }
+
+    Widget dayChip(DateTime d) {
+      final name = d == today ? s.dayPlanToday : s.dayShort[d.weekday - 1];
+      final changed = planOn(fav, d) != null;
+      return ChoiceChip(
+        label: Text(name, semanticsLabel: changed ? s.dayPlanChanged(name) : null),
+        avatar: changed ? Icon(Icons.circle, size: 10, color: d == day ? DL.ink : null) : null,
+        showCheckmark: false,
+        selected: d == day,
+        onSelected: (_) => setState(() => _day = d),
+      );
     }
 
     Widget option({required bool on, required IconData icon, required String title, required VoidCallback onTap}) =>
@@ -133,31 +193,41 @@ class DayPlanSheet extends ConsumerWidget {
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          Text(s.dayPlanTitle, style: t.titleLarge),
+          Text(ahead ? s.dayPlanTitleOn(dayName) : s.dayPlanTitle, style: t.titleLarge),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [for (final d in days) dayChip(d)]),
           const SizedBox(height: 4),
-          Text(nightWorker ? s.dayPlanSubNight : s.dayPlanSub, style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+          Text(
+            switch ((nightWorker, ahead)) {
+              (true, true) => s.dayPlanSubNightAhead(dayName),
+              (true, false) => s.dayPlanSubNight,
+              (false, true) => s.dayPlanSubAhead,
+              (false, false) => s.dayPlanSub,
+            },
+            style: t.bodyMedium?.copyWith(color: DL.muted(context)),
+          ),
           const SizedBox(height: 14),
           if (office != null)
             option(
               on: plan?.kind == DayPlanKind.office,
               icon: office.kind == PlaceKind.school ? Icons.school_outlined : Icons.work_outline,
               title: placeTitle(s.placeLabel, office),
-              onTap: () => pick(DayPlan(day: today, kind: DayPlanKind.office)),
+              onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.office)),
             ),
           option(
             on: plan?.kind == DayPlanKind.home,
             icon: Icons.home_work_outlined,
             title: s.dayPlanHome,
-            onTap: () => pick(DayPlan(day: today, kind: DayPlanKind.home)),
+            onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.home)),
           ),
           for (final p in fav.extraPlaces)
             option(
               on: plan?.kind == DayPlanKind.place && _same(p, plan?.place),
               icon: Icons.star_outline,
               title: placeTitle(s.placeLabel, p),
-              onTap: () => pick(DayPlan(day: today, kind: DayPlanKind.place, place: p)),
+              onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.place, place: p)),
             ),
-          // A searched place that is today's plan stays listed, so the sheet shows what is picked.
+          // A searched place that is the day's plan stays listed, so the sheet shows what is picked.
           if (plan?.kind == DayPlanKind.place && !fav.extraPlaces.any((p) => _same(p, plan?.place)))
             option(on: true, icon: Icons.place_outlined, title: placeTitle(s.placeLabel, plan!.place!), onTap: () => pick(plan)),
           option(
@@ -167,8 +237,9 @@ class DayPlanSheet extends ConsumerWidget {
                 ? '${s.stopsTitle} · ${plan!.stops.length}'
                 : s.stopsTitle,
             onTap: () {
-              final nav = Navigator.of(context)..pop();
-              nav.push(MaterialPageRoute<void>(builder: (_) => const StopsPage()));
+              final nav = Navigator.of(context);
+              if (!ahead) nav.pop();
+              nav.push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: day)));
             },
           ),
           option(
@@ -178,16 +249,16 @@ class DayPlanSheet extends ConsumerWidget {
             onTap: () async {
               final nav = Navigator.of(context);
               final notifier = ref.read(favoritesProvider.notifier);
-              // This sheet's own route: only it is closed, whatever else is open by then.
+              // This sheet's own route: only it is closed (for today), whatever else is open by then.
               final sheet = ModalRoute.of(context);
               final hit = await nav.push<AddressHit>(
                 MaterialPageRoute(builder: (_) => AddressPickerPage(title: s.dayPlanSearch, places: true)),
               );
               // "Use my current location" is not a plan: a plan names a place, never a position.
               if (hit == null || hit.here) return;
-              if (sheet != null && sheet.isActive) nav.removeRoute(sheet);
+              if (!ahead && sheet != null && sheet.isActive) nav.removeRoute(sheet);
               await notifier.setDayPlan(DayPlan(
-                day: today,
+                day: day,
                 kind: DayPlanKind.place,
                 place: _placeOf(hit),
               ));
@@ -319,7 +390,7 @@ class StopsCard extends ConsumerWidget {
               children: [
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StopsPage())),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: plan.day))),
                   child: Text(s.stopsEdit),
                 ),
                 if (plan.done > 0)
@@ -343,10 +414,11 @@ class StopsCard extends ConsumerWidget {
   }
 }
 
-/// Edits today's stops: add a saved or searched place, move or remove one. Each change is saved at
+/// Edits the stops of [day] (a date): add a saved or searched place, move or remove one. Each change is saved at
 /// once; finished stops stay as they are. Without any stop left the day is the usual one again.
 class StopsPage extends ConsumerWidget {
-  const StopsPage({super.key});
+  const StopsPage({super.key, required this.day});
+  final DateTime day;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -355,27 +427,29 @@ class StopsPage extends ConsumerWidget {
     final fav = ref.watch(favoritesProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
 
-    // A single place already planned for today is the first stop.
-    (List<Place>, int, DateTime) current() {
-      final plan = todayPlan(ref.read(favoritesProvider), now);
+    // A single place already planned for the day is the first stop.
+    (List<Place>, int) current() {
+      final plan = planOn(ref.read(favoritesProvider), day);
       return switch (plan?.kind) {
-        DayPlanKind.stops => (plan!.stops, plan.done, plan.day),
-        DayPlanKind.place => ([plan!.place!], 0, plan.day),
-        _ => (const [], 0, dateOnly(now)),
+        DayPlanKind.stops => (plan!.stops, plan.done),
+        DayPlanKind.place => ([plan!.place!], 0),
+        _ => (const [], 0),
       };
     }
 
-    final (stops, done, _) = current();
+    final (stops, done) = current();
     final full = stops.length >= DayPlan.maxStops;
 
     Future<void> save(List<Place> next) {
-      final (_, done, day) = current();
-      return ref.read(favoritesProvider.notifier).setDayPlan(
-          next.isEmpty ? null : DayPlan(day: day, kind: DayPlanKind.stops, stops: next).withDone(done));
+      final (_, done) = current();
+      final notifier = ref.read(favoritesProvider.notifier);
+      return next.isEmpty
+          ? notifier.clearDayPlan(day)
+          : notifier.setDayPlan(DayPlan(day: day, kind: DayPlanKind.stops, stops: next).withDone(done));
     }
 
     void add(Place p) {
-      final (stops, done, _) = current();
+      final (stops, done) = current();
       // The same place twice in a row is a double tap, not a trip. A finished stop can come again.
       if (stops.length >= DayPlan.maxStops || (stops.length > done && _same(p, stops.last))) return;
       save([...stops, p]);
@@ -394,7 +468,8 @@ class StopsPage extends ConsumerWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.stopsTitle)),
+      appBar: AppBar(
+          title: Text(day == planDay(fav, now) ? s.stopsTitle : s.stopsTitleOn(s.dayLong[day.weekday - 1]))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),

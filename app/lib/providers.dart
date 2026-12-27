@@ -33,7 +33,7 @@ class FavoritesNotifier extends Notifier<Favorites> {
   Favorites build() => ref.watch(initialFavoritesProvider);
 
   Future<void> update(Favorites Function(Favorites) change) async {
-    // A plan for an earlier day goes with the next save: it is kept only until its day ends.
+    // A plan for an earlier day goes with the next save: it is kept only until its day is over.
     state = withoutStalePlan(change(state), ref.read(clockProvider).value ?? DateTime.now());
     await ref.read(favoritesStoreProvider).save(state);
   }
@@ -44,14 +44,20 @@ class FavoritesNotifier extends Notifier<Favorites> {
   Future<void> removePlace(PlaceKind kind) =>
       update((f) => f.copyWith(places: {...f.places}..remove(kind)));
 
-  /// The plan for today picked on Today (null: back to the usual day).
-  Future<void> setDayPlan(DayPlan? plan) =>
-      update((f) => plan == null ? f.copyWith(clearDayPlan: true) : f.copyWith(dayPlan: plan));
+  /// The plan for its day, picked on Today.
+  Future<void> setDayPlan(DayPlan plan) => update((f) => f.copyWith(dayPlan: plan));
+
+  /// Back to the usual [day] (a date).
+  Future<void> clearDayPlan(DateTime day) =>
+      update((f) => f.copyWith(dayPlans: [for (final p in f.dayPlans) if (p.day != day) p]));
 
   /// [done] of today's stops are finished ("Done at ...", or back one). The number is given, not
   /// added, so a double tap never skips a stop.
   Future<void> setStopsDone(int done) =>
-      update((f) => f.dayPlan == null ? f : f.copyWith(dayPlan: f.dayPlan!.withDone(done)));
+      update((f) => switch (todayPlan(f, ref.read(clockProvider).value ?? DateTime.now())) {
+            final p? => f.copyWith(dayPlan: p.withDone(done)),
+            null => f,
+          });
 
   /// Remembers the line picked for a trip; null goes back to the usual route.
   Future<void> setMrtLine(String routeKey, String? line) => update((f) {
