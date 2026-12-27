@@ -239,6 +239,7 @@ class SetupPage extends ConsumerWidget {
                     ],
                   ],
                 ),
+                if (kind == PlaceKind.work) const _Shifts(),
                 const SizedBox(height: 10),
                 Text(s.usuallyBy, style: t.labelMedium),
                 const SizedBox(height: 6),
@@ -318,6 +319,161 @@ class SetupPage extends ConsumerWidget {
 }
 
 
+
+/// The rider's shifts under Work: a small button until there is one, then the list.
+class _Shifts extends ConsumerWidget {
+  const _Shifts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final shifts = ref.watch(favoritesProvider.select((f) => f.shifts));
+    Future<void> open([Shift? shift]) => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => ShiftSheet(shift: shift),
+        );
+    final add = TextButton.icon(
+      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+      icon: Icon(shifts.isEmpty ? Icons.event_repeat : Icons.add),
+      label: Text(shifts.isEmpty ? s.shiftsStart : s.shiftAdd),
+      onPressed: open,
+    );
+    if (shifts.isEmpty) return add;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 10),
+        Text(s.shiftsTitle, style: t.labelMedium),
+        const SizedBox(height: 2),
+        Text(s.shiftsSub, style: t.bodySmall),
+        for (final x in shifts)
+          ListTile(
+            contentPadding: const EdgeInsets.only(right: 8),
+            title: Text(x.name),
+            subtitle: Text(s.shiftTimes(x.go.format(), x.back.format()),
+                semanticsLabel: s.shiftTimesSpoken(x.go.format(), x.back.format())),
+            trailing: const Icon(Icons.edit_outlined, size: 20),
+            onTap: () => open(x),
+          ),
+        if (shifts.length < Favorites.maxShifts) add,
+      ],
+    );
+  }
+}
+
+/// Adds a shift (filled in with a common one, to adjust), or edits or removes [shift].
+class ShiftSheet extends ConsumerStatefulWidget {
+  const ShiftSheet({super.key, this.shift});
+  final Shift? shift;
+
+  @override
+  ConsumerState<ShiftSheet> createState() => _ShiftSheetState();
+}
+
+class _ShiftSheetState extends ConsumerState<ShiftSheet> {
+  late final TextEditingController _name;
+  late TimeOfDayHM _go, _back;
+
+  @override
+  void initState() {
+    super.initState();
+    final fav = ref.read(favoritesProvider);
+    final first = widget.shift ?? nextShift(fav.shifts, ref.read(stringsProvider).shiftNames);
+    _name = TextEditingController(text: first.name);
+    _go = first.go;
+    _back = first.back;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick({required bool go}) async {
+    final cur = go ? _go : _back;
+    final picked =
+        await showTimePicker(context: context, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute));
+    if (picked == null || !mounted) return;
+    final time = TimeOfDayHM(picked.hour, picked.minute);
+    setState(() => go ? _go = time : _back = time);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final notifier = ref.read(favoritesProvider.notifier);
+    final same = _go.minutes == _back.minutes;
+    final name = _name.text.trim();
+
+    Widget time(String label, TimeOfDayHM at, {required bool go}) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: () => _pick(go: go),
+            child: Row(
+              children: [
+                Expanded(child: Text(label)),
+                const SizedBox(width: 8),
+                Text(at.format()),
+              ],
+            ),
+          ),
+        );
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.shift == null ? s.shiftNew : s.shiftEdit, style: t.titleLarge),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              maxLength: Shift.maxNameLength,
+              decoration: InputDecoration(labelText: s.shiftName),
+              onChanged: (_) => setState(() {}),
+            ),
+            time(s.goAt, _go, go: true),
+            time(s.backAt(PlaceKind.work.name), _back, go: false),
+            if (same || _back.minutes < _go.minutes)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(same ? s.shiftSameTime : s.shiftNextDay, style: t.bodyMedium),
+              ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: same || name.isEmpty
+                  ? null
+                  : () {
+                      final id = widget.shift?.id ?? nextShift(ref.read(favoritesProvider).shifts, s.shiftNames).id;
+                      Navigator.of(context).pop();
+                      notifier.setShift(Shift(id: id, name: name, go: _go, back: _back));
+                    },
+              child: Text(s.save),
+            ),
+            if (widget.shift case final x?)
+              TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                icon: const Icon(Icons.delete_outline),
+                label: Text(s.shiftRemove),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  notifier.removeShift(x.id);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Custom favourite places with their own names (max [Favorites.maxExtraPlaces]).
 class _ExtraPlaces extends ConsumerWidget {

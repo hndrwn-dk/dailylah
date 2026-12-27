@@ -401,6 +401,26 @@ void main() {
       rich.clear();
       await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 19), customer));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      final evening = notes().single['title'];
+      // A shift that ends at 22:00 is not reminded of the usual evening trip, and a day off has none.
+      rich.clear();
+      const late = Shift(id: 1, name: 'Late', go: TimeOfDayHM(13, 0), back: TimeOfDayHM(22, 0));
+      await _withFavorites(householdFavorites.copyWith(
+          shifts: const [late],
+          dayPlan: DayPlan(day: DateTime(2026, 10, 20), kind: DayPlanKind.office, shift: 1)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      await _withFavorites(on(DayPlanKind.off, DateTime(2026, 10, 20)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes(), isEmpty);
+      await _withFavorites(householdFavorites.copyWith(
+          shifts: [Shift(id: 1, name: 'Day', go: late.go, back: TimeOfDayHM(eve.hour, eve.minute))],
+          dayPlan: DayPlan(day: DateTime(2026, 10, 20), kind: DayPlanKind.office, shift: 1)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], evening);
+      rich.clear();
+      await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 19), customer));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
       // That pass also dropped yesterday's plan from the phone.
       final saved = jsonDecode((await SharedPreferences.getInstance()).getString('favorites.v1')!) as Map;
       expect(saved.containsKey('dp'), isFalse);

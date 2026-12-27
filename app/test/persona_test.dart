@@ -23,6 +23,7 @@ import 'package:dailylah/trip_nav.dart';
 import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/more.dart';
+import 'package:dailylah/ui/setup.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/transit.dart';
@@ -754,6 +755,86 @@ void main() {
       // The pick is for the shift that still counts, so it holds at once.
       expect(find.text(_s.dayPlanRow(_s.dayPlanHome)), findsOneWidget);
       expect([for (final p in box.read(favoritesProvider).dayPlans) p.day.day], [20, 21]);
+    });
+  });
+
+  group('Nurse on rotating shifts', () {
+    final sheet = find.byType(DayPlanSheet);
+    Future<void> tapText(WidgetTester tester, Finder within, String text) async {
+      final f = find.descendant(of: within, matching: find.text(text));
+      await tester.ensureVisible(f);
+      await tester.pump();
+      await tester.tap(f);
+      await settle(tester);
+    }
+
+    testWidgets('Saves two shifts in Setup, changes one, and removes one', (tester) async {
+      await applyCondition(tester, _normal);
+      await tester.pumpWidget(pageUnder(_normal, householdFavorites, tuesdayMorning, const SetupPage()));
+      await settle(tester);
+      final box = containerOf(tester);
+      List<(String, String)> shifts() =>
+          [for (final x in box.read(favoritesProvider).shifts) (x.name, _s.shiftTimes(x.go.format(), x.back.format()))];
+      Future<void> tapPage(String text) async {
+        await tester.scrollUntilVisible(find.text(text), 200, scrollable: find.byType(Scrollable).first);
+        await tapText(tester, find.byType(SetupPage), text);
+      }
+
+      await tapPage(_s.shiftsStart);
+      await tapText(tester, find.byType(ShiftSheet), _s.save);
+      await tapPage(_s.shiftAdd);
+      expect(find.text(_s.shiftNextDay), findsNothing);
+      await tester.enterText(find.byType(TextField), '  ');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(find.descendant(of: find.byType(ShiftSheet), matching: find.byType(FilledButton))).onPressed,
+          isNull);
+      await tester.enterText(find.byType(TextField), 'PM');
+      await tester.pump();
+      await tapText(tester, find.byType(ShiftSheet), _s.save);
+      expect(shifts(), [('Morning', '06.15 → 15.30'), ('PM', '13.15 → 22.30')]);
+      await tapPage('PM');
+      await tester.enterText(find.byType(TextField), 'Late');
+      await tester.pump();
+      await tapText(tester, find.byType(ShiftSheet), _s.save);
+      expect(shifts().map((x) => x.$1), ['Morning', 'Late']);
+      await tapPage('Morning');
+      await tapText(tester, find.byType(ShiftSheet), _s.shiftRemove);
+      expect(shifts().map((x) => x.$1), ['Late']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Picks a night for tomorrow and a day off after it; each day follows', (tester) async {
+      final nurse = householdFavorites.copyWith(shifts: const [
+        Shift(id: 1, name: 'Morning', go: TimeOfDayHM(6, 15), back: TimeOfDayHM(15, 30)),
+        Shift(id: 2, name: 'Night', go: TimeOfDayHM(20, 15), back: TimeOfDayHM(8, 0)),
+      ]);
+      final box = await open(tester, nurse, tuesdayMorning);
+      await tester.tap(find.byType(DayPlanRow));
+      await settle(tester);
+      expect(find.descendant(of: sheet, matching: find.text('Work')), findsNothing, reason: 'a shift instead');
+      await tapText(tester, sheet, 'Wed');
+      await tapText(tester, sheet, _s.shiftAt('Work', 'Night'));
+      expect(find.text(_s.dayPlanSubNightAhead('Wednesday')), findsOneWidget);
+      await tapText(tester, sheet, 'Thu');
+      await tapText(tester, sheet, _s.dayPlanDayOff);
+      await tapText(tester, sheet, _s.dayPlanToday);
+      await tapText(tester, sheet, _s.shiftAt('Work', 'Morning'));
+      expect(find.text(_s.dayPlanRow(_s.shiftAt('Work', 'Morning'))), findsOneWidget);
+      expect(find.text(_s.dayPlanTomorrow(_s.shiftAt('Work', 'Night'))), findsOneWidget);
+
+      final fav = box.read(favoritesProvider);
+      final work = fav.places[PlaceKind.work]!;
+      await open(tester, fav, DateTime(2026, 10, 21, 19));
+      expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
+      await open(tester, fav, DateTime(2026, 10, 22, 7, 45), at: (lat: work.lat, lng: work.lng));
+      expect(tripOf(tester), (PlaceKind.work, PlaceKind.home));
+      expect(find.text(_s.dayPlanRow(_s.shiftAt('Work', 'Night'))), findsOneWidget);
+      expect(find.text(_s.dayPlanOn('Thursday', _s.dayPlanDayOff)), findsOneWidget);
+      await open(tester, fav, DateTime(2026, 10, 22, 14), at: (lat: _home.lat, lng: _home.lng));
+      expect(find.text(_s.dayPlanRow(_s.dayPlanDayOff)), findsOneWidget);
+      expect(find.byType(TripSection), findsNothing);
+      expect(find.byType(WfhCard), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 
