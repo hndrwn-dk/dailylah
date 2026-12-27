@@ -601,6 +601,16 @@ void main() {
       });
     });
 
+    test('a saved or shared time is always a time of the day', () {
+      expect([for (final t in ['7:30', '23:59', '24:0', '10000000000:75', '-3:-1']) TimeOfDayHM.parse(t).toString()],
+          ['7:30', '23:59', '23:0', '23:59', '0:0']);
+      final json = shift(const TimeOfDayHM(9, 0), const TimeOfDayHM(18, 0)).toJson()
+        ..['leaveHome'] = '10000000000:0';
+      final read = Favorites.fromJson(json);
+      expect(read.places, hasLength(2));
+      expect(dueTrip(read, at(1, 9))?.kind, CardKind.morning);
+    });
+
     test('a public holiday is off for the shift that starts on it', () {
       final off = DaysOff(holidays: [Holiday(DateTime(2026, 12, 2), 'Holiday')]);
       expect(trip(night, at(2, 8), off), toHome, reason: 'the shift began the day before');
