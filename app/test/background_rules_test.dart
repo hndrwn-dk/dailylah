@@ -408,6 +408,27 @@ void main() {
       expect(notes().single['title'], startsWith('Leave Customer'));
     });
 
+    test('several stops: the usual leave note for the first only, none to leave for home, the widget follows', () async {
+      const customer = Place(kind: PlaceKind.other, name: 'Customer', address: 'x', addrLat: 1.325011, addrLng: 103.95232);
+      final work = householdFavorites.places[PlaceKind.work]!;
+      Favorites at(int done, List<Place> stops) => householdFavorites.copyWith(
+          dayPlan: DayPlan(day: DateTime(2026, 10, 20), kind: DayPlanKind.stops, stops: stops, done: done));
+      final morning = DateTime(2026, 10, 20, 7, 50), eve = DateTime(2026, 10, 20, 17, 50);
+      await _withFavorites(at(0, [work, customer]));
+      await runChecks(_EveningApi((7, 50)), morning, bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 9), hasLength(1));
+      expect(widgetSaved['dl_trip'], 'Next: Work');
+      rich.clear();
+      // Home > Work is the second leg here: the same bus, but not the usual time for it.
+      await _withFavorites(at(1, [householdFavorites.places[PlaceKind.home]!, work]));
+      await runChecks(_EveningApi((7, 50)), morning, bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 9), isEmpty);
+      await _withFavorites(at(2, [work, customer]));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 26), isEmpty);
+      expect(widgetSaved['dl_trip'], 'Heading home');
+    });
+
     test('lunch: once at the time set on a work day, only when switched on, never on a day off', () async {
       final lunchOn = householdFavorites.copyWith(lunchAlerts: true);
       final noon = DateTime(2026, 10, 20, 12, 5);

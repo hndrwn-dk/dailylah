@@ -63,6 +63,17 @@ const _blockWoodlands = HdbBlock(
 );
 
 /// Woodlands is the office area itself: "In this area", no fare estimate, no best in its lines.
+final _stops = DayPlan(
+  day: dateOnly(tuesdayMorning),
+  kind: DayPlanKind.stops,
+  done: 1,
+  stops: [
+    householdFavorites.places[PlaceKind.work]!,
+    const Place(kind: PlaceKind.other, name: "Bukit Timah Community Club and Children's Learning Centre", addrLat: 1.33, addrLng: 103.78),
+    const Place(kind: PlaceKind.other, name: 'NTUC', addrLat: 1.35, addrLng: 103.94),
+  ],
+);
+
 final _officeTown = householdFavorites.copyWith(
   wtlArea: 'woodlands',
   compareBlocks: ['1|MARSILING DR', '156|TAMPINES ST 12', '101|ANG MO KIO AVE 3'],
@@ -159,6 +170,17 @@ final Map<String, Widget Function()> _pages = {
         ),
       ),
   'Day plan': () => const Scaffold(body: DayPlanSheet()),
+  'Several stops': () => const StopsPage(),
+  'Several stops (empty)': () => const StopsPage(),
+  'Today: several stops': () => Scaffold(
+        body: SingleChildScrollView(
+          child: Column(children: [
+            const DayPlanRow(),
+            StopsCard(plan: _stops, here: true),
+            StopsCard(plan: _stops.withDone(3)),
+          ]),
+        ),
+      ),
   'Working from home': () => const Scaffold(body: Column(children: [DayPlanRow(), WfhCard()])),
   // Opp D'Ecosia to Icon@Changi: several nearby stops with a direct bus.
   'Change stop': () => const Scaffold(
@@ -499,7 +521,9 @@ void main() {
           await applyCondition(tester, c);
           final fav = entry.key.contains('empty')
               ? const Favorites()
-              : entry.key.contains('office area')
+              : entry.key == 'Several stops'
+                  ? householdFavorites.copyWith(dayPlan: _stops)
+                  : entry.key.contains('office area')
                   ? _officeTown
                   : entry.key.contains('one block')
                       ? householdFavorites.copyWith(compareBlocks: ['156|TAMPINES ST 12'], recentBlocks: ['101|ANG MO KIO AVE 3'])

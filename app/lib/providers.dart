@@ -48,6 +48,11 @@ class FavoritesNotifier extends Notifier<Favorites> {
   Future<void> setDayPlan(DayPlan? plan) =>
       update((f) => plan == null ? f.copyWith(clearDayPlan: true) : f.copyWith(dayPlan: plan));
 
+  /// [done] of today's stops are finished ("Done at ...", or back one). The number is given, not
+  /// added, so a double tap never skips a stop.
+  Future<void> setStopsDone(int done) =>
+      update((f) => f.dayPlan == null ? f : f.copyWith(dayPlan: f.dayPlan!.withDone(done)));
+
   /// Remembers the line picked for a trip; null goes back to the usual route.
   Future<void> setMrtLine(String routeKey, String? line) => update((f) {
         final m = {...f.mrtLines}..remove(routeKey);

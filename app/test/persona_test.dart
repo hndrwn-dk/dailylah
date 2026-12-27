@@ -4,11 +4,11 @@
 //
 //   Office worker      fixed commute, Wake me on the bus, the app killed in the middle of a trip
 //   Night-shift worker a shift over midnight, from the trip to work to the trip home
-//   Sales person       a different customer first, another in the afternoon, home from there
+//   Sales person       a different customer first, another in the afternoon, home from there, several stops in a row
 //   Flexible worker    office on some days, home or a library on the others
 //   Student            school as the only commute, MOE school holidays, a code from a parent, student fares
 //   University student a server that is slow to wake up
-//   Homemaker          only a home saved, no commute at all
+//   Homemaker          only a home saved, no commute at all, errands one after the other
 //   Senior             the largest text, every permission denied, senior fares, lifts out at stations
 //
 // A new feature adds its case to the persona it matters to.
@@ -539,6 +539,103 @@ void main() {
     });
   });
 
+  group('Sales person, several customers', () {
+    const a = Place(kind: PlaceKind.other, name: 'Customer A', address: 'x', addrLat: 1.325011, addrLng: 103.95232);
+    const b = Place(kind: PlaceKind.other, name: 'Customer B', address: 'y', addrLat: 1.3917, addrLng: 103.8480);
+    final fav = householdFavorites.copyWith(extraPlaces: const [a, b]);
+
+    Future<void> tapOn(WidgetTester tester, Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(f);
+      await settle(tester);
+    }
+
+    (String?, String?) leg(WidgetTester tester) {
+      final t = tester.widget<TripSection>(find.byType(TripSection));
+      return (t.from.name ?? t.from.kind.name, t.to.name ?? t.to.kind.name);
+    }
+
+    testWidgets('Lists two customers and the office, reorders them, and goes from one to the next until home',
+        (tester) async {
+      final box = await open(tester, fav, tuesdayMorning);
+      await tapOn(tester, find.byType(DayPlanRow));
+      await tapOn(tester, find.descendant(of: find.byType(DayPlanSheet), matching: find.text(_s.stopsTitle)));
+      final page = find.byType(StopsPage);
+      expect(find.text(_s.stopsEmpty), findsOneWidget);
+      for (final name in ['Customer B', 'Customer A', 'Work']) {
+        final add = find.descendant(of: page, matching: find.widgetWithText(ListTile, name));
+        await tester.scrollUntilVisible(add, 200, scrollable: find.descendant(of: page, matching: find.byType(Scrollable)).first);
+        await tapOn(tester, add);
+      }
+      List<String?> names() => [for (final p in box.read(favoritesProvider).dayPlan!.stops) p.name ?? p.kind.name];
+      expect(names(), ['Customer B', 'Customer A', 'work']);
+      final up = find.byTooltip(_s.stopUp('Customer A'), skipOffstage: false);
+      await tester.scrollUntilVisible(up, -200, scrollable: find.descendant(of: page, matching: find.byType(Scrollable)).first);
+      await tapOn(tester, up);
+      expect(names(), ['Customer A', 'Customer B', 'work']);
+      await tester.pageBack();
+      await settle(tester);
+
+      expect(find.text(_s.dayPlanRow(_s.stopsCount(3))), findsOneWidget);
+      expect(leg(tester), ('home', 'Customer A'));
+      // By car: the car stays picked for the next customer.
+      box.read(modeOverrideProvider.notifier).state = {
+        plannedModeKey(fav.places[PlaceKind.home]!, a): TravelMode.car,
+      };
+      // Timed on the way, and never ended by hand: the tap that finishes the stop ends it.
+      await box.read(habitsProvider.notifier).startTrip('home>Customer A', DateTime.now(), to: a);
+      await settle(tester);
+      await tapOn(tester, find.text(_s.stopDone('Customer A')));
+      expect(box.read(habitsProvider).tripStart, isNull);
+      expect(leg(tester), ('Customer A', 'Customer B'));
+      expect(box.read(modeOverrideProvider)[plannedModeKey(a, b)], TravelMode.car);
+      // One tap too many: back one stop.
+      await tapOn(tester, find.text(_s.stopDone('Customer B')));
+      expect(leg(tester), ('Customer B', 'work'));
+      await tapOn(tester, find.text(_s.stopBack));
+      expect(leg(tester), ('Customer A', 'Customer B'));
+
+      // The app killed and opened at the second customer: it says so, and waits for the tap.
+      final again = await open(tester, box.read(favoritesProvider), tuesdayMorning.add(const Duration(hours: 4)),
+          at: (lat: b.lat, lng: b.lng));
+      expect(find.text(_s.stopHere), findsOneWidget);
+      expect(find.byType(TripSection), findsNothing);
+      expect(again.read(favoritesProvider).dayPlan!.done, 1);
+      await tapOn(tester, find.text(_s.stopDone('Customer B')));
+      expect(leg(tester), ('Customer B', 'work'));
+      await tapOn(tester, find.text(_s.stopDone('Work')));
+      expect(find.text(_s.stopsAllDone), findsOneWidget);
+      expect(tester.widget<TripSection>(find.byType(TripSection)).to.kind, PlaceKind.home);
+
+      // Tomorrow is the office again.
+      await open(tester, again.read(favoritesProvider), DateTime(2026, 10, 21, 7));
+      expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
+      expect(find.byType(StopsCard), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A full list takes no more stops, and removing the last one brings the usual day back', (tester) async {
+      final full = DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: const [a, b, a, b, a, b, a, b]);
+      final box = await open(tester, fav.copyWith(dayPlan: full), tuesdayMorning);
+      final nav = Navigator.of(tester.element(find.byType(TodayPage)));
+      nav.push(MaterialPageRoute<void>(builder: (_) => const StopsPage()));
+      await settle(tester);
+      await tester.scrollUntilVisible(find.text(_s.stopsFull(DayPlan.maxStops)), 300,
+          scrollable: find.descendant(of: find.byType(StopsPage), matching: find.byType(Scrollable)).first);
+      expect(find.text(_s.dayPlanSearch), findsNothing);
+      await box.read(favoritesProvider.notifier).setDayPlan(
+          DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: const [a]));
+      await settle(tester);
+      await tapOn(tester, find.byTooltip(_s.stopRemove('Customer A')));
+      expect(box.read(favoritesProvider).dayPlan, isNull);
+      nav.pop();
+      await settle(tester);
+      expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('Flexible worker', () {
     testWidgets('Office on Monday, Wednesday and Friday: home on Tuesday, then the library after all', (tester) async {
       const library = Place(kind: PlaceKind.other, name: 'Library', address: 'x', addrLat: 1.3533, addrLng: 103.9402);
@@ -889,6 +986,31 @@ void main() {
   });
 
   group('Homemaker, at home', () {
+    testWidgets('Errands on a day without a commute: the market, the clinic, then home', (tester) async {
+      const market = Place(kind: PlaceKind.other, name: 'Market', address: 'x', addrLat: 1.325011, addrLng: 103.95232);
+      const clinic = Place(kind: PlaceKind.other, name: 'Clinic', address: 'y', addrLat: 1.3533, addrLng: 103.9402);
+      final box = await open(tester,
+          _homeOnly.copyWith(dayPlan: DayPlan(
+              day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: const [market, clinic])),
+          tuesdayMorning);
+      TripSection trip() => tester.widget<TripSection>(find.byType(TripSection));
+      expect((trip().from.kind, trip().to.name), (PlaceKind.home, 'Market'));
+      for (final done in [_s.stopDone('Market'), _s.stopDone('Clinic')]) {
+        await tester.ensureVisible(find.text(done));
+        await tester.pump();
+        await tester.tap(find.text(done));
+        await settle(tester);
+      }
+      expect(box.read(favoritesProvider).dayPlan!.done, 2);
+      // The phone is not at the clinic any more: the way home starts where it is.
+      expect((trip().startsHere, trip().to.kind), (true, PlaceKind.home));
+      box.read(phoneHereProvider.notifier).state = (lat: clinic.lat, lng: clinic.lng);
+      await settle(tester);
+      expect((trip().from.name, trip().to.kind), ('Clinic', PlaceKind.home));
+      await expectAccessible(tester);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Looks up where to take old electronics: My home > Recycling, a drop-off and its sheet',
         (tester) async {
       await applyCondition(tester, _normal);

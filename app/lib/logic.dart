@@ -269,7 +269,7 @@ Place? _timesPlace(Favorites fav, DateTime now) =>
     commutePlace(fav, now) ?? fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
 
 /// The usual times of the shift over midnight that counts [now], or null: a day shift, no shift
-/// that day, or an errand planned for a day after the shift ([DayPlanKind.place]).
+/// that day, or an errand planned for a day after the shift ([DayPlanKind.place] or stops).
 (TimeOfDayHM, TimeOfDayHM)? _nightShift(Favorites fav, DateTime now) {
   final p = _timesPlace(fav, now);
   if (p == null || !isOvernight(fav, p)) return null;
@@ -277,7 +277,7 @@ Place? _timesPlace(Favorites fav, DateTime now) =>
   final planned = plan != null && dateOnly(plan.day) == shiftDay(fav, p, now) && plan.kind == DayPlanKind.office;
   if (!planned) {
     if (commutePlace(fav, now) == null) return null;
-    if (plan?.kind == DayPlanKind.place && dateOnly(plan!.day) != shiftDay(fav, p, now)) return null;
+    if ((plan?.kind == DayPlanKind.place || plan?.kind == DayPlanKind.stops) && dateOnly(plan!.day) != shiftDay(fav, p, now)) return null;
   }
   return commuteTimes(fav, now);
 }
@@ -305,27 +305,39 @@ Favorites withoutStalePlan(Favorites fav, DateTime now) =>
 /// Today's plan says the day is spent at home.
 bool workingFromHome(Favorites fav, DateTime now) => todayPlan(fav, now)?.kind == DayPlanKind.home;
 
+/// Today's plan when it is several stops, else null.
+DayPlan? dayStops(Favorites fav, DateTime now) {
+  final p = todayPlan(fav, now);
+  return p?.kind == DayPlanKind.stops && p!.stops.isNotEmpty ? p : null;
+}
+
 /// Where today is spent, away from home: the place of today's plan (the office also on a day
-/// [off], when the rider picked it), else the usual work or school place ([commutePlace]). Null
+/// [off], when the rider picked it; with several stops the next one, or the last once all are done),
+/// else the usual work or school place ([commutePlace]). Null
 /// when working from home or on a day off without a plan.
 Place? dayPlace(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
   final plan = todayPlan(fav, now);
   return switch (plan?.kind) {
     DayPlanKind.place => plan!.place,
     DayPlanKind.office => fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school],
+    DayPlanKind.stops => plan!.stops.isEmpty ? null : plan.stops[plan.done.clamp(0, plan.stops.length - 1)],
     DayPlanKind.home => null,
     null => commutePlace(fav, now, off),
   };
 }
 
 /// The day's trip: [from] and [to] for the card, and where the day is [spent]. Morning: home to
-/// that place. Evening: that place to home. Without a place: [from] is home and there is no trip.
+/// that place. Evening: that place to home. With several stops ([dayStops]): from the last finished
+/// stop (home before the first) to the next one, then home, whatever the time. Without a place: [from] is home and there is no trip.
 typedef DayEnds = ({Place? from, Place? to, Place? spent});
 
 DayEnds dayEnds(CardKind kind, Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
   final spent = dayPlace(fav, now, off);
   final home = fav.places[PlaceKind.home];
   if (spent == null) return (from: home, to: null, spent: null);
+  if (dayStops(fav, now) case final p?) {
+    return (from: p.done == 0 ? home : p.stops[p.done - 1], to: p.done < p.stops.length ? p.stops[p.done] : home, spent: spent);
+  }
   return kind == CardKind.morning ? (from: home, to: spent, spent: spent) : (from: spent, to: home, spent: spent);
 }
 
@@ -341,10 +353,12 @@ bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.sch
 
 /// Morning card until halfway between the usual go and back times (14:00 without
 /// settings), evening card after. For a shift over midnight "morning" is the way there and
-/// "evening" the way home, whatever the clock says; it turns halfway through the shift.
+/// "evening" the way home, whatever the clock says; it turns halfway through the shift. With several
+/// stops it is "evening" once all are done.
 CardKind cardFor(DateTime now, [Favorites? fav]) {
   final m = now.hour * 60 + now.minute;
   if (fav == null) return m < 14 * 60 ? CardKind.morning : CardKind.evening;
+  if (dayStops(fav, now) case final p?) return p.done < p.stops.length ? CardKind.morning : CardKind.evening;
   if (_nightShift(fav, now) case (final go, final back)?) {
     // Minutes since the date the shift starts on.
     final since = m < (back.minutes + go.minutes) ~/ 2 ? m + 24 * 60 : m;
@@ -449,7 +463,8 @@ PlaceKind? restingAt(CardKind kind, Favorites fav, DateTime now, PlaceKind? at, 
   final place = ends.spent;
   if (at == null || place == null || ends.to == null) return null;
   if (ends.to!.kind != PlaceKind.other && at == ends.to!.kind) return at;
-  if (kind == CardKind.evening && place.kind != PlaceKind.other && at == place.kind) {
+  // A finished stop is left now, not at the usual time.
+  if (kind == CardKind.evening && place.kind != PlaceKind.other && at == place.kind && dayStops(fav, now) == null) {
     if (_longBeforeHome(fav, now)) return at;
   }
   return null;
@@ -465,7 +480,7 @@ Place? restingPlace(CardKind kind, Favorites fav, DateTime now,
   if (spent == null || spent.kind != PlaceKind.other || here == null) return null;
   if (distanceMeters(here.lat, here.lng, spent.lat, spent.lng) > arrivedMetres) return null;
   if (kind == CardKind.morning) return spent;
-  return _longBeforeHome(fav, now) ? spent : null;
+  return dayStops(fav, now) == null && _longBeforeHome(fav, now) ? spent : null;
 }
 
 /// Further from home than this, the phone is not in Singapore (the island is about 50 km across):
@@ -4209,6 +4224,9 @@ String weatherKind(String forecast, DateTime now) {
 String widgetTrip(S s, Favorites fav, DateTime now, {DaysOff off = const DaysOff()}) {
   final p = dayPlace(fav, now, off);
   if (p == null) return '';
+  if (dayStops(fav, now) case final d?) {
+    return d.done < d.stops.length ? s.widgetNextStop(placeShortName(s, p)) : s.headingHome;
+  }
   final (go, back) = commuteTimes(fav, now);
   return cardFor(now, fav) == CardKind.morning
       ? s.widgetTripTo(placeShortName(s, p), go.format())
@@ -4231,10 +4249,13 @@ Map<String, String> widgetData({
   DaysOff off = const DaysOff(),
 }) {
   final kind = cardFor(now, fav);
+  final stops = dayStops(fav, now);
   final out = <String, String>{
     'dl_v': '2',
     'dl_updated': '${now.millisecondsSinceEpoch}',
-    'dl_card': kind == CardKind.morning ? s.widgetMorning : s.widgetEvening,
+    'dl_card': stops != null
+        ? (stops.done < stops.stops.length ? s.stopOf(stops.done + 1, stops.stops.length) : s.stopsAllDone)
+        : (kind == CardKind.morning ? s.widgetMorning : s.widgetEvening),
     'dl_trip': widgetTrip(s, fav, now, off: off),
   };
   if (here != null) {

@@ -183,6 +183,9 @@ class TodayPage extends ConsumerWidget {
     final resting = ref.watch(showTripAnywayProvider)
         ? null
         : restingPlace(kind, fav, now, at: phoneAt, here: ref.watch(phoneHereProvider), off: off);
+    // Several stops today: at the next one its card says so, instead of the greeting.
+    final stops = dayStops(fav, now);
+    final atStop = stops != null && stops.done < stops.stops.length && resting != null;
     // Lunch (switched on in More > Alerts): at the office, an open hawker centre near it inside the
     // greeting; elsewhere a card that opens Nearby > Eat, since Today does not know where that is.
     // In the evening, away from home and from today's place: the way home from where the phone is.
@@ -197,7 +200,7 @@ class TodayPage extends ConsumerWidget {
     final herePlace =
         fromHere ? Place(kind: PlaceKind.other, name: s.hereNow, addrLat: here.lat, addrLng: here.lng) : null;
     final lunchSpot = lunchCardDue(now, fav.lunchAt) ? lunchPlace(fav, now, off) : null;
-    final lunchHere = lunchSpot == null || resting?.kind != lunchSpot.kind
+    final lunchHere = lunchSpot == null || atStop || resting?.kind != lunchSpot.kind
         ? null
         : lunchPick(ref.watch(hawkersProvider).value ?? const [], fav.hawkers, lunchSpot.lat, lunchSpot.lng,
             dateOnly(now));
@@ -229,7 +232,7 @@ class TodayPage extends ConsumerWidget {
     }
 
     // The trip's mode belongs to the end that is not home; a planned place has the planner's key.
-    final savedTrip = spent != null && spent.kind != PlaceKind.other;
+    final savedTrip = stops == null && spent != null && spent.kind != PlaceKind.other;
     final modeKey = spent == null || origin == null || dest == null
         ? null
         : (savedTrip ? spent.kind.name : plannedModeKey(origin, dest));
@@ -262,6 +265,7 @@ class TodayPage extends ConsumerWidget {
         if (a.kind != AlertKind.rain || origin == null)
           FullWidth(child: AlertBanner(icon: _alertIcon(a.kind), text: a.text)),
       const FullWidth(child: DayPlanRow()),
+      if (stops != null) StopsCard(plan: stops, here: atStop),
       // "No work or school trip today" only while there is none: a plan for today overrides the holiday.
       if (publicHoliday != null && !commute)
         FullWidth(
@@ -311,14 +315,14 @@ class TodayPage extends ConsumerWidget {
             weatherAbove: true,
           ),
         )
-      else if (commute && origin != null && dest != null && resting != null)
+      else if (commute && origin != null && dest != null && resting != null && !atStop)
         AtPlaceCard(
           kind: resting.kind,
           name: resting.kind == PlaceKind.other ? placeTitle(s.placeLabel, resting) : null,
           leaveAt: commuteTimes(fav, now).$2,
           lunch: lunchHere,
         )
-      else if (commute && origin != null && dest != null)
+      else if (commute && origin != null && dest != null && !atStop)
         // Across both columns on a wide window: the trip splits its own cards (bus | MRT).
         FullWidth(
           child: TripSection(
