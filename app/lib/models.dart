@@ -238,12 +238,12 @@ class Place {
       );
 }
 
-/// Where today is spent, picked on Today: the office, home (working from home), another place, or
+/// Where a day is spent, picked on Today: the office, home (working from home), another place, or
 /// several stops one after the other.
 enum DayPlanKind { office, home, place, stops }
 
-/// The plan for one day ([day], a date). Kept on the phone; a plan for another day is ignored
-/// (`todayPlan`). [place] is the plan's own copy of the place for [DayPlanKind.place].
+/// The plan for one day ([day], a date), up to [daysAhead] days ahead. Kept on the phone until that
+/// day is over; only the one of the day that counts is used (`todayPlan`). [place] is the plan's own copy of the place for [DayPlanKind.place].
 class DayPlan {
   const DayPlan({required this.day, required this.kind, this.place, this.stops = const [], this.done = 0});
   final DateTime day;
@@ -257,6 +257,7 @@ class DayPlan {
   final int done;
 
   static const maxStops = 8;
+  static const daysAhead = 6;
 
   DayPlan withDone(int n) => DayPlan(day: day, kind: kind, place: place, stops: stops, done: n.clamp(0, stops.length));
 
@@ -279,6 +280,16 @@ class DayPlan {
     } on Object {
       return null;
     }
+  }
+
+  /// The saved plans, by day and one for each. [j] is a list, or the single plan of versions before
+  /// 2.31.0; what cannot be read is left out.
+  static List<DayPlan> listFromJson(Object? j) {
+    final byDay = <DateTime, DayPlan>{
+      for (final e in j is List ? j : [j])
+        if (fromJson(e) case final p?) p.day: p,
+    };
+    return byDay.values.toList()..sort((a, b) => a.day.compareTo(b.day));
   }
 
   /// Null for anything that is not a whole plan (an unknown kind, no date, a place plan without one,
@@ -360,7 +371,7 @@ class Favorites {
     this.extraPlaces = const [],
     this.workDays = const {1, 2, 3, 4, 5},
     this.mrtLines = const {},
-    this.dayPlan,
+    this.dayPlans = const [],
     this.wtlArea = '',
     this.wtlMode = '',
     this.wtlFlat = '',
@@ -446,8 +457,8 @@ class Favorites {
   /// Line picked for a trip's MRT part ([tripRouteKey] -> 'EWL'...); absent = the usual route.
   final Map<String, String> mrtLines;
 
-  /// The plan picked for one day on Today ([DayPlan]); not in the family share code.
-  final DayPlan? dayPlan;
+  /// The plans picked on Today, one a day, by day ([DayPlan]); not in the family share code.
+  final List<DayPlan> dayPlans;
   static const maxMrtLines = 20;
 
   /// Commute and all-in cost on "Prices, rent and commute": office area picked by hand ('' = the one
@@ -492,8 +503,10 @@ class Favorites {
     List<Place>? extraPlaces,
     Set<int>? workDays,
     Map<String, String>? mrtLines,
+    List<DayPlan>? dayPlans,
+
+    /// Takes the place of the plan of its own day; the other days keep theirs.
     DayPlan? dayPlan,
-    bool clearDayPlan = false,
     String? wtlArea,
     String? wtlMode,
     String? wtlFlat,
@@ -531,7 +544,10 @@ class Favorites {
         extraPlaces: extraPlaces ?? this.extraPlaces,
         workDays: workDays ?? this.workDays,
         mrtLines: mrtLines ?? this.mrtLines,
-        dayPlan: clearDayPlan ? null : (dayPlan ?? this.dayPlan),
+        dayPlans: dayPlan == null
+            ? dayPlans ?? this.dayPlans
+            : ([...(dayPlans ?? this.dayPlans).where((p) => p.day != dayPlan.day), dayPlan]
+              ..sort((a, b) => a.day.compareTo(b.day))),
         wtlArea: wtlArea ?? this.wtlArea,
         wtlMode: wtlMode ?? this.wtlMode,
         wtlFlat: wtlFlat ?? this.wtlFlat,
@@ -570,7 +586,7 @@ class Favorites {
         if (extraPlaces.isNotEmpty) 'extra': [for (final p in extraPlaces) p.toJson()],
         'workDays': workDays.toList()..sort(),
         if (mrtLines.isNotEmpty) 'mrtLines': mrtLines,
-        if (dayPlan != null) 'dp': dayPlan!.toJson(),
+        if (dayPlans.isNotEmpty) 'dp': [for (final p in dayPlans) p.toJson()],
         if (wtlArea.isNotEmpty) 'wtlArea': wtlArea,
         if (wtlMode.isNotEmpty) 'wtlMode': wtlMode,
         if (wtlFlat.isNotEmpty) 'wtlFlat': wtlFlat,
@@ -625,7 +641,7 @@ class Favorites {
       mrtLines: {
         for (final e in ((j['mrtLines'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}',
       },
-      dayPlan: DayPlan.fromJson(j['dp']),
+      dayPlans: DayPlan.listFromJson(j['dp']),
       wtlArea: '${j['wtlArea'] ?? ''}',
       wtlMode: '${j['wtlMode'] ?? ''}',
       wtlFlat: '${j['wtlFlat'] ?? ''}',

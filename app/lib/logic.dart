@@ -282,25 +282,63 @@ Place? _timesPlace(Favorites fav, DateTime now) =>
   return commuteTimes(fav, now);
 }
 
-/// The plan picked for today on the Today tab, or null: a plan for another day is not used, nor
-/// an office plan once the Work and School places are gone (there is no office to go to). A plan for
-/// a shift over midnight holds until that shift gives way to the next ([shiftDay]).
-DayPlan? todayPlan(Favorites fav, DateTime now) {
-  final p = fav.dayPlan;
-  if (p == null) return null;
-  final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
-  final day = dateOnly(p.day);
-  final shift = office != null &&
-      (p.kind == DayPlanKind.office || office.days.contains(day.weekday)) &&
-      day == shiftDay(fav, office, now);
-  if (day != dateOnly(now) && !shift) return null;
-  return p.kind == DayPlanKind.office && office == null ? null : p;
+/// The plan picked for [day] (a date), or null. An office plan needs a Work or School place.
+DayPlan? planOn(Favorites fav, DateTime day) {
+  for (final p in fav.dayPlans) {
+    if (dateOnly(p.day) != dateOnly(day)) continue;
+    return p.kind == DayPlanKind.office && _office(fav) == null ? null : p;
+  }
+  return null;
 }
 
-/// [fav] without a plan that no longer holds ([todayPlan]; the same object when there is none to
-/// drop): a plan is kept on the phone only until its day ends.
-Favorites withoutStalePlan(Favorites fav, DateTime now) =>
-    fav.dayPlan != null && todayPlan(fav, now) == null ? fav.copyWith(clearDayPlan: true) : fav;
+Place? _office(Favorites fav) => fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+
+/// After a shift over midnight, the plan of the new day waits this long: the trip home comes first.
+const shiftHomeMinutes = 120;
+
+/// The day a shift over midnight that still counts [now] started on (yesterday), or null: no such
+/// shift, no work that day, or it gave way to the next one ([shiftDay]). A plan for that day makes it
+/// count when the day is a usual one, or when the plan is the office.
+DateTime? _shiftFromYesterday(Favorites fav, DateTime now) {
+  final office = _office(fav);
+  if (office == null) return null;
+  final day = shiftDay(fav, office, now);
+  if (day == dateOnly(now)) return null;
+  return office.days.contains(day.weekday) || planOn(fav, day)?.kind == DayPlanKind.office ? day : null;
+}
+
+/// The date "today" means [now] for a plan: the calendar's, or for a shift over midnight the day it
+/// started on until [shiftHomeMinutes] after it ends.
+DateTime planDay(Favorites fav, DateTime now) {
+  final shift = _shiftFromYesterday(fav, now);
+  if (shift == null) return dateOnly(now);
+  final back = (_office(fav)!.back ?? fav.leaveWork).minutes;
+  return now.hour * 60 + now.minute < back + shiftHomeMinutes ? shift : dateOnly(now);
+}
+
+/// The plan that counts now, or null. The plan for a shift over midnight holds until that shift gives
+/// way to the next ([shiftDay]), or until [planDay] moves on when the new day has a plan.
+DayPlan? todayPlan(Favorites fav, DateTime now) {
+  final today = planOn(fav, now);
+  final shift = _shiftFromYesterday(fav, now);
+  if (shift == null) return today;
+  return today != null && planDay(fav, now) != shift ? today : planOn(fav, shift);
+}
+
+/// [fav] without the plans that no longer hold (the same object when there is none to drop): one is
+/// kept on the phone only until its day is over. Yesterday's stays while its shift counts
+/// ([todayPlan]) and for the first hour of the day, when a trip home may still be due ([dueTrip]).
+Favorites withoutStalePlan(Favorites fav, DateTime now) {
+  final today = dateOnly(now);
+  final current = todayPlan(fav, now);
+  final first = now.hour == 0 ? DateTime(now.year, now.month, now.day - 1) : today;
+  final last = DateTime(now.year, now.month, now.day + DayPlan.daysAhead);
+  final keep = [
+    for (final p in fav.dayPlans)
+      if (identical(p, current) || (!p.day.isBefore(first) && !p.day.isAfter(last) && planOn(fav, p.day) != null)) p,
+  ];
+  return keep.length == fav.dayPlans.length ? fav : fav.copyWith(dayPlans: keep);
+}
 
 /// Today's plan says the day is spent at home.
 bool workingFromHome(Favorites fav, DateTime now) => todayPlan(fav, now)?.kind == DayPlanKind.home;

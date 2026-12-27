@@ -170,8 +170,8 @@ final Map<String, Widget Function()> _pages = {
         ),
       ),
   'Day plan': () => const Scaffold(body: DayPlanSheet()),
-  'Several stops': () => const StopsPage(),
-  'Several stops (empty)': () => const StopsPage(),
+  'Several stops': () => StopsPage(day: dateOnly(tuesdayMorning)),
+  'Several stops (empty)': () => StopsPage(day: dateOnly(tuesdayMorning)),
   'Today: several stops': () => Scaffold(
         body: SingleChildScrollView(
           child: Column(children: [
@@ -521,6 +521,10 @@ void main() {
           await applyCondition(tester, c);
           final fav = entry.key.contains('empty')
               ? const Favorites()
+              : entry.key == 'Day plan'
+                  ? householdFavorites.copyWith(dayPlans: [
+                      for (var d = 20; d <= 26; d++) DayPlan(day: DateTime(2026, 10, d), kind: DayPlanKind.home),
+                    ])
               : entry.key == 'Several stops'
                   ? householdFavorites.copyWith(dayPlan: _stops)
                   : entry.key.contains('office area')

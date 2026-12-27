@@ -104,10 +104,14 @@ feature, screen, provider or rule moves, appears or goes away.
   `when`; work/school places carry their own `days` and `go`/`back` times (`commutePlace`,
   `commuteTimes` in logic.dart). A shift over midnight (`isOvernight`: back earlier than go) counts as the day it starts
   on (`shiftDay`: yesterday until halfway between back and go), for its days, holidays and plan; its card turns from the way there
-  to the way home halfway through the shift (`cardFor`), and lunch is not suggested between two shifts. A plan for today (`DayPlan` in models.dart, `Favorites.dayPlan`, JSON `dp`, one date, not in
+  to the way home halfway through the shift (`cardFor`), and lunch is not suggested between two shifts. A plan for a day (`DayPlan` in models.dart, `Favorites.dayPlans`, JSON `dp`: one a date, up to `DayPlan.daysAhead` days ahead, not in
   the share code; `ui/day_plan.dart`: `DayPlanRow` first on Today, "Today: Work" with a down arrow, amber once picked, opens
   `DayPlanSheet`: the office, Working from home, the saved places, Search for a place, Back to my usual day;
-  `FavoritesNotifier.setDayPlan`) says where the day is spent, on any day: `todayPlan` (a plan for another day is ignored, except that one for a shift over midnight holds until that shift is over, and dropped from the phone at the next save or background pass, `withoutStalePlan`),
+  `FavoritesNotifier.setDayPlan`, `clearDayPlan`) says where the day is spent, on any day. A row of days on top of the sheet picks
+  the day (a dot: changed; the sheet closes after a pick for today only), and the row on Today adds tomorrow's plan. `planOn`
+  is the plan of a date, `planDay` the date "today" means (a shift over midnight: the day it started on until
+  `shiftHomeMinutes` after it), `todayPlan` the plan that counts now (a shift's holds until that shift is over);
+  `withoutStalePlan` drops a plan from the phone once its day is over, at the next save or background pass,
   `dayPlace` (the planned place, else `commutePlace`; null at home), `workingFromHome` and `dayEnds` (the day's trip as
   two `Place`s: home to that place in the morning, back in the evening), which Today, the hero weather, `todayAlerts`,
   the widget (`widgetTrip`, `placeShortName`), lunch (`lunchPlace`) and the background pass read instead of

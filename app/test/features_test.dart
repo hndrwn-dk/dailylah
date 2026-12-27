@@ -1499,7 +1499,7 @@ void main() {
     var box = await today(tester, tuesdayMorning);
     expect(find.text(_s.dayPlanRow('Work')), findsOneWidget);
     await pickPlan(tester, name);
-    final plan = box.read(favoritesProvider).dayPlan!;
+    final plan = box.read(favoritesProvider).dayPlans.single;
     expect((plan.kind, plan.place!.lat, plan.day), (DayPlanKind.place, place.lat, DateTime(2026, 10, 20)));
     expect(find.text(_s.dayPlanRow(name)), findsOneWidget);
     var trip = tester.widget<TripSection>(find.byType(TripSection));
@@ -1515,12 +1515,12 @@ void main() {
     final box = await today(tester, tuesdayMorning);
     expect(find.byType(TripSection), findsOneWidget);
     await pickPlan(tester, _s.dayPlanHome);
-    expect(box.read(favoritesProvider).dayPlan!.kind, DayPlanKind.home);
+    expect(box.read(favoritesProvider).dayPlans.single.kind, DayPlanKind.home);
     expect(find.byType(TripSection), findsNothing);
     expect(find.text(_s.wfhCardTitle), findsOneWidget);
     expect(find.text(_s.dayPlanRow(_s.dayPlanHome)), findsOneWidget);
     await pickPlan(tester, _s.dayPlanUsual);
-    expect(box.read(favoritesProvider).dayPlan, isNull);
+    expect(box.read(favoritesProvider).dayPlans, isEmpty);
     expect(find.byType(TripSection), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1612,7 +1612,7 @@ void main() {
     final box = await today(tester, tuesdayMorning,
         fav: householdFavorites.copyWith(dayPlan: DayPlan(day: DateTime(2026, 10, 19), kind: DayPlanKind.home)));
     await tester.runAsync(() => box.read(favoritesProvider.notifier).setMrtLine('home>work', 'EWL'));
-    expect(box.read(favoritesProvider).dayPlan, isNull);
+    expect(box.read(favoritesProvider).dayPlans, isEmpty);
   });
 
   testWidgets('A plan on a public holiday shows the trip, without the banner that says there is none', (tester) async {

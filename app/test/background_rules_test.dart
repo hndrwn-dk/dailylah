@@ -392,6 +392,15 @@ void main() {
       await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 19), customer));
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
       expect(notes().single['title'], startsWith('Leave Work'));
+      // Tomorrow's plan changes nothing this evening, and stays on the phone.
+      rich.clear();
+      await _withFavorites(on(DayPlanKind.home, DateTime(2026, 10, 21)));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
+      expect(notes().single['title'], startsWith('Leave Work'));
+      expect((jsonDecode((await SharedPreferences.getInstance()).getString('favorites.v1')!) as Map)['dp'], hasLength(1));
+      rich.clear();
+      await _withFavorites(on(DayPlanKind.place, DateTime(2026, 10, 19), customer));
+      await runChecks(_EveningApi(), eve, bundles: FileBundles());
       // That pass also dropped yesterday's plan from the phone.
       final saved = jsonDecode((await SharedPreferences.getInstance()).getString('favorites.v1')!) as Map;
       expect(saved.containsKey('dp'), isFalse);

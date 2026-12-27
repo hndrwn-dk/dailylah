@@ -568,7 +568,7 @@ void main() {
         await tester.scrollUntilVisible(add, 200, scrollable: find.descendant(of: page, matching: find.byType(Scrollable)).first);
         await tapOn(tester, add);
       }
-      List<String?> names() => [for (final p in box.read(favoritesProvider).dayPlan!.stops) p.name ?? p.kind.name];
+      List<String?> names() => [for (final p in box.read(favoritesProvider).dayPlans.single.stops) p.name ?? p.kind.name];
       expect(names(), ['Customer B', 'Customer A', 'work']);
       final up = find.byTooltip(_s.stopUp('Customer A'), skipOffstage: false);
       await tester.scrollUntilVisible(up, -200, scrollable: find.descendant(of: page, matching: find.byType(Scrollable)).first);
@@ -601,7 +601,7 @@ void main() {
           at: (lat: b.lat, lng: b.lng));
       expect(find.text(_s.stopHere), findsOneWidget);
       expect(find.byType(TripSection), findsNothing);
-      expect(again.read(favoritesProvider).dayPlan!.done, 1);
+      expect(again.read(favoritesProvider).dayPlans.single.done, 1);
       await tapOn(tester, find.text(_s.stopDone('Customer B')));
       expect(leg(tester), ('Customer B', 'work'));
       await tapOn(tester, find.text(_s.stopDone('Work')));
@@ -619,7 +619,7 @@ void main() {
       final full = DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: const [a, b, a, b, a, b, a, b]);
       final box = await open(tester, fav.copyWith(dayPlan: full), tuesdayMorning);
       final nav = Navigator.of(tester.element(find.byType(TodayPage)));
-      nav.push(MaterialPageRoute<void>(builder: (_) => const StopsPage()));
+      nav.push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: dateOnly(tuesdayMorning))));
       await settle(tester);
       await tester.scrollUntilVisible(find.text(_s.stopsFull(DayPlan.maxStops)), 300,
           scrollable: find.descendant(of: find.byType(StopsPage), matching: find.byType(Scrollable)).first);
@@ -628,7 +628,7 @@ void main() {
           DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: const [a]));
       await settle(tester);
       await tapOn(tester, find.byTooltip(_s.stopRemove('Customer A')));
-      expect(box.read(favoritesProvider).dayPlan, isNull);
+      expect(box.read(favoritesProvider).dayPlans, isEmpty);
       nav.pop();
       await settle(tester);
       expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
@@ -663,6 +663,97 @@ void main() {
       await open(tester, fav, DateTime(2026, 10, 21, 7));
       expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Flexible worker, the week ahead', () {
+    Finder inSheet(Finder f) => find.descendant(of: find.byType(DayPlanSheet), matching: f);
+    Future<void> tapIn(WidgetTester tester, String text) async {
+      await tester.ensureVisible(inSheet(find.text(text)));
+      await tester.pump();
+      await tester.tap(inSheet(find.text(text)));
+      await settle(tester);
+    }
+
+    testWidgets('Tuesday: home tomorrow and stops on Thursday in one go; each day then follows its plan', (tester) async {
+      final box = await open(tester, householdFavorites, tuesdayMorning);
+      await tester.tap(find.byType(DayPlanRow));
+      await settle(tester);
+      await tapIn(tester, 'Wed');
+      expect(inSheet(find.text(_s.dayPlanTitleOn('Wednesday'))), findsOneWidget);
+      await tapIn(tester, _s.dayPlanHome);
+      // The sheet stays, for the next day.
+      await tapIn(tester, 'Thu');
+      await tapIn(tester, _s.stopsTitle);
+      expect(find.text(_s.stopsTitleOn('Thursday')), findsOneWidget);
+      final add = find.descendant(of: find.byType(ListTile), matching: find.text('Work'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await settle(tester);
+      await tester.pageBack();
+      await settle(tester);
+      expect(inSheet(find.text('${_s.stopsTitle} · 1')), findsOneWidget);
+      expect(find.bySemanticsLabel(_s.dayPlanChanged('Wed')), findsOneWidget);
+      Navigator.of(tester.element(find.byType(DayPlanSheet))).pop();
+      await settle(tester);
+
+      // Today is as it was, with a line for tomorrow.
+      expect(find.text(_s.dayPlanRow('Work')), findsOneWidget);
+      expect(find.text(_s.dayPlanTomorrow(_s.dayPlanHome)), findsOneWidget);
+      expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
+      expect(find.byType(StopsCard), findsNothing);
+
+      final fav = box.read(favoritesProvider);
+      expect([for (final p in fav.dayPlans) (p.day.day, p.kind)], [(21, DayPlanKind.home), (22, DayPlanKind.stops)]);
+      await open(tester, fav, DateTime(2026, 10, 21, 7));
+      expect(find.byType(WfhCard), findsOneWidget);
+      expect(find.text(_s.dayPlanTomorrow(_s.stopsCount(1))), findsOneWidget);
+      final thursday = await open(tester, fav, DateTime(2026, 10, 22, 7));
+      expect(find.byType(StopsCard), findsOneWidget);
+      // "Done" counts for the day that is on, and leaves the others alone.
+      await thursday.read(favoritesProvider.notifier).setStopsDone(1);
+      expect(thursday.read(favoritesProvider).dayPlans.single.done, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A day goes back to the usual one, and picking for today closes the sheet', (tester) async {
+      final fav = householdFavorites.copyWith(dayPlans: [
+        DayPlan(day: DateTime(2026, 10, 21), kind: DayPlanKind.home),
+        DayPlan(day: DateTime(2026, 10, 23), kind: DayPlanKind.home),
+      ]);
+      final box = await open(tester, fav, tuesdayMorning);
+      await tester.tap(find.byType(DayPlanRow));
+      await settle(tester);
+      await tapIn(tester, 'Wed');
+      await tapIn(tester, _s.dayPlanUsual);
+      expect(box.read(favoritesProvider).dayPlans.single.day.day, 23);
+      await tapIn(tester, _s.dayPlanToday);
+      await tapIn(tester, _s.dayPlanHome);
+      expect(find.byType(DayPlanSheet), findsNothing);
+      expect([for (final p in box.read(favoritesProvider).dayPlans) p.day.day], [20, 23]);
+      expect(find.byType(WfhCard), findsOneWidget);
+    });
+
+    testWidgets('During a night shift "Today" is the shift, and the day that has begun goes by its name', (tester) async {
+      final night = householdFavorites.copyWith(places: {
+        PlaceKind.home: _home,
+        PlaceKind.work: householdFavorites.places[PlaceKind.work]!
+            .copyWith(go: const TimeOfDayHM(20, 0), back: const TimeOfDayHM(8, 0)),
+      }, dayPlan: DayPlan(day: DateTime(2026, 10, 21), kind: DayPlanKind.home));
+      final work = night.places[PlaceKind.work]!;
+      final box = await open(tester, night, DateTime(2026, 10, 21, 8), at: (lat: work.lat, lng: work.lng));
+      expect(tripOf(tester), (PlaceKind.work, PlaceKind.home));
+      expect(find.text(_s.dayPlanOn('Wednesday', _s.dayPlanHome)), findsOneWidget);
+      await tester.tap(find.byType(DayPlanRow));
+      await settle(tester);
+      expect(inSheet(find.text(_s.dayPlanSubNight)), findsOneWidget);
+      await tapIn(tester, 'Thu');
+      expect(inSheet(find.text(_s.dayPlanSubNightAhead('Thursday'))), findsOneWidget);
+      await tapIn(tester, _s.dayPlanToday);
+      await tapIn(tester, _s.dayPlanHome);
+      // The pick is for the shift that still counts, so it holds at once.
+      expect(find.text(_s.dayPlanRow(_s.dayPlanHome)), findsOneWidget);
+      expect([for (final p in box.read(favoritesProvider).dayPlans) p.day.day], [20, 21]);
     });
   });
 
@@ -1001,7 +1092,7 @@ void main() {
         await tester.tap(find.text(done));
         await settle(tester);
       }
-      expect(box.read(favoritesProvider).dayPlan!.done, 2);
+      expect(box.read(favoritesProvider).dayPlans.single.done, 2);
       // The phone is not at the clinic any more: the way home starts where it is.
       expect((trip().startsHere, trip().to.kind), (true, PlaceKind.home));
       box.read(phoneHereProvider.notifier).state = (lat: clinic.lat, lng: clinic.lng);
