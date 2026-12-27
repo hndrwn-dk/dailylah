@@ -238,38 +238,66 @@ class Place {
       );
 }
 
-/// Where today is spent, picked on Today: the office, home (working from home) or another place.
-enum DayPlanKind { office, home, place }
+/// Where today is spent, picked on Today: the office, home (working from home), another place, or
+/// several stops one after the other.
+enum DayPlanKind { office, home, place, stops }
 
 /// The plan for one day ([day], a date). Kept on the phone; a plan for another day is ignored
 /// (`todayPlan`). [place] is the plan's own copy of the place for [DayPlanKind.place].
 class DayPlan {
-  const DayPlan({required this.day, required this.kind, this.place});
+  const DayPlan({required this.day, required this.kind, this.place, this.stops = const [], this.done = 0});
   final DateTime day;
   final DayPlanKind kind;
   final Place? place;
 
+  /// The stops of [DayPlanKind.stops], in the order they are visited (the plan's own copies).
+  final List<Place> stops;
+
+  /// How many of [stops] are finished: the next one is `stops[done]`, and home once all are.
+  final int done;
+
+  static const maxStops = 8;
+
+  DayPlan withDone(int n) => DayPlan(day: day, kind: kind, place: place, stops: stops, done: n.clamp(0, stops.length));
+
   static String _d(DateTime t) =>
       '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
-  Map<String, dynamic> toJson() => {'d': _d(day), 'k': kind.name, if (place != null) 'p': place!.toJson()};
+  Map<String, dynamic> toJson() => {
+        'd': _d(day),
+        'k': kind.name,
+        if (place != null) 'p': place!.toJson(),
+        if (stops.isNotEmpty) 's': [for (final p in stops) p.toJson()],
+        if (done > 0) 'n': done,
+      };
 
-  /// Null for anything that is not a whole plan (an unknown kind, no date, a place plan without one).
+  static Place? _place(Object? j) {
+    if (j is! Map) return null;
+    try {
+      final p = Place.fromJson(j.cast<String, dynamic>());
+      return p.hasPosition ? p : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Null for anything that is not a whole plan (an unknown kind, no date, a place plan without one,
+  /// stops that are missing or cannot be read).
   static DayPlan? fromJson(Object? j) {
     if (j is! Map) return null;
     final day = DateTime.tryParse('${j['d']}');
     final kind = DayPlanKind.values.asNameMap()['${j['k']}'];
     if (day == null || kind == null) return null;
-    Place? place;
-    if (j['p'] case final Map p) {
-      try {
-        place = Place.fromJson(p.cast<String, dynamic>());
-      } on Object {
-        place = null;
-      }
+    final date = DateTime(day.year, day.month, day.day);
+    if (kind == DayPlanKind.stops) {
+      final stops = [for (final p in j['s'] is List ? j['s'] as List : const <Object?>[]) _place(p)];
+      if (stops.isEmpty || stops.contains(null)) return null;
+      final done = j['n'];
+      return DayPlan(day: date, kind: kind, stops: stops.nonNulls.toList()).withDone(done is num ? done.toInt() : 0);
     }
-    if (kind == DayPlanKind.place && (place == null || !place.hasPosition)) return null;
-    return DayPlan(day: DateTime(day.year, day.month, day.day), kind: kind, place: kind == DayPlanKind.place ? place : null);
+    final place = _place(j['p']);
+    if (kind == DayPlanKind.place && place == null) return null;
+    return DayPlan(day: date, kind: kind, place: kind == DayPlanKind.place ? place : null);
   }
 }
 

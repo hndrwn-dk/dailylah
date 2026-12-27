@@ -213,6 +213,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   // On a public holiday it is replaced by one holiday notification (weather, events nearby).
   await guard(() async {
     if (kind != CardKind.morning || origin == null) return;
+    // The usual time to go is for the first of several stops, not for the ones after it.
+    if ((dayStops(fav, now)?.done ?? 0) > 0) return;
     final (goAt, _) = commuteTimes(fav, now);
     if (!inLeaveWindow(now, goAt)) return;
     // A day the rider planned away from home (a customer visit on a holiday) keeps its leave-by;
@@ -280,8 +282,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   // Leave for home: one note near the usual time to leave, from today's place (the office, or the
   // place picked on Today), for the first bus worth leaving for. Never from a position, never
   // from a school (it may be a child's), none when working from home or once the rider has
-  // tapped "I'm leaving".
+  // tapped "I'm leaving". None on a day with several stops: when the last one ends is not known.
   await guard(() async {
+    if (dayStops(fav, now) != null) return;
     final from = ends.from, to = ends.to;
     if (kind != CardKind.evening || from == null || to == null || !noteFromPlace(ends.spent)) return;
     final backAt = commuteTimes(fav, now).$2;

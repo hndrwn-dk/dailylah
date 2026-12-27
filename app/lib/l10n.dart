@@ -706,6 +706,26 @@ class S {
   String get dayPlanTitle => 'Where are you today?';
   String get dayPlanSub => 'DailyLah shows the trip and the reminders for this place, until midnight.';
   String get dayPlanSubNight => 'DailyLah shows the trip and the reminders for this place, until your shift is over.';
+  // Several stops in one day.
+  String get stopsTitle => 'Several stops';
+  String stopsCount(int n) => n == 1 ? '1 stop' : '$n stops';
+  String get stopsSub => 'In the order you visit them. Today shows the trip to the next one, then home.';
+  String get stopsEmpty => 'No stops yet. Add the first place you go to.';
+  String get stopsAdd => 'Add a stop';
+  String stopsFull(int n) => 'That is the most: $n stops.';
+  String get stopsEdit => 'Edit stops';
+  String get stopsAllDone => 'All stops done';
+  String stopOf(int i, int n) => 'Stop $i of $n';
+  String stopRowDone(String place) => '$place, done';
+  String stopRowNext(String place) => '$place, next';
+  String get stopNextTag => 'Next';
+  String get stopHere => "You're here. Tap when you are done.";
+  String stopDone(String place) => 'Done at $place';
+  String get stopBack => 'Back one stop';
+  String stopUp(String place) => 'Move $place up';
+  String stopDown(String place) => 'Move $place down';
+  String stopRemove(String place) => 'Remove $place';
+  String widgetNextStop(String place) => 'Next: $place';
   String get dayPlanSearch => 'Search for a place';
   String get dayPlanUsual => 'Back to my usual day';
   String homeFromHereWhy(String place) => noOrphan("You're not at $place: the way home from here");
@@ -1207,7 +1227,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Lift out at your MRT station? Your trip now says so, and Today lists every station with a lift under maintenance.',
+        'Several places to visit in a day? Tap Today, then Several stops. DailyLah shows the trip to the next stop, then the way home.',
       ];
 
   // about

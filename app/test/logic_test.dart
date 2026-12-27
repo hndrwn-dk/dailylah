@@ -731,6 +731,19 @@ void main() {
     expect(Favorites.fromJson(const {'dp': {'d': '2026-12-01', 'k': 'home'}}).dayPlan!.kind, DayPlanKind.home);
     expect(fav.copyWith(clearDayPlan: true).dayPlan, isNull);
     expect(fav.copyWith(theme: 'dark').dayPlan, isNotNull);
+    // Several stops keep their order and how far the day is; one that cannot be read drops the plan.
+    const market = Place(kind: PlaceKind.other, name: 'Market', addrLat: 1.35, addrLng: 103.94);
+    final stops = const Favorites().copyWith(
+        dayPlan: DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.stops, stops: const [customer, market], done: 1));
+    final json = stops.toJson();
+    final read = Favorites.fromJson(json).dayPlan!;
+    expect((read.stops.map((p) => p.name).join(','), read.done), ('ST Engineering Hub,Market', 1));
+    final dp = (json['dp'] as Map).cast<String, Object?>();
+    expect(DayPlan.fromJson({...dp, 'n': 99})!.done, 2);
+    expect(DayPlan.fromJson({...dp, 'n': 'x'})!.done, 0);
+    expect(DayPlan.fromJson({...dp, 's': <Object?>[]}), isNull);
+    expect(DayPlan.fromJson({...dp, 's': [(dp['s']! as List).first, {'kind': 'other'}]}), isNull);
+    expect(encodeShareCode(stops), encodeShareCode(const Favorites()), reason: 'never in the family share code');
   });
 
   group('a plan for today', () {
@@ -766,6 +779,49 @@ void main() {
       final m = dayEnds(CardKind.morning, f, tue), e = dayEnds(CardKind.evening, f, tue);
       expect((m.from?.kind, m.to?.name), (PlaceKind.home, 'ST Engineering Hub'));
       expect((e.from?.name, e.to?.kind, e.spent?.name), ('ST Engineering Hub', PlaceKind.home, 'ST Engineering Hub'));
+    });
+
+    test('several stops: each leg from the last finished stop, then home, whatever the time', () {
+      const market = Place(kind: PlaceKind.other, name: 'Market', addrLat: 1.35, addrLng: 103.90);
+      Favorites at(int done, [DateTime? day]) => base.copyWith(
+          lunchAlerts: true,
+          dayPlan: DayPlan(
+              day: dateOnly(day ?? tue), kind: DayPlanKind.stops, stops: const [customer, work, market], done: done));
+      final late = DateTime(2026, 12, 1, 17, 50), early = DateTime(2026, 12, 1, 8);
+      for (final now in [early, late]) {
+        String leg(int done) {
+          final f = at(done);
+          final e = dayEnds(cardFor(now, f), f, now);
+          return '${placeShortName(const S(), e.from!)}>${placeShortName(const S(), e.to!)}';
+        }
+
+        expect([for (var i = 0; i <= 3; i++) leg(i)],
+            ['Home>ST Engineering Hub', 'ST Engineering Hub>Work', 'Work>Market', 'Market>Home']);
+      }
+      // The card, the widget and lunch follow the stops.
+      expect((cardFor(late, at(2)), cardFor(early, at(3))), (CardKind.morning, CardKind.evening));
+      expect(widgetTrip(const S(), at(2), late), 'Next: Market');
+      expect(widgetTrip(const S(), at(3), early), const S().headingHome);
+      expect(widgetData(s: const S(), fav: at(1), now: late)['dl_card'], 'Stop 2 of 3');
+      expect(widgetData(s: const S(), fav: at(3), now: late)['dl_card'], const S().stopsAllDone);
+      expect(lunchPlace(at(2), tue)?.name, 'Market');
+      // Tomorrow is the usual day.
+      expect(dayStops(at(1), wed), isNull);
+      expect(dayPlace(at(1), wed)?.kind, PlaceKind.work);
+      expect(withoutStalePlan(at(1), wed).dayPlan, isNull);
+    });
+
+    test('several stops: the phone is "there" at the next stop only, never at a finished one', () {
+      Favorites at(int done) => base.copyWith(
+          dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.stops, stops: const [customer, work], done: done));
+      const there = (lat: 1.3917, lng: 103.8480);
+      Place? rest(int done, {PlaceKind? at_, ({double lat, double lng})? here}) =>
+          restingPlace(cardFor(tue, at(done)), at(done), tue, at: at_, here: here);
+      expect(rest(0, here: there)?.name, 'ST Engineering Hub');
+      expect(rest(1, here: there), isNull);
+      expect(rest(1, at_: PlaceKind.work, here: null)?.kind, PlaceKind.work);
+      expect(rest(2, at_: PlaceKind.work, here: null), isNull, reason: 'done there: the way home shows');
+      expect(rest(2, at_: PlaceKind.home, here: null)?.kind, PlaceKind.home);
     });
 
     test("yesterday's plan is not used", () {

@@ -233,6 +233,13 @@ feature, screen, provider or rule moves, appears or goes away.
   `LiftOutLine` (widgets.dart) under the boarding, change and last station of By MRT and under the train legs of a way
   with changes; on Today's MRT card as a row that opens `LiftsSheet` (`liftsByStation`, ui/today.dart), only while a
   lift is out. With no answer nothing is shown: never say that all lifts work. LTA gives no end date.
+- Several stops a day (`DayPlanKind.stops`: `DayPlan.stops` in order, at most `DayPlan.maxStops`, and `DayPlan.done`; `dayStops`
+  in logic.dart, `StopsCard` and `StopsPage` in ui/day_plan.dart). `dayEnds` gives the current leg: the last finished stop (home
+  before the first) to the next one, home after the last; `cardFor` is the morning card until the last stop is done, so the
+  weather, MRT plan B, the widget ("Next: ...", "Stop 2 of 4") and Today follow by themselves. Only the rider's tap moves on
+  (`setStopsDone` takes the number, so a double tap skips nothing; it also ends a trip still timed to that stop and keeps the
+  picked mode, except Walk); a position only says "You're here" and hides the trip. The usual leave note is for the first stop
+  only, and there is no "leave for home" note on such a day.
 - EV charging (opt-in, `Favorites.evPlug`: '' none, 'any', 'Type 2', 'CCS2', 'CHAdeMO'; More > Extras
   "My car is electric", a full-width tile that holds its "Charger plug" row, which opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
   (`ui/ev.dart`) in Nearby > Park, Home > Parking and car trips (`_DriveBlock`). Locations, plugs, kW and
