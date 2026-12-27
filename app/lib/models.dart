@@ -254,7 +254,7 @@ class Shift {
 
   /// Null for anything that is not a whole shift.
   static Shift? fromJson(Object? j) {
-    if (j case {'i': final int id, 'n': final String name, 'g': final String go, 'b': final String back}) {
+    if (j case {'i': final int id, 'n': final String name, 'g': final String go, 'b': final String back} when id > 0) {
       try {
         return Shift(id: id, name: name, go: TimeOfDayHM.parse(go), back: TimeOfDayHM.parse(back));
       } on Object {
@@ -262,6 +262,43 @@ class Shift {
       }
     }
     return null;
+  }
+}
+
+/// A roster that repeats: the shifts of one round, a day each, saved in Setup ([Favorites.pattern]).
+/// It plans every day the rider did not pick something for (`planOn`). No [days]: no pattern.
+class ShiftPattern {
+  const ShiftPattern({this.start = 0, this.days = const []});
+
+  /// The [numberOf] a date the round starts on: its `days.first`.
+  final int start;
+
+  /// A [Shift.id] for each day of the round, [off], or [usual].
+  final List<int> days;
+
+  /// A day off, and a day at the usual times (its shift was removed).
+  static const off = 0, usual = -1;
+  static const maxDays = 28;
+
+  /// The date of [t] as a whole number, one more each day.
+  static int numberOf(DateTime t) => DateTime.utc(t.year, t.month, t.day).millisecondsSinceEpoch ~/ 86400000;
+
+  /// Where [day] is in the round, from 0. Only with [days].
+  int indexOn(DateTime day) => (numberOf(day) - start) % days.length;
+
+  /// The round without the shift [id]: its days are [usual] ones.
+  ShiftPattern without(int id) => ShiftPattern(start: start, days: [for (final d in days) d == id ? usual : d]);
+
+  Map<String, dynamic> toJson() => {'d': start, 's': days};
+
+  /// No pattern for anything that is not a whole one. A day that names no shift of [shifts] is a [usual] one.
+  static ShiftPattern fromJson(Object? j, List<Shift> shifts) {
+    if (j case {'d': final int start, 's': final List<Object?> days}
+        when shifts.isNotEmpty && days.length <= maxDays && days.every((d) => d is int)) {
+      final known = {off, for (final x in shifts) x.id};
+      return ShiftPattern(start: start, days: [for (final d in days.cast<int>()) known.contains(d) ? d : usual]);
+    }
+    return const ShiftPattern();
   }
 }
 
@@ -410,6 +447,8 @@ class Favorites {
     this.mrtLines = const {},
     this.dayPlans = const [],
     this.shifts = const [],
+    this.pattern = const ShiftPattern(),
+    this.restQuiet = true,
     this.wtlArea = '',
     this.wtlMode = '',
     this.wtlFlat = '',
@@ -500,6 +539,12 @@ class Favorites {
 
   /// The shifts to pick from for a day at work ([Shift]); not in the family share code.
   final List<Shift> shifts;
+
+  /// The [shifts] in a round that repeats; not in the family share code.
+  final ShiftPattern pattern;
+
+  /// No alerts while the rider sleeps after a shift over midnight (`restsAfterShift`).
+  final bool restQuiet;
   static const maxShifts = 6;
   static const maxMrtLines = 20;
 
@@ -547,6 +592,8 @@ class Favorites {
     Map<String, String>? mrtLines,
     List<DayPlan>? dayPlans,
     List<Shift>? shifts,
+    ShiftPattern? pattern,
+    bool? restQuiet,
 
     /// Takes the place of the plan of its own day; the other days keep theirs.
     DayPlan? dayPlan,
@@ -592,6 +639,8 @@ class Favorites {
             : ([...(dayPlans ?? this.dayPlans).where((p) => p.day != dayPlan.day), dayPlan]
               ..sort((a, b) => a.day.compareTo(b.day))),
         shifts: shifts ?? this.shifts,
+        pattern: pattern ?? this.pattern,
+        restQuiet: restQuiet ?? this.restQuiet,
         wtlArea: wtlArea ?? this.wtlArea,
         wtlMode: wtlMode ?? this.wtlMode,
         wtlFlat: wtlFlat ?? this.wtlFlat,
@@ -631,6 +680,8 @@ class Favorites {
         'workDays': workDays.toList()..sort(),
         if (mrtLines.isNotEmpty) 'mrtLines': mrtLines,
         if (shifts.isNotEmpty) 'sh': [for (final x in shifts) x.toJson()],
+        if (pattern.days.isNotEmpty) 'pt': pattern.toJson(),
+        'restQuiet': restQuiet,
         if (dayPlans.isNotEmpty) 'dp': [for (final p in dayPlans) p.toJson()],
         if (wtlArea.isNotEmpty) 'wtlArea': wtlArea,
         if (wtlMode.isNotEmpty) 'wtlMode': wtlMode,
@@ -644,6 +695,11 @@ class Favorites {
       // A place without a position (imported from a family code by 2.11.1 or older) is dropped.
       if (place.hasPosition) places[place.kind] = place;
     }
+    final shifts = [
+      if (j['sh'] case final List<Object?> all)
+        for (final e in all.take(maxShifts))
+          if (Shift.fromJson(e) case final x?) x,
+    ];
     Set<String> strings(String k) => {for (final v in (j[k] as List? ?? const [])) '$v'};
     return Favorites(
       places: places,
@@ -687,11 +743,9 @@ class Favorites {
         for (final e in ((j['mrtLines'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}',
       },
       dayPlans: DayPlan.listFromJson(j['dp']),
-      shifts: [
-        if (j['sh'] case final List<Object?> all)
-          for (final e in all.take(maxShifts))
-            if (Shift.fromJson(e) case final x?) x,
-      ],
+      shifts: shifts,
+      pattern: ShiftPattern.fromJson(j['pt'], shifts),
+      restQuiet: j['restQuiet'] != false,
       wtlArea: '${j['wtlArea'] ?? ''}',
       wtlMode: '${j['wtlMode'] ?? ''}',
       wtlFlat: '${j['wtlFlat'] ?? ''}',

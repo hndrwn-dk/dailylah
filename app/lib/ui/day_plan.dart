@@ -31,9 +31,11 @@ class DayPlanRow extends ConsumerWidget {
             : stops != null
                 ? s.stopsCount(stops.stops.length)
                 : _officeName(s, placeTitle(s.placeLabel, spent), shiftOf(fav, todayPlan(fav, now)?.shift));
-    final picked = todayPlan(fav, now) != null;
     final row = s.dayPlanRow(what);
     final day = planDay(fav, now);
+    // A day the pattern fills in is a usual one.
+    final plan = todayPlan(fav, now);
+    final picked = plan != null && pickedOn(fav, plan.day) != null;
     final nextDay = DateTime(day.year, day.month, day.day + 1);
     final next = planOn(fav, nextDay);
     // During a shift over midnight the next day has already begun: it goes by its own name.
@@ -161,7 +163,7 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
 
     Widget dayChip(DateTime d) {
       final name = d == today ? s.dayPlanToday : s.dayShort[d.weekday - 1];
-      final changed = planOn(fav, d) != null;
+      final changed = pickedOn(fav, d) != null;
       return ChoiceChip(
         label: Text(name, semanticsLabel: changed ? s.dayPlanChanged(name) : null),
         avatar: changed ? Icon(Icons.circle, size: 10, color: d == day ? DL.ink : null) : null,
@@ -308,7 +310,7 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
               ));
             },
           ),
-          if (plan != null)
+          if (pickedOn(fav, day) != null)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(

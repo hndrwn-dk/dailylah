@@ -128,6 +128,13 @@ class MorePage extends ConsumerWidget {
                             (f, v) => f.copyWith(busAlerts: v), sub: s.alertBusSub),
                       ],
                     ),
+                    // Not a kind of alert but a rule for them all, and only for who works nights.
+                    if (hasNightShift(fav))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: toggle(Icons.bedtime_outlined, s.alertRest, fav.restQuiet,
+                            (f, v) => f.copyWith(restQuiet: v), sub: s.alertRestSub),
+                      ),
                     Center(
                       child: TextButton.icon(
                         style: _linkStyle(DL.goText(context)),

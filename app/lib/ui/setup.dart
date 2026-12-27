@@ -328,15 +328,19 @@ class _Shifts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
-    final shifts = ref.watch(favoritesProvider.select((f) => f.shifts));
-    Future<void> open([Shift? shift]) => showModalBottomSheet<void>(
+    final fav = ref.watch(favoritesProvider);
+    final shifts = fav.shifts, pattern = fav.pattern;
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    Future<void> sheet(Widget child) => showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
           showDragHandle: true,
-          builder: (_) => ShiftSheet(shift: shift),
+          builder: (_) => child,
         );
+    void open([Shift? shift]) => sheet(ShiftSheet(shift: shift));
+    final link = TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48));
     final add = TextButton.icon(
-      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+      style: link,
       icon: Icon(shifts.isEmpty ? Icons.event_repeat : Icons.add),
       label: Text(shifts.isEmpty ? s.shiftsStart : s.shiftAdd),
       onPressed: open,
@@ -348,7 +352,7 @@ class _Shifts extends ConsumerWidget {
         const SizedBox(height: 10),
         Text(s.shiftsTitle, style: t.labelMedium),
         const SizedBox(height: 2),
-        Text(s.shiftsSub, style: t.bodySmall),
+        Text(pattern.days.isEmpty ? s.shiftsSub : s.patternShiftsSub, style: t.bodySmall),
         for (final x in shifts)
           ListTile(
             contentPadding: const EdgeInsets.only(right: 8),
@@ -359,6 +363,22 @@ class _Shifts extends ConsumerWidget {
             onTap: () => open(x),
           ),
         if (shifts.length < Favorites.maxShifts) add,
+        if (pattern.days.isEmpty)
+          TextButton.icon(
+            style: link,
+            icon: const Icon(Icons.event_repeat),
+            label: Text(s.patternStart),
+            onPressed: () => sheet(const PatternSheet()),
+          )
+        else
+          ListTile(
+            contentPadding: const EdgeInsets.only(right: 8),
+            leading: const Icon(Icons.event_repeat),
+            title: Text(s.patternTitle),
+            subtitle: Text(s.patternSub(pattern.days.length, pattern.indexOn(planDay(fav, now)) + 1)),
+            trailing: const Icon(Icons.edit_outlined, size: 20),
+            onTap: () => sheet(const PatternSheet()),
+          ),
       ],
     );
   }
@@ -458,6 +478,8 @@ class _ShiftSheetState extends ConsumerState<ShiftSheet> {
                     },
               child: Text(s.save),
             ),
+            if (widget.shift case final x? when ref.watch(favoritesProvider).pattern.days.contains(x.id))
+              Padding(padding: const EdgeInsets.only(top: 12), child: Text(s.shiftInPattern, style: t.bodyMedium)),
             if (widget.shift case final x?)
               TextButton.icon(
                 style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -470,6 +492,124 @@ class _ShiftSheetState extends ConsumerState<ShiftSheet> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The round of shifts that repeats: a shift or a day off for each day, and which day today is.
+class PatternSheet extends ConsumerStatefulWidget {
+  const PatternSheet({super.key});
+
+  @override
+  ConsumerState<PatternSheet> createState() => _PatternSheetState();
+}
+
+class _PatternSheetState extends ConsumerState<PatternSheet> {
+  /// The day the sheet was opened on: "today" stays that day, also past midnight.
+  late final DateTime _today;
+  late List<int> _days;
+  late int _at;
+
+  @override
+  void initState() {
+    super.initState();
+    final fav = ref.read(favoritesProvider);
+    _today = planDay(fav, ref.read(clockProvider).value ?? DateTime.now());
+    final had = fav.pattern;
+    _days = had.days.isEmpty ? [fav.shifts.firstOrNull?.id ?? ShiftPattern.off] : [...had.days];
+    _at = had.days.isEmpty ? 0 : had.indexOn(_today);
+  }
+
+  void _removeDay(int i) => setState(() {
+        _days.removeAt(i);
+        if (_at > i || _at >= _days.length) _at--;
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final fav = ref.watch(favoritesProvider);
+    final notifier = ref.read(favoritesProvider.notifier);
+    DropdownMenuItem<int> item(int value, String text) =>
+        DropdownMenuItem(value: value, child: Text(text, overflow: TextOverflow.ellipsis));
+
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Text(s.patternTitle, style: t.titleLarge),
+          const SizedBox(height: 4),
+          Text(s.patternHelp, style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+          for (var i = 0; i < _days.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      // The field keeps its own value: a new one after a day above it is gone.
+                      key: ValueKey('pattern-$i-${_days[i]}-${_days.length}'),
+                      initialValue: _days[i],
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: s.patternDay(i + 1)),
+                      items: [
+                        for (final x in fav.shifts) item(x.id, x.name),
+                        item(ShiftPattern.off, s.dayPlanDayOff),
+                        item(ShiftPattern.usual, s.patternUsual),
+                      ],
+                      onChanged: (v) => v == null ? null : setState(() => _days[i] = v),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: s.patternRemoveDay(i + 1),
+                    icon: const Icon(Icons.close),
+                    onPressed: _days.length == 1 ? null : () => _removeDay(i),
+                  ),
+                ],
+              ),
+            ),
+          if (_days.length < ShiftPattern.maxDays)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                icon: const Icon(Icons.add),
+                label: Text(s.patternAdd),
+                onPressed: () => setState(() => _days.add(_days.last)),
+              ),
+            ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            key: ValueKey('pattern-today-$_at-${_days.length}'),
+            initialValue: _at,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: s.patternToday),
+            items: [for (var i = 0; i < _days.length; i++) item(i, s.patternDay(i + 1))],
+            onChanged: (v) => v == null ? null : setState(() => _at = v),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            onPressed: () {
+              Navigator.of(context).pop();
+              notifier.setPattern(ShiftPattern(start: ShiftPattern.numberOf(_today) - _at, days: [..._days]));
+            },
+            child: Text(s.save),
+          ),
+          if (fav.pattern.days.isNotEmpty)
+            TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(s.patternRemove),
+              onPressed: () {
+                Navigator.of(context).pop();
+                notifier.setPattern(const ShiftPattern());
+              },
+            ),
+        ],
       ),
     );
   }
