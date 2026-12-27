@@ -280,6 +280,13 @@ void main() {
     expect(box.read(busWatchProvider)?.stop.code, '99999');
   });
 
+  test('a look at the arrivals still running when the app closes ends quietly', () async {
+    await open(_busTrip);
+    final look = box.read(busWatchProvider.notifier).pollAt(_t0);
+    box.dispose();
+    await look;
+  });
+
   test('a bus gone while the rider was still walking far away is not a ride', () async {
     await open(_busTrip);
     final w = box.read(busWatchProvider)!;

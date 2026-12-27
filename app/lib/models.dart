@@ -314,9 +314,11 @@ class TimeOfDayHM {
   @override
   String toString() => '$hour:$minute';
 
+  /// Always a time of the day: a number outside the clock becomes the nearest one on it. It does not
+  /// throw, because an unreadable time would drop everything saved with it.
   static TimeOfDayHM parse(String s) {
     final p = s.split(':');
-    return TimeOfDayHM(int.parse(p[0]), int.parse(p[1]));
+    return TimeOfDayHM(int.parse(p[0]).clamp(0, 23), int.parse(p[1]).clamp(0, 59));
   }
 }
 

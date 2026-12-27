@@ -1154,7 +1154,7 @@ class S {
   String get alertMrt => 'MRT disruption';
   String get alertMrtSub => 'On my lines';
   String get alertRain => 'Rain before I leave';
-  String get alertRainSub => 'At most 3 a day, none 10 pm–6 am';
+  String get alertRainSub => 'At most 3 a day, none 10 pm–6 am except before your trip';
   String get alertHawker => 'Hawker closed';
   String get alertHawkerSub => 'A favourite, tomorrow';
   String get alertDengue => 'New dengue cluster';
@@ -1227,7 +1227,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Several places to visit in a day? Tap Today, then Several stops. DailyLah shows the trip to the next stop, then the way home.',
+        'Off to work late at night or before dawn? Rain, MRT and "time to go" alerts now come around that trip too, and it stays quiet otherwise.',
       ];
 
   // about

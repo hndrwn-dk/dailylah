@@ -344,7 +344,7 @@ The tests are also read by who uses the app. Eight kinds of people, and where ea
 | Persona | What they do | Followed by |
 | --- | --- | --- |
 | Office worker | fixed commute at peak hours, I'm leaving, Wake me, Plan B, no alert on a public holiday | `persona_test.dart` "Office worker", "Office worker, spending" (History: the totals filter the list, an entered fare replaces the estimate) and "Office worker, lunch" (Nearby at the office: Work from the place list, each food row with its distance and a chevron; Wake me on every tab, at the stop, without location; a trip timed over a restart), `features_test.dart` (I'm leaving, public holiday, already at work or home), `logic_test.dart` (the 150 m edge of `savedPlaceAt`), `background_rules_test.dart` (holiday note, alerts with pills), Maestro 03, 09, 13 (the greeting with the emulator's location at home or at work), 14 (the sample alerts posted by the release build) |
-| Night-shift worker | a shift over midnight: to work in the evening, home the next morning, the last shift of the week ending on a day off | `persona_test.dart` "Night-shift worker" (a whole shift, Friday's shift ending on Saturday, staying home for one shift), `logic_test.dart` "a shift over midnight" (the edges, public holidays, plans, the widget, lunch), `background_rules_test.dart` "a night shift" (which leave reminder comes when) |
+| Night-shift worker | a shift over midnight: to work in the evening, home the next morning, the last shift of the week ending on a day off | `persona_test.dart` "Night-shift worker" (a whole shift, Friday's shift ending on Saturday, staying home for one shift), `logic_test.dart` "a shift over midnight" (the edges, public holidays, plans, the widget, lunch), `background_rules_test.dart` "a night shift" (which leave reminder comes when) and "Quiet hours" (alerts around a trip at night, and nothing else) |
 | Sales person | a different customer first, another in the afternoon, parking there, home from the last one; several stops listed in order, one after the other, until home | `persona_test.dart` "Sales person", "Sales person, several customers", "Office worker, a day at a customer" |
 | Flexible worker | the office on some days, home or a library on the others, a change of mind | `persona_test.dart` "Flexible worker", `features_test.dart` "Today's plan" |
 | Student | school as a saved place, found by name, early start, MOE school holidays, a phone shared with family | `persona_test.dart` "Student" (school day and school holiday on Today, a family code imported on screen, the student card picked in More and its fare in History) and "Family" (the parent picks what to share and copies the code; the child's own home is replaced only when ticked), `integration_test/app_test.dart` (a code copied to the real clipboard, imported and kept on disk, on API 29/35/36), Maestro 11, 15 (the Share with family page and Copy code on the release build) |
@@ -382,7 +382,7 @@ row, adds its case to that persona, and updates `docs/legal/` when it stores or 
 
 | ID | Persona | What is missing | Severity |
 | --- | --- | --- | --- |
-| GAP-04 | Night-shift worker | quiet hours are fixed at 22:00 to 06:00 (`isQuietHour`), so a shift that starts or ends in them gets no leave, rain or MRT note | P1 |
+| GAP-11 | Night-shift worker | no quiet time while they sleep by day: an MRT alert at 11:00 can wake someone after a night shift | P2 |
 | GAP-05 | Flexible worker | a plan is for today only: not for tomorrow or the week | P2 |
 | GAP-10 | Sales person, Homemaker | several stops a day (`dayStops`) have no visit times: no "leave now" note per stop, and the order is the rider's own, not the shortest | P2 |
 | GAP-06 | Night-shift worker | one pair of times per place: a rotating shift is changed by hand in Setup | P2 |
@@ -424,7 +424,7 @@ The PRD is the owner's product requirements document; it is kept outside this re
 
 1. Notifications have no "don't show this type again" action. `background_rules_test.dart`
 2. No "last updated" label on real-time data when offline. `screens_matrix_test.dart`
-3. MRT alerts are not sent during quiet hours, but the PRD exempts morning MRT disruptions. `background_rules_test.dart`
+3. In quiet hours MRT alerts come only around the rider's usual trip (`dueTrip`), but the PRD exempts all morning MRT disruptions. `background_rules_test.dart`
 4. The PRD caps all non-MRT alerts at 3 a day; the app caps only rain. Not tested yet.
 5. Heat-stress alerts default to on; the PRD says off. `background_rules_test.dart`
 

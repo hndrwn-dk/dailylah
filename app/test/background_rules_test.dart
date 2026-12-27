@@ -134,6 +134,25 @@ class _EveningApi extends FakeApi {
   }
 }
 
+/// Rain everywhere, bus 10 in 8 and 20 minutes from [now], and the EWL disrupted unless [mrt] is false.
+class _NightApi extends FakeApi {
+  _NightApi(this.now, {bool mrt = true}) : super(disruptedLine: mrt ? 'EWL' : null);
+  final DateTime now;
+
+  @override
+  Future<Map<String, dynamic>> busArrival(String stopCode) async => {
+        'data': {
+          'Services': [
+            {
+              'ServiceNo': '10',
+              'NextBus': {'EstimatedArrival': now.add(const Duration(minutes: 8)).toIso8601String(), 'Load': 'SEA'},
+              'NextBus2': {'EstimatedArrival': now.add(const Duration(minutes: 20)).toIso8601String(), 'Load': 'SEA'},
+            },
+          ],
+        },
+      };
+}
+
 /// Home screen widget data saved during a test (HomeWidget.saveWidgetData).
 final widgetSaved = <String, Object?>{};
 
@@ -246,7 +265,7 @@ void main() {
       await _withFavorites(householdFavorites);
       await runChecks(FakeApi(disruptedLine: 'EWL'), earlyMorning, bundles: FileBundles());
       expect(mrtTitles, isNotEmpty);
-    }, skip: 'PRD gap 3: background.dart skips MRT alerts during quiet hours (22:00-06:00)');
+    }, skip: 'PRD gap 3: before 06:00 MRT alerts come only around the usual trip (dueTrip)');
   });
 
   group('Rain', () {
@@ -528,10 +547,97 @@ void main() {
   });
 
   group('Quiet hours 22:00-06:00', () {
-    test('nothing but MRT at 23:00', () async {
+    // The household's office at other hours; 20 Oct 2026 is a Tuesday.
+    Favorites shift(TimeOfDayHM go, TimeOfDayHM back) => householdFavorites.copyWith(homesAlerts: false, places: {
+          ...householdFavorites.places,
+          PlaceKind.work: householdFavorites.places[PlaceKind.work]!.copyWith(go: go, back: back),
+        });
+    Future<void> pass(int day, int h, int m, {bool mrt = true}) =>
+        runChecks(_NightApi(DateTime(2026, 10, day, h, m), mrt: mrt), DateTime(2026, 10, day, h, m), bundles: FileBundles());
+    // Notes sent since the last call, by ID: 1 MRT, 2 rain, 9 leave for work, 13 a saved place, 26 leave for home.
+    List<int> sent() {
+      final ids = [for (final n in shown) n['id']! as int]..sort();
+      shown.clear();
+      return ids;
+    }
+
+    test('a day worker gets nothing at 23:00 or 05:30, not even MRT', () async {
       await _withFavorites(householdFavorites);
-      await runChecks(FakeApi(), lateNight, bundles: FileBundles());
+      await runChecks(FakeApi(disruptedLine: 'EWL'), lateNight, bundles: FileBundles());
+      await runChecks(FakeApi(disruptedLine: 'EWL'), earlyMorning, bundles: FileBundles());
       expect(shown, isEmpty);
+    });
+
+    test('a shift from 23:00 to 05:30: alerts around both trips only', () async {
+      await _withFavorites(shift(const TimeOfDayHM(23, 0), const TimeOfDayHM(5, 30)));
+      await pass(20, 22, 5);
+      expect(sent(), [1, 2]);
+      await pass(20, 22, 50);
+      expect(sent(), [9]);
+      await pass(21, 2, 0);
+      expect(sent(), isEmpty);
+      await pass(21, 4, 35);
+      expect(sent(), [1, 2]);
+      await pass(21, 5, 20);
+      expect(sent(), [26]);
+      // The switches still hold, and Friday night has no shift after it.
+      await _withFavorites(shift(const TimeOfDayHM(23, 0), const TimeOfDayHM(5, 30))
+          .copyWith(mrtAlerts: false, rainAlerts: false, leaveAlerts: false));
+      await pass(20, 22, 50);
+      await _withFavorites(shift(const TimeOfDayHM(23, 0), const TimeOfDayHM(5, 30)));
+      await pass(24, 22, 50); // Saturday
+      expect(sent(), isEmpty);
+    });
+
+    test('a trip at 00:10: each alert once, before or after midnight', () async {
+      final fav = shift(const TimeOfDayHM(0, 10), const TimeOfDayHM(8, 0));
+      await _withFavorites(fav);
+      await pass(20, 23, 50);
+      expect(sent(), [1, 2, 9]);
+      // The widget keeps to the day it is.
+      expect(widgetSaved['dl_bus'], '');
+      await pass(21, 0, 5);
+      expect(sent(), isEmpty);
+      // The next night is another trip.
+      await pass(21, 23, 50);
+      expect(sent(), [1, 2, 9]);
+      // A disruption told in the evening is not told again on either side of midnight.
+      await _withFavorites(fav);
+      await pass(20, 21, 30);
+      expect(sent(), [1]);
+      await pass(20, 23, 15);
+      await pass(21, 0, 5);
+      expect(sent(), isNot(contains(1)));
+    });
+
+    test('a late shift home at 00:10: told once that night, and again on the way to work the next day', () async {
+      await _withFavorites(shift(const TimeOfDayHM(16, 0), const TimeOfDayHM(0, 10)));
+      await pass(20, 23, 50);
+      expect(sent(), [1, 2, 26]);
+      await pass(21, 0, 5);
+      expect(sent(), isEmpty);
+      await pass(21, 15, 50);
+      expect(sent(), [1, 2, 9]);
+    });
+
+    test('an early start: rain before 06:00; a saved place at the time set', () async {
+      await _withFavorites(shift(const TimeOfDayHM(6, 15), const TimeOfDayHM(15, 0)));
+      await pass(20, 5, 20, mrt: false);
+      expect(sent(), [2]);
+      final work = householdFavorites.places[PlaceKind.work]!;
+      await _withFavorites(householdFavorites.copyWith(extraPlaces: [
+        Place(
+            kind: PlaceKind.other,
+            name: 'Gym',
+            stops: work.stops,
+            addrLat: work.addrLat,
+            addrLng: work.addrLng,
+            go: const TimeOfDayHM(22, 30)),
+      ]));
+      await pass(20, 22, 20, mrt: false);
+      expect(sent(), [13]);
+      await pass(20, 22, 32, mrt: false);
+      expect(sent(), isEmpty);
     });
   });
 

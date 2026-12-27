@@ -550,12 +550,56 @@ int? arrivalUsualMinutes(List<TripLog> logs, String route, {String? mode, double
   return modeMinutes(m, km * 1000) ?? transitStartMinutes + (routeMetres(km * 1000) / 1000 / transitKmh * 60).round();
 }
 
+/// The night: no alerts, except the ones about the rider's own trip around then ([dueTrip]).
 bool isQuietHour(DateTime now) => now.hour >= 22 || now.hour < 6;
 
-/// True when now is within [leave - 60 min, leave].
+/// The time [t] nearest to [now]: today's, or yesterday's or tomorrow's across midnight.
+DateTime nearestTime(DateTime now, TimeOfDayHM t) {
+  DateTime on(int plus) => DateTime(now.year, now.month, now.day + plus, t.hour, t.minute);
+  final d = on(0).difference(now);
+  return d > const Duration(hours: 12) ? on(-1) : d < const Duration(hours: -12) ? on(1) : on(0);
+}
+
+/// Whole minutes from [t] ([nearestTime]) to [now]: negative before it.
+int _minutesPast(DateTime now, TimeOfDayHM t) {
+  final n = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+  return n.difference(nearestTime(n, t)).inMinutes;
+}
+
+/// The day's trip whose usual time is about now, from an hour before until [dueTripAfter] minutes
+/// after it: the only one alerts may be about in quiet hours ([isQuietHour]). [at] is the moment whose
+/// card and day it belongs to: [now], or the other side of midnight for a trip that leaves there.
+typedef DueTrip = ({CardKind kind, DateTime leave, DateTime at});
+
+const dueTripAfter = 30;
+
+/// Null when no trip is due: another time of the day, a day off or at home, or with several stops
+/// once the first is done (the trips after it have no usual time).
+DueTrip? dueTrip(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  final moments = [
+    now,
+    if (now.hour == 23) DateTime(now.year, now.month, now.day + 1),
+    if (now.hour == 0) DateTime(now.year, now.month, now.day - 1, 23, 59),
+  ];
+  for (final at in moments) {
+    final kind = cardFor(at, fav);
+    final ends = dayEnds(kind, fav, at, off);
+    if (ends.from == null || ends.to == null || (dayStops(fav, at)?.done ?? 0) > 0) continue;
+    final (go, back) = commuteTimes(fav, at);
+    final time = kind == CardKind.morning ? go : back;
+    final past = _minutesPast(now, time);
+    if (past < -60 || past > dueTripAfter) continue;
+    final leave = nearestTime(now, time);
+    if (at != now && dateOnly(leave) != dateOnly(at)) continue;
+    return (kind: kind, leave: leave, at: at);
+  }
+  return null;
+}
+
+/// True when now is within [leave - 60 min, leave], also across midnight.
 bool inRainWindow(DateTime now, TimeOfDayHM leave) {
-  final m = now.hour * 60 + now.minute;
-  return m >= leave.minutes - 60 && m <= leave.minutes;
+  final past = _minutesPast(now, leave);
+  return past >= -60 && past <= 0;
 }
 
 String dayKey(DateTime now) =>
@@ -3313,11 +3357,10 @@ List<TripBoardRow> tripBoard(List<(BusEta, int?)> direct, LeaveBy? lb, int? walk
 }
 
 /// Morning leave-by reminder window: from 25 minutes before the usual departure
-/// until 5 minutes after it.
+/// until 5 minutes after it, also across midnight.
 bool inLeaveWindow(DateTime now, TimeOfDayHM go) {
-  final m = now.hour * 60 + now.minute;
-  final g = go.hour * 60 + go.minute;
-  return m >= g - 25 && m <= g + 5;
+  final past = _minutesPast(now, go);
+  return past >= -25 && past <= 5;
 }
 
 // ---------------------------------------------------------------- wake me at my stop
@@ -3393,13 +3436,13 @@ const hereNameMetres = 300.0;
 }
 
 /// The rider has left for the trip [route] ([dayRouteKey]) whose [usual] time to leave this is:
-/// "I'm leaving" was tapped today, from 90 minutes before that time on, for a trip to the same
+/// "I'm leaving" was tapped from 90 minutes before that time ([nearestTime]) on, for a trip to the same
 /// place (from anywhere), whether it still runs or has ended (it is in History). A note to leave
 /// now would come too late. An earlier start or a trip elsewhere (an errand) does not count. [now]
 /// is the start of the background pass: a tap in the few minutes the pass may take still counts.
 bool alreadyLeft(Habits h, DateTime now, TimeOfDayHM usual, {required String route}) {
   final to = tripRouteEnds(route)?.$2;
-  final since = DateTime(now.year, now.month, now.day, usual.hour, usual.minute).subtract(const Duration(minutes: 90));
+  final since = nearestTime(now, usual).subtract(const Duration(minutes: 90));
   bool counts(DateTime? start, String? r) =>
       start != null &&
       !start.isBefore(since) &&
@@ -4087,10 +4130,13 @@ bool isSchoolDay(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
 }
 
 /// Custom places with a usual time that fits [now] (weekday/weekend) and whose leave window
-/// (25 minutes before to 5 after) is now: their indexes.
+/// (25 minutes before to 5 after) is now: their indexes. The day is the one of the usual time, also
+/// when the window starts before midnight.
 List<int> extrasDueNow(Favorites fav, DateTime now) => [
-      for (final i in extrasForToday(fav, now))
-        if (fav.extraPlaces[i].go case final go? when inLeaveWindow(now, go)) i,
+      for (var i = 0; i < fav.extraPlaces.length; i++)
+        if (fav.extraPlaces[i].go case final go?
+            when inLeaveWindow(now, go) && extrasForToday(fav, nearestTime(now, go)).contains(i))
+          i,
     ];
 
 /// An address label without the building name in brackets: "451 Marine Parade Road".
