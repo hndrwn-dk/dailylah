@@ -459,6 +459,23 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('Today: the lifts sheet', skip: c.offline || !c.cachedBundles, (tester) async {
+        await applyCondition(tester, c);
+        await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning, liftsOut: sampleLiftsOut));
+        await settle(tester);
+        final row = find.text(const S().liftsOutTitle);
+        await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).hitTestable().first);
+        await tester.ensureVisible(row);
+        await tester.pump();
+        await expectAccessible(tester);
+        await tester.tap(row);
+        await settle(tester);
+        expect(find.byType(LiftsSheet), findsOneWidget);
+        await expectAccessible(tester);
+        await scrollThrough(tester, times: 2, accessible: true);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('More: the fare card sheet', (tester) async {
         await applyCondition(tester, c);
         await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning));

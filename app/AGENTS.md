@@ -227,6 +227,12 @@ feature, screen, provider or rule moves, appears or goes away.
   back to the racks bundle instead. "Use my current location" in the planner's search is Here too (`AddressHit.here`). Board rows put their details (load, wheelchair, stops) under the number at full width when the column
   beside it is too narrow for whole words (`_BoardRowLayout`, large text, small screens). Maestro: `maestro/09_plan_trip.yaml`. Driving uses `/v1/trip-extras`
   (parking) and `/v1/traffic-incidents`.
+- Lifts under maintenance at MRT stations (LTA `v2/FacilitiesMaintenance` through `/v1/lifts`: the whole list, asked
+  with no station, so nothing about the trip is sent; `liftsBodyProvider` cached 1 h, `liftsProvider` null while not
+  known, `parseLifts`, `LiftNotice`). `liftsAt` matches station codes and says a lift once at an interchange. Shown as
+  `LiftOutLine` (widgets.dart) under the boarding, change and last station of By MRT and under the train legs of a way
+  with changes; on Today's MRT card as a row that opens `LiftsSheet` (`liftsByStation`, ui/today.dart), only while a
+  lift is out. With no answer nothing is shown: never say that all lifts work. LTA gives no end date.
 - EV charging (opt-in, `Favorites.evPlug`: '' none, 'any', 'Type 2', 'CCS2', 'CHAdeMO'; More > Extras
   "My car is electric", a full-width tile that holds its "Charger plug" row, which opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
   (`ui/ev.dart`) in Nearby > Park, Home > Parking and car trips (`_DriveBlock`). Locations, plugs, kW and

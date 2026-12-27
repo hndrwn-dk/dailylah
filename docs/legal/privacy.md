@@ -1,6 +1,6 @@
 # DailyLah Privacy Policy
 
-**Last updated: 26 December 2026**
+**Last updated: 27 December 2026**
 App: DailyLah (Android, package `com.tursinalabs.dailylah`)
 Published at: https://www.tursinalabs.com/dailylah/privacy
 
@@ -8,7 +8,7 @@ Published at: https://www.tursinalabs.com/dailylah/privacy
 This policy covers only the DailyLah app by Tursina Labs and its website, dailylah.sg. Other Tursina Labs products are covered by the studio privacy policy. Use of the app is also governed by the [DailyLah Terms of Service](https://www.tursinalabs.com/dailylah/terms).
 
 ## 2. What DailyLah is
-DailyLah is a free daily companion for people in Singapore. It shows bus arrivals at your saved stops, MRT/LRT service status, platform crowd levels and the 2-hour weather forecast, using public data from LTA DataMall and data.gov.sg. There is no DailyLah account and no sign-in.
+DailyLah is a free daily companion for people in Singapore. It shows bus arrivals at your saved stops, MRT/LRT service status, lifts under maintenance at MRT stations, platform crowd levels and the 2-hour weather forecast, using public data from LTA DataMall and data.gov.sg. There is no DailyLah account and no sign-in.
 
 ## 3. Data stored only on your phone
 - Your saved places (Home, Work, School): the address you chose (label, postal code and coordinates) and the bus stops you picked for it
@@ -37,7 +37,7 @@ To show live information, the app sends requests to the DailyLah API operated by
 - The **MRT/LRT line code** (for example `NSL`), to get platform crowd levels
 - A **CEA registration number** you type into "Check a property agent", to look it up in the public CEA register. This number identifies the agent, not you
 - When you pick **Car, Motorbike, Bicycle or Taxi** for a trip: the **destination of that trip** (for Taxi, its start) as a point rounded to about 11 metres, to get the nearest car parks with free lots, the nearest bicycle parking or the number of free taxis from LTA DataMall. This point can be a saved place, such as your home or work, when it is an end of that trip. It is never the position your phone reads for "Current location": for a trip that starts or ends at "Current location", the phone works this out itself from the full public lists. (A place you saved with "Use my current location" is a saved place like any other: its saved point is what is sent.) Our server uses the point for that one answer and does not log or store it; for bicycle parking it asks LTA for the surrounding area of about 1 km, not for the point
-- Requests for the weather forecast, haze (PSI and PM2.5), heat stress, lightning, train service alerts, HDB car park availability, car park availability for LTA, URA and HDB car parks, traffic incidents and taxi availability, which contain no personal data
+- Requests for the weather forecast, haze (PSI and PM2.5), heat stress, lightning, train service alerts, lifts under maintenance at MRT stations (the full list; your stations are matched on your phone), HDB car park availability, car park availability for LTA, URA and HDB car parks, traffic incidents and taxi availability, which contain no personal data
 
 Which buses go to your destination, the ways to get there with changes (bus, MRT and walking, from the public bus route and station lists downloaded to your phone) and incidents on the way are worked out on your phone; the server only sends the full public lists, and neither your position nor your trip is sent for them. Parking, taxis and other places in the Nearby and Home tabs are worked out on your phone too. Searching HDB blocks, comparing blocks, nearby hawker centres, dengue clusters and weekend ideas are all computed on your phone from the public data bundles, so the server does not learn which places you look at.
 

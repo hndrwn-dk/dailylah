@@ -1648,7 +1648,8 @@ const extrasMax = 3;
 /// A point as /v1/trip-extras takes it: 4 decimals, about 11 m.
 double extrasCoord(double v) => (v * 10000).round() / 10000;
 
-DateTime? _fetchedAt(Map<String, dynamic> body) {
+/// When the server read an answer's data from its source, null when it does not say.
+DateTime? fetchedAt(Map<String, dynamic> body) {
   final at = body['fetched_at'];
   return at is num && at > 0 ? DateTime.fromMillisecondsSinceEpoch(at.toInt() * 1000) : null;
 }
@@ -1658,7 +1659,7 @@ TripExtras? parseTripExtras(Map<String, dynamic> body, TravelMode mode) {
   final data = body['data'];
   if (data is! Map || data['mode'] != mode.name) return null;
   final radius = data['radius'] is num ? (data['radius'] as num).toInt() : 0;
-  final asOf = _fetchedAt(body);
+  final asOf = fetchedAt(body);
   if (mode == TravelMode.taxi) {
     final n = data['count'];
     return n is num ? TripExtras(mode: mode, taxis: n.toInt(), radius: radius, asOf: asOf) : null;
@@ -1701,7 +1702,7 @@ TripExtras localTripExtras(
     case TravelMode.taxi:
       final body = taxis ?? const <String, dynamic>{};
       return TripExtras(
-          mode: mode, taxis: taxiBands(taxiPoints(body), lat, lng).$2, radius: extrasTaxiMetres, asOf: _fetchedAt(body));
+          mode: mode, taxis: taxiBands(taxiPoints(body), lat, lng).$2, radius: extrasTaxiMetres, asOf: fetchedAt(body));
     case TravelMode.bicycle:
       return TripExtras(mode: mode, radius: extrasBicycleMetres.round(), spots: [
         for (final (p, d) in within(racks, lat, lng, extrasBicycleMetres,
@@ -1710,7 +1711,7 @@ TripExtras localTripExtras(
       ]);
     default:
       final body = parking ?? const <String, dynamic>{};
-      return TripExtras(mode: mode, radius: extrasParkingMetres.round(), asOf: _fetchedAt(body), spots: [
+      return TripExtras(mode: mode, radius: extrasParkingMetres.round(), asOf: fetchedAt(body), spots: [
         for (final (p, d) in parkingNear(parseParking(body), lat, lng, mode == TravelMode.motorcycle ? 'Y' : 'C',
             radius: extrasParkingMetres, limit: extrasMax))
           ExtraSpot(
@@ -2523,6 +2524,58 @@ Map<String, String> stationCrowd(Map<String, dynamic> apiBody) {
     for (final s in value)
       if (s is Map && const {'l', 'm', 'h'}.contains('${s['CrowdLevel']}')) '${s['Station']}': '${s['CrowdLevel']}',
   };
+}
+
+/// One lift under maintenance at an MRT station (LTA, as reported now; no end date is given).
+class LiftNotice {
+  const LiftNotice({required this.code, this.station = '', this.id = '', this.where = ''});
+
+  /// Station code, e.g. "NE12"; an interchange has one per line.
+  final String code;
+  final String station;
+  final String id;
+
+  /// Where the lift runs, e.g. "Exit B Street level - Concourse" ('' when not said).
+  final String where;
+}
+
+/// Reads /v1/lifts. Null when the body is not a list of lifts: not known, never "none".
+List<LiftNotice>? parseLifts(Map<String, dynamic> apiBody) {
+  final rows = apiBody['data'];
+  if (rows is! List) return null;
+  return [
+    for (final r in rows)
+      if (r is Map && '${r['c'] ?? ''}'.isNotEmpty)
+        LiftNotice(code: '${r['c']}', station: '${r['n'] ?? ''}', id: '${r['id'] ?? ''}', where: '${r['d'] ?? ''}'),
+  ];
+}
+
+/// The lifts out at the station with these [codes], each once (an interchange can list the same
+/// lift under each of its lines).
+List<LiftNotice> liftsAt(List<LiftNotice> lifts, Iterable<String> codes) {
+  final seen = <(String, String)>{};
+  return [
+    for (final l in lifts)
+      if (codes.contains(l.code) && seen.add((l.id, l.where))) l,
+  ];
+}
+
+/// Lifts out by station, by name. A code the app does not know keeps LTA's own station name.
+List<({String name, List<String> codes, List<LiftNotice> lifts})> liftsByStation(
+    List<LiftNotice> lifts, List<MrtStation> stations) {
+  final byCode = {
+    for (final st in stations)
+      for (final c in st.codes) c: st,
+  };
+  final groups = <String, ({String name, List<String> codes})>{};
+  for (final l in lifts) {
+    final st = byCode[l.code];
+    final name = st?.name ?? (l.station.isEmpty ? l.code : l.station);
+    groups.putIfAbsent(st == null ? l.code : st.codes.join(), () => (name: name, codes: st?.codes ?? [l.code]));
+  }
+  return [
+    for (final g in groups.values) (name: g.name, codes: g.codes, lifts: liftsAt(lifts, g.codes)),
+  ]..sort((a, b) => a.name.compareTo(b.name));
 }
 
 /// Minutes from boarding to station [i] of the ride.

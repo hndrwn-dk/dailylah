@@ -69,6 +69,13 @@ final checks = <String, void Function(Map<String, dynamic>)>{
     final plug = live.single.plugs.single;
     expect((plug.type, plug.kw, plug.total, plug.free), ('Type 2', 7.4, 2, 1));
   },
+  'lifts': (body) {
+    final lifts = parseLifts(body)!;
+    expect(lifts.map((l) => (l.code, l.station, l.id, l.where)), [
+      ('NE12', 'Serangoon', 'B1L01', 'Exit B Street level - Concourse'),
+      ('NS16', 'Ang Mo Kio', '', 'Concourse - Platform'),
+    ]);
+  },
   'crowd': (body) {
     expect(stationCrowd(body), {'NS16': 'h', 'NS17': 'l'});
     expect(highCrowdShare(body), 0.5);

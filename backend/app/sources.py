@@ -92,6 +92,10 @@ class Sources:
         path = "PCDRealTime" if kind == "realtime" else "PCDForecast"
         return await self.lta(path, {"TrainLine": line})
 
+    async def lift_maintenance(self) -> dict:
+        """Lifts under maintenance at MRT stations now, all stations (LTA updates it ad hoc)."""
+        return await self.lta("v2/FacilitiesMaintenance")
+
     async def carpark_availability(self) -> dict[str, list[int]]:
         """All HDB car parks: {"ACB": [total_car_lots, available_car_lots]}."""
         r = await self.key.get(self.http, self.s.carpark_url)
@@ -403,6 +407,33 @@ def compact_ev_live(body: object) -> list[dict]:
         }
         for loc in _ev_locations(body)
     ]
+
+
+def compact_lifts(body: object) -> list[dict]:
+    """LTA FacilitiesMaintenance v2 -> [{"c": station code, "n": station, "id": lift, "d": where}].
+
+    An empty list means no lift is out. Anything that is not the documented shape raises
+    ValueError, so a changed feed never reads as "no lift is out".
+    """
+    rows = body.get("value") if isinstance(body, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("FacilitiesMaintenance: no value list")
+    out = []
+    for r in rows:
+        code = str(r.get("StationCode") or "").strip().upper() if isinstance(r, dict) else ""
+        if not code:
+            continue
+        out.append(
+            {
+                "c": code,
+                "n": str(r.get("StationName") or "").strip(),
+                "id": str(r.get("LiftID") or "").strip(),
+                "d": " ".join(str(r.get("LiftDesc") or "").split()),
+            }
+        )
+    if rows and not out:
+        raise ValueError("FacilitiesMaintenance: no row has a station code")
+    return out
 
 
 def compact_taxi_stands(rows: list[dict]) -> list[dict]:

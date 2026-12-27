@@ -1,0 +1,39 @@
+{
+  "request": "/v1/lifts",
+  "upstream": {
+    "odata.metadata": "https://datamall2.mytransport.sg/ltaodataservice/$metadata#FacilitiesMaintenance",
+    "value": [
+      {
+        "Line": "NEL",
+        "StationCode": "NE12",
+        "StationName": "Serangoon",
+        "LiftID": "B1L01",
+        "LiftDesc": "Exit B Street level - Concourse"
+      },
+      {
+        "Line": "NSL",
+        "StationCode": "NS16",
+        "StationName": "Ang Mo Kio",
+        "LiftID": "",
+        "LiftDesc": "Concourse - Platform"
+      }
+    ]
+  },
+  "response": {
+    "fetched_at": 1793850000,
+    "data": [
+      {
+        "c": "NE12",
+        "n": "Serangoon",
+        "id": "B1L01",
+        "d": "Exit B Street level - Concourse"
+      },
+      {
+        "c": "NS16",
+        "n": "Ang Mo Kio",
+        "id": "",
+        "d": "Concourse - Platform"
+      }
+    ]
+  }
+}
