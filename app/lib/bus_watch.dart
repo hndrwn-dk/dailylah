@@ -232,6 +232,7 @@ class BusWatchNotifier extends Notifier<BusWatchState?> {
   }
 
   Future<void> _step(DateTime now) async {
+    if (!ref.mounted) return; // closed while an answer or a note was on its way
     final st = state;
     // Nothing to say before the first reading (a fix can come first).
     if (st == null || st.done || st.fetchedAt == null) return;
@@ -281,6 +282,7 @@ class BusWatchNotifier extends Notifier<BusWatchState?> {
 
   /// The ongoing notification, only while the location service shows one.
   Future<void> _showWatching() async {
+    if (!ref.mounted) return; // closed while an answer or a note was on its way
     final st = state;
     if (st == null || st.done || !st.background) return;
     final note = busWatchNote(
