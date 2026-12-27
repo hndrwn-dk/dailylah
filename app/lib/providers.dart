@@ -692,6 +692,16 @@ final forecastProvider = StreamProvider.autoDispose(
 final trainAlertsProvider = StreamProvider.autoDispose(
     (ref) => _live(ref, 'train-alerts', const Duration(minutes: 30), (api) => api.trainAlerts()));
 
+/// Lifts under maintenance at MRT stations: the whole list, matched to stations on the phone.
+final liftsBodyProvider = StreamProvider.autoDispose(
+    (ref) => _live(ref, 'lifts', const Duration(hours: 1), (api) => api.lifts()));
+
+/// The lifts out now; null while it is not known.
+final liftsProvider = Provider.autoDispose<List<LiftNotice>?>((ref) {
+  final body = ref.watch(liftsBodyProvider).value;
+  return body == null ? null : parseLifts(body);
+});
+
 StreamProvider<Map<String, dynamic>> _weather(String kind) => StreamProvider.autoDispose(
     (ref) => _live(ref, 'weather-$kind', const Duration(hours: 1), (api) => api.weather(kind)));
 
@@ -711,6 +721,7 @@ final lightningProvider = _weather('lightning');
 final liveProviders = <ProviderOrFamily>[
   forecastProvider,
   trainAlertsProvider,
+  liftsBodyProvider,
   wbgtProvider,
   rainfallProvider,
   psiProvider,

@@ -645,6 +645,7 @@ class _MrtCard extends ConsumerWidget {
                   Text(s.trainsResting, style: t.bodySmall),
                 ],
                 for (final st in down) MrtDisruptionBox(status: st, s: s),
+                const _LiftsRow(),
                 if (mine.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   _StarredLineTiles(
@@ -684,6 +685,102 @@ class _MrtCard extends ConsumerWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// "Lifts under maintenance, at 3 stations": opens the list. Nothing while no lift is out or the
+/// list is not known.
+class _LiftsRow extends ConsumerWidget {
+  const _LiftsRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lifts = ref.watch(liftsProvider);
+    if (lifts == null || lifts.isEmpty) return const SizedBox.shrink();
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final n = liftsByStation(lifts, ref.watch(mrtStationsProvider).value ?? const []).length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => showLiftsSheet(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+              child: Row(
+                children: [
+                  const Icon(Icons.elevator_outlined),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.liftsOutTitle, style: t.labelLarge),
+                        Text(s.liftsOutStations(n), style: t.bodySmall),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: DL.muted(context)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showLiftsSheet(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const LiftsSheet(),
+    );
+
+/// Every lift under maintenance now, by station.
+class LiftsSheet extends ConsumerWidget {
+  const LiftsSheet({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final body = ref.watch(liftsBodyProvider).value;
+    final at = body == null ? null : fetchedAt(body);
+    final groups = liftsByStation(
+        ref.watch(liftsProvider) ?? const [], ref.watch(mrtStationsProvider).value ?? const []);
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      maxChildSize: 0.95,
+      builder: (context, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(18, 0, 22, 24),
+        children: [
+          Text(s.liftsOutTitle, style: t.titleLarge),
+          if (at != null) Text(s.liftsAsOf(clockLabel(at)), style: t.bodySmall),
+          for (final g in groups) ...[
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(g.name, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                for (final c in g.codes) StationChip(c),
+              ],
+            ),
+            for (final l in g.lifts) LiftOutLine(l.where.isEmpty ? s.liftWhereUnknown : l.where),
+          ],
+          const SizedBox(height: 18),
+          Text(s.liftsNote, style: t.bodySmall),
+        ],
       ),
     );
   }

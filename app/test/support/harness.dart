@@ -92,7 +92,13 @@ final saturdayMorning = DateTime(2026, 10, 24, 10);
 
 /// Typical live answers: showers in Tampines, all lines normal, buses on the way.
 class FakeApi extends DailyLahApi {
-  FakeApi({this.disruptedLine});
+  FakeApi({this.disruptedLine, this.liftsOut = const []});
+
+  /// Rows of /v1/lifts: none out unless a test says so.
+  final List<Map<String, String>> liftsOut;
+
+  @override
+  Future<Map<String, dynamic>> lifts() async => {'fetched_at': 1793850000, 'data': liftsOut};
 
   /// When set (e.g. 'EWL'), train alerts report a disruption on that line.
   final String? disruptedLine;
@@ -275,6 +281,8 @@ class OfflineApi extends FakeApi {
   @override
   Future<Map<String, dynamic>> tripExtras(String mode, double lat, double lng) async => _down('/v1/trip-extras');
   @override
+  Future<Map<String, dynamic>> lifts() async => _down('/v1/lifts');
+  @override
   Future<Map<String, dynamic>> crowd(String line, {String kind = 'realtime'}) async => _down('/v1/crowd');
   @override
   Future<Map<String, dynamic>> agent(String regNo) async => _down('/v1/agent');
@@ -423,17 +431,26 @@ const harnessToilets = [
   Toilet(name: 'Bedok Mall', lat: 1.32480, lng: 103.92920, kind: ToiletKind.mall),
 ];
 
-List<Override> overridesFor(Condition c, Favorites fav, DateTime now, {String? disruptedLine}) => [
+/// Two stations with lifts out: Raffles Place, listed under both its lines, and Ang Mo Kio.
+const sampleLiftsOut = [
+  {'c': 'EW14', 'n': 'Raffles Place', 'id': 'B1L01', 'd': 'Exit B Street level - Concourse'},
+  {'c': 'NS26', 'n': 'Raffles Place', 'id': 'B1L01', 'd': 'Exit B Street level - Concourse'},
+  {'c': 'NS16', 'n': 'Ang Mo Kio', 'id': '', 'd': ''},
+];
+
+List<Override> overridesFor(Condition c, Favorites fav, DateTime now,
+        {String? disruptedLine, List<Map<String, String>> liftsOut = const []}) => [
       toiletsProvider.overrideWith((ref) async => c.cachedBundles ? harnessToilets : const <Toilet>[]),
       initialFavoritesProvider.overrideWithValue(fav),
-      apiProvider.overrideWithValue(c.offline ? OfflineApi() : FakeApi(disruptedLine: disruptedLine)),
+      apiProvider.overrideWithValue(c.offline ? OfflineApi() : FakeApi(disruptedLine: disruptedLine, liftsOut: liftsOut)),
       bundleRepoProvider.overrideWithValue(c.cachedBundles ? FileBundles() : NoBundles()),
       clockProvider.overrideWith((ref) => Stream.value(now)),
     ];
 
 /// The whole app (setup or tabs, depending on [fav.onboarded]).
-Widget appUnder(Condition c, Favorites fav, DateTime now, {String? disruptedLine}) => ProviderScope(retry: noRetry,
-      overrides: overridesFor(c, fav, now, disruptedLine: disruptedLine),
+Widget appUnder(Condition c, Favorites fav, DateTime now,
+        {String? disruptedLine, List<Map<String, String>> liftsOut = const []}) => ProviderScope(retry: noRetry,
+      overrides: overridesFor(c, fav, now, disruptedLine: disruptedLine, liftsOut: liftsOut),
       child: const DailyLahApp(),
     );
 

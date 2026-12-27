@@ -9,7 +9,7 @@
 //   Student            school as the only commute, MOE school holidays, a code from a parent, student fares
 //   University student a server that is slow to wake up
 //   Homemaker          only a home saved, no commute at all
-//   Senior             the largest text, every permission denied, senior fares
+//   Senior             the largest text, every permission denied, senior fares, lifts out at stations
 //
 // A new feature adds its case to the persona it matters to.
 import 'package:dailylah/bus_watch.dart';
@@ -25,6 +25,8 @@ import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/day_plan.dart';
+import 'package:dailylah/transit.dart';
+import 'package:dailylah/ui/theme.dart';
 import 'package:dailylah/ui/trip.dart';
 import 'package:dailylah/ui/wake.dart';
 import 'package:dailylah/ui/widgets.dart';
@@ -1051,6 +1053,68 @@ void main() {
       await tester.pumpWidget(appUnder(senior, householdFavorites, tuesdayMorning));
       await settle(tester);
       await _pickFareCard(tester, FareCard.senior, before: 182, after: 107);
+    });
+
+    testWidgets('A lift is out where she gets off: the trip says it, and Today opens the whole list', (tester) async {
+      await applyCondition(tester, senior);
+      await tester.pumpWidget(appUnder(senior, householdFavorites, tuesdayMorning, liftsOut: sampleLiftsOut));
+      await settle(tester);
+      final onTrip = find.text(_s.liftOut('Exit B Street level - Concourse'), skipOffstage: false);
+      await tester.scrollUntilVisible(onTrip, 300, scrollable: find.byType(Scrollable).first);
+      expect(onTrip, findsOneWidget, reason: 'once, though LTA lists it under both lines');
+
+      final row = find.text(_s.liftsOutTitle);
+      await tester.scrollUntilVisible(row, 300, scrollable: find.byType(Scrollable).first);
+      // Mid-screen, clear of the tab bar that floats over the end of the list.
+      await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+      await tester.pump();
+      expect(find.text(_s.liftsOutStations(2)), findsOneWidget);
+      await tester.tap(row);
+      await settle(tester);
+      final sheet = find.byType(LiftsSheet);
+      expect(find.descendant(of: sheet, matching: find.text('Ang Mo Kio')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text(_s.liftWhereUnknown)), findsOneWidget);
+      await expectAccessible(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A way with changes: the lift is said under the train leg, with its station', (tester) async {
+      await applyCondition(tester, senior);
+      const ends = (1.35, 103.94, 1.28, 103.85);
+      const option = TransitOption([
+        TransitLeg(
+            kind: LegKind.mrt,
+            from: 'mrt:Tampines',
+            to: 'mrt:Raffles Place',
+            fromName: 'Tampines',
+            toName: 'Raffles Place',
+            minutes: 24,
+            service: 'EWL',
+            stops: 12),
+      ]);
+      await tester.pumpWidget(ProviderScope(
+        retry: noRetry,
+        overrides: overridesFor(senior, householdFavorites, tuesdayMorning, liftsOut: sampleLiftsOut),
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: ListView(children: const [TransitOptionsCard(ends: ends, options: [option])]),
+          ),
+        ),
+      ));
+      await settle(tester);
+      expect(find.text(_s.liftOutAt('Raffles Place', 'Exit B Street level - Concourse'), skipOffstage: false),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('No lift out: Today and the trip say nothing about lifts', (tester) async {
+      await applyCondition(tester, _normal);
+      await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+      await settle(tester);
+      expect(containerOf(tester).read(liftsProvider), isEmpty);
+      expect(find.text(_s.liftsOutTitle, skipOffstage: false), findsNothing);
+      expect(find.byType(LiftOutLine, skipOffstage: false), findsNothing);
     });
   });
 

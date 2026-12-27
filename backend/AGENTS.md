@@ -64,6 +64,9 @@ relative to `backend/` when they start with `app/`. Endpoint index: `docs/REPO_M
   is rounded to 4 decimals, must be in Singapore (422), and is never logged or used as a cache
   key; the httpx request log masks `Lat`/`Long` (`_RedactArea`). The app never sends the phone's
   own position here (app `tripExtrasProvider`).
+- `/v1/lifts`: lifts under maintenance at all MRT stations (LTA `v2/FacilitiesMaintenance`, ad hoc updates),
+  on demand, in memory for `LIFTS_TTL` (10 min), no Redis. A body that is not the documented shape is a 502
+  (`compact_lifts` raises), so the app never reads a changed feed as "no lift is out".
 - Every new endpoint gets a pytest test with `respx` mocks; no real network calls in tests.
 - Every `/v1/*` endpoint has an example in `contracts/v1/` (request, upstream, response), checked by
   `tests/test_contracts.py` and by the app's `test/contract_test.dart`. A new endpoint adds one and

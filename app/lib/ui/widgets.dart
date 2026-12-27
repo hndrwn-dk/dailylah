@@ -2505,6 +2505,31 @@ class MrtStatusPill extends StatelessWidget {
   }
 }
 
+/// A lift under maintenance at a station, under that station's name on a route.
+class LiftOutLine extends StatelessWidget {
+  const LiftOutLine(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.elevator_outlined, size: 18),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(text,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: DL.edge(context), fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      );
+}
+
 /// One disrupted line, in its own red box above everything else: what LTA says about it.
 class MrtDisruptionBox extends StatelessWidget {
   const MrtDisruptionBox({super.key, required this.status, required this.s});

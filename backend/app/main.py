@@ -26,6 +26,7 @@ from .sources import (
     TRAIN_LINES,
     Sources,
     compact_ev_live,
+    compact_lifts,
 )
 
 log = logging.getLogger("dailylah")
@@ -201,6 +202,26 @@ async def crowd(
         raise HTTPException(502, "upstream LTA error") from e
     data = {"fetched_at": int(time.time()), "data": data}
     c.set_memory_only(key, data, 600 if kind == "realtime" else 1800)
+    return data
+
+
+LIFTS_KEY = "lta:lifts"
+LIFTS_TTL = 600
+
+
+@app.get("/v1/lifts")
+async def lifts(c: Cache = Depends(cache), src: Sources = Depends(sources)) -> dict:
+    """Lifts under maintenance at all MRT stations: [{"c", "n", "id", "d"}]. The whole list, so
+    the app never says which station it is about. On demand, kept in memory for 10 minutes."""
+    hit = c.get_memory(LIFTS_KEY)
+    if hit is not None:
+        return hit
+    try:
+        data = compact_lifts(await src.lift_maintenance())
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(502, "upstream LTA error") from e
+    data = {"fetched_at": int(time.time()), "data": data}
+    c.set_memory_only(LIFTS_KEY, data, LIFTS_TTL)
     return data
 
 

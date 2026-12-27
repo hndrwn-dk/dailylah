@@ -1941,6 +1941,27 @@ void main() {
     expect((none.meals, none.mealsPriced, none.mealCents, none.costCents), (1, 0, 0, 0));
   });
 
+  test('lifts under maintenance: by station, each once, and not known is never none', () {
+    expect(parseLifts(const {'data': {}}), isNull);
+    expect(parseLifts(const {}), isNull);
+    expect(parseLifts(const {'data': []}), isEmpty);
+    final lifts = parseLifts(const {
+      'data': [
+        {'c': 'NS26', 'n': 'Raffles Place', 'id': 'L1', 'd': 'Exit B'},
+        {'c': 'EW14', 'n': 'Raffles Place', 'id': 'L1', 'd': 'Exit B'},
+        {'c': 'EW14', 'n': 'Raffles Place', 'id': 'L2', 'd': 'Exit C'},
+        {'c': 'XX9', 'n': 'New Station', 'id': '', 'd': ''},
+        {'c': '', 'd': 'no code'},
+        'junk',
+      ],
+    })!;
+    const raffles = MrtStation(name: 'Raffles Place', codes: ['EW14', 'NS26'], lat: 1.28, lng: 103.85);
+    expect(liftsAt(lifts, raffles.codes).map((l) => l.id), ['L1', 'L2']);
+    expect(liftsAt(lifts, ['EW1']), isEmpty);
+    expect(liftsByStation(lifts, [raffles]).map((g) => (g.name, g.codes.length, g.lifts.length)),
+        [('New Station', 1, 1), ('Raffles Place', 2, 2)]);
+  });
+
   test('fares, parking and costs on History', () {
     final oct = DateTime(2026, 10, 25);
     expect(adultCardFare(2.0, oct), 128);

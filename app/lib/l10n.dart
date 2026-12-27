@@ -609,6 +609,14 @@ class S {
       'Bus $service from $stop to $station · ${stops == 1 ? '1 stop' : '$stops stops'}';
   String crowdNow(String station, String level) =>
       '$station now: ${switch (level) { 'h' => 'packed', 'm' => 'busy', _ => 'quiet' }}';
+  String get liftsOutTitle => 'Lifts under maintenance';
+  String liftsOutStations(int n) => n == 1 ? 'At 1 station' : 'At $n stations';
+  String liftOut(String where) => where.isEmpty ? 'Lift under maintenance' : 'Lift under maintenance: $where';
+  String liftOutAt(String station, String where) =>
+      where.isEmpty ? '$station: lift under maintenance' : '$station: lift under maintenance, $where';
+  String get liftWhereUnknown => 'Place not given';
+  String get liftsNote => 'This list can be late or incomplete. If you need a lift, check with station staff.';
+  String liftsAsOf(String time) => 'As of $time';
   String get noMrtNearby => 'No MRT station within a 15-minute walk of both ends.';
   String mrtLineDisrupted(String line) => '$line is disrupted right now';
   String mrtStations(String stations) => 'Stations: $stations';
@@ -1199,7 +1207,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Student or senior card? Pick it in More > Extras and History estimates your bus and MRT fares with concession fares.',
+        'Lift out at your MRT station? Your trip now says so, and Today lists every station with a lift under maintenance.',
       ];
 
   // about

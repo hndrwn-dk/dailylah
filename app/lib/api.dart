@@ -56,6 +56,9 @@ class DailyLahApi {
   Future<Map<String, dynamic>> crowd(String line, {String kind = 'realtime'}) =>
       _get('/v1/crowd/$line', {'kind': kind});
 
+  /// Lifts under maintenance at every MRT station: {"data": [{"c", "n", "id", "d"}]}.
+  Future<Map<String, dynamic>> lifts() => _get('/v1/lifts');
+
   /// Live availability for all HDB car parks: {"data": {"ACB": [total, available]}}.
   Future<Map<String, dynamic>> carparks() => _get('/v1/carpark');
 

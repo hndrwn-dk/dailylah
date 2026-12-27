@@ -854,6 +854,19 @@ class _OptionLegs extends ConsumerWidget {
       );
     }
 
+    // Lifts out where a train is boarded or left, said with the station's name.
+    final lifts = ref.watch(liftsProvider) ?? const <LiftNotice>[];
+    final stations = ref.watch(mrtStationsProvider).value ?? const <MrtStation>[];
+    Widget? liftsOut(TransitLeg l) {
+      if (l.kind == LegKind.walk || l.kind == LegKind.bus || lifts.isEmpty) return null;
+      final out = [
+        for (final name in [l.fromName, l.toName])
+          for (final st in stations.where((st) => st.name == name).take(1))
+            for (final x in liftsAt(lifts, st.codes)) LiftOutLine(s.liftOutAt(name, x.where)),
+      ];
+      return out.isEmpty ? null : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Column(
@@ -870,7 +883,7 @@ class _OptionLegs extends ConsumerWidget {
                 _ => s.transitTrain(l.service!, l.stops, l.toName),
               },
               under: l.isRide ? s.transitFrom(l.fromName) : null,
-              below: live(i, l),
+              below: live(i, l) ?? liftsOut(l),
             ),
         ],
       ),
@@ -1045,6 +1058,8 @@ class _MrtOption extends ConsumerWidget {
         ? const <String>[]
         : [for (final l in lineStatuses(alerts, lines)) if (l.disrupted) l.line];
     final resting = transitResting(ref.watch(clockProvider).value ?? DateTime.now());
+    final lifts = ref.watch(liftsProvider) ?? const <LiftNotice>[];
+    List<String> liftsOut(MrtStation st) => [for (final l in liftsAt(lifts, st.codes)) s.liftOut(l.where)];
     final ride = choice?.ride ?? mrtRide(stations, plan);
     final riding = ref.watch(rideProvider);
     // How busy the boarding station is now (LTA platform crowd, every 10 min).
@@ -1081,6 +1096,7 @@ class _MrtOption extends ConsumerWidget {
         railDown: disrupted.contains(legs.firstOrNull?.line ?? plan.line),
         title: plan.board.name,
         codes: plan.board.codes,
+        lifts: liftsOut(plan.board),
         crowd: crowd == null ? null : s.crowdNow(plan.board.name, crowd),
         crowdLevel: crowd,
         ride: legs.isNotEmpty
@@ -1097,6 +1113,7 @@ class _MrtOption extends ConsumerWidget {
           railDown: disrupted.contains(legs[1].line),
           title: s.changeAt(plan.via!.name),
           codes: plan.via!.codes,
+          lifts: liftsOut(plan.via!),
           ride: (legs[1].line, s.rideStep(legs[1].stops, legs[1].minutes)),
         ),
       _RouteStep(
@@ -1104,6 +1121,7 @@ class _MrtOption extends ConsumerWidget {
         rail: _RouteRail.walk,
         title: plan.alight.name,
         codes: plan.alight.codes,
+        lifts: liftsOut(plan.alight),
         lines: [(Icons.directions_walk, s.walkStep(s.metres(plan.walkFromAlight), walkMinutesTo(plan.walkFromAlight)))],
       ),
       _RouteStep(node: _RouteNode.end, rail: _RouteRail.none, title: placeTitle(s.placeLabel, to)),
@@ -1247,6 +1265,7 @@ class _RouteStep extends StatelessWidget {
     this.codes = const [],
     this.crowd,
     this.crowdLevel,
+    this.lifts = const [],
     this.lines = const [],
     this.ride,
   });
@@ -1258,6 +1277,9 @@ class _RouteStep extends StatelessWidget {
   final List<String> codes;
   final String? crowd;
   final String? crowdLevel;
+
+  /// Lifts under maintenance at this station, one line each.
+  final List<String> lifts;
 
   /// Lines under the title, each with its icon (the walk, the bus to the station).
   final List<(IconData, String)> lines;
@@ -1300,6 +1322,7 @@ class _RouteStep extends StatelessWidget {
               ],
             ),
           ),
+        for (final l in lifts) LiftOutLine(l),
         for (final (icon, text) in lines)
           Padding(
             padding: const EdgeInsets.only(top: 4),
