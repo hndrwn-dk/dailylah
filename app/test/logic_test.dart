@@ -521,6 +521,86 @@ void main() {
       expect(shiftDay(night, night.places[PlaceKind.work]!, DateTime(2027, 1, 1, 8)), DateTime(2026, 12, 31));
     });
 
+    group('the trip due now, for alerts in quiet hours', () {
+      // The card and the usual time of the trip due, as "morning 1T23:00", or null.
+      String? due(Favorites f, DateTime t, [DaysOff off = const DaysOff()]) {
+        final d = dueTrip(f, t, off);
+        return d == null ? null : '${d.kind.name} ${d.leave.day}T${d.leave.hour}:${'${d.leave.minute}'.padLeft(2, '0')}';
+      }
+
+      test('from an hour before to half an hour after each trip, silent between them', () {
+        final f = shift(const TimeOfDayHM(23, 0), const TimeOfDayHM(5, 30));
+        expect(due(f, at(1, 21, 59)), isNull);
+        for (final t in [at(1, 22), at(1, 23), at(1, 23, 30)]) {
+          expect(due(f, t), 'morning 1T23:00');
+        }
+        expect(due(f, at(1, 23, 31)), isNull);
+        expect(due(f, at(2, 2)), isNull);
+        expect(due(f, at(2, 4, 29)), isNull);
+        for (final t in [at(2, 4, 30), at(2, 6)]) {
+          expect(due(f, t), 'evening 2T5:30');
+        }
+        // Friday's shift ends on Saturday; the weekend, a holiday and a day at home have no trip.
+        expect(due(f, at(5, 5)), 'evening 5T5:30');
+        expect(due(f, at(5, 22, 30)), isNull);
+        expect(due(f, at(7, 5)), isNull);
+        expect(due(f, at(2, 22, 30), DaysOff(holidays: [Holiday(DateTime(2026, 12, 2), 'Holiday')])), isNull);
+        final wfh = f.copyWith(dayPlan: DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.home));
+        expect(due(wfh, at(1, 22, 30)), isNull);
+        expect(due(wfh, at(2, 5)), isNull);
+        expect(due(const Favorites(places: {PlaceKind.home: home}), at(1, 8)), isNull);
+      });
+
+      test('a trip just before or after midnight keeps its own day on both sides', () {
+        // To work at 00:10, Monday to Friday: from Sunday 23:10 on, not on Friday night.
+        final early = shift(const TimeOfDayHM(0, 10), const TimeOfDayHM(8, 0));
+        expect(due(early, at(6, 23, 9)), isNull);
+        expect(due(early, at(6, 23, 50)), 'morning 7T0:10');
+        expect(due(early, at(7, 0, 5)), 'morning 7T0:10');
+        expect(due(early, at(4, 23, 50)), isNull);
+        // To work at 23:50, home at 00:10 after a late shift, home at 23:45 after a day shift.
+        final before = shift(const TimeOfDayHM(23, 50), const TimeOfDayHM(7, 0));
+        expect(due(before, at(2, 0, 10)), 'morning 1T23:50');
+        final late = shift(const TimeOfDayHM(16, 0), const TimeOfDayHM(0, 10));
+        expect(due(late, at(1, 23, 50)), 'evening 2T0:10');
+        expect(due(late, at(5, 0, 10)), 'evening 5T0:10');
+        expect(due(late, at(5, 23, 50)), isNull);
+        final day = shift(const TimeOfDayHM(15, 0), const TimeOfDayHM(23, 45));
+        expect(due(day, at(2, 0, 5)), 'evening 1T23:45');
+        expect(due(day, at(5, 0, 5)), 'evening 4T23:45');
+        expect(due(day, at(7, 0, 5)), isNull);
+      });
+
+      test('several stops: only the way to the first', () {
+        final f = shift(const TimeOfDayHM(5, 30), const TimeOfDayHM(22, 30));
+        Favorites stops(int done) => f.copyWith(
+            dayPlan: DayPlan(
+                day: DateTime(2026, 12, 1), kind: DayPlanKind.stops, stops: [f.places[PlaceKind.work]!], done: done));
+        expect(due(stops(0), at(1, 5)), 'morning 1T5:30');
+        expect(due(stops(1), at(1, 5)), isNull);
+        expect(due(stops(1), at(1, 22, 15)), isNull);
+      });
+
+      test('the windows, "already left" and a saved place\'s reminder cross midnight', () {
+        const go = TimeOfDayHM(0, 10);
+        expect(inLeaveWindow(at(1, 23, 45), go), isTrue);
+        expect(inLeaveWindow(at(1, 23, 44), go), isFalse);
+        expect(inLeaveWindow(at(2, 0, 2), const TimeOfDayHM(23, 58)), isTrue);
+        expect(inRainWindow(at(1, 23, 10), go), isTrue);
+        expect(inRainWindow(at(1, 23, 9), go), isFalse);
+        // Last night's trip to work is not tonight's; one tapped just before midnight is.
+        bool left(DateTime start, DateTime now, TimeOfDayHM usual) =>
+            alreadyLeft(Habits(tripStart: start, tripRoute: 'home>work'), now, usual, route: 'home>work');
+        expect(left(at(1, 0, 5), at(1, 23, 50), go), isFalse);
+        expect(left(at(1, 23, 48), at(2, 0, 2), const TimeOfDayHM(23, 58)), isTrue);
+        // A weekday place at 00:10: Sunday night yes, Friday night no.
+        const pick = Place(kind: PlaceKind.other, name: 'Pick up', go: go, when: PlaceWhen.weekdays);
+        const fav = Favorites(extraPlaces: [pick]);
+        expect(extrasDueNow(fav, at(6, 23, 50)), [0]);
+        expect(extrasDueNow(fav, at(4, 23, 50)), isEmpty);
+      });
+    });
+
     test('a public holiday is off for the shift that starts on it', () {
       final off = DaysOff(holidays: [Holiday(DateTime(2026, 12, 2), 'Holiday')]);
       expect(trip(night, at(2, 8), off), toHome, reason: 'the shift began the day before');

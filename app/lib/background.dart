@@ -151,6 +151,14 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   }
 
   final live = LiveCache();
+  // The trip whose usual time is about now. In quiet hours the only thing to alert about; near
+  // midnight it may belong to the day before or after, so the trip alerts read the card and the day
+  // at [tripAt], and log under the day it leaves on (one alert, not one on each side of midnight).
+  final due = dueTrip(fav, now, off);
+  final tripAt = due?.at ?? now;
+  final tripKind = due?.kind ?? kind;
+  final trip = dayEnds(tripKind, fav, tripAt, off);
+
   // What the home screen widget shows, gathered by the checks below.
   Map<String, dynamic>? forecastBody, trainBody, wbgtBody, lightningBody, psiBody, pm25Body;
   AreaForecast? here;
@@ -164,44 +172,49 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     trainBody = train;
     lineList = lineStatuses(train, watchedLines(fav));
     final bad = lineList!.where((x) => x.disrupted).toList();
-    if (!fav.mrtAlerts || bad.isEmpty || quiet) return;
-    final id = 'mrt:$day:${bad.map((x) => '${x.line}${x.detail}').join('|').hashCode}';
-    if (await log.alreadySent(id)) return;
+    if (!fav.mrtAlerts || bad.isEmpty || (quiet && due == null)) return;
+    // Once a day, and at night once a trip: one that leaves on the other side of midnight is not told twice,
+    // and does not use up the alert of the next day.
+    final text = '${bad.map((x) => '${x.line}${x.detail}').join('|').hashCode}';
+    final id = 'mrt:$day:$text';
+    final tripId = due == null || !quiet ? null : 'mrt:trip:${dayKey(due.leave)}:${due.kind.name}:$text';
+    if (tripId != null && await log.alreadySent(tripId)) return;
+    if (await log.alreadySent(id)) {
+      if (tripId != null) await log.markSent(tripId);
+      return;
+    }
     // Plan B: a direct bus, when the disrupted line is on today's trip. Bundles only.
     ({String line, String bus})? planB;
     try {
-      planB = await _planBBus(repo, fav, kind, now, off, train, [for (final x in bad) x.line]);
+      planB = await _planBBus(repo, fav, tripKind, tripAt, off, train, [for (final x in bad) x.line]);
     } on Object catch (e) {
       debugPrint('plan B bus not found: $e');
     }
     await showNote(mrtNote(s, bad, planB: planB), s: s);
     await log.markSent(id);
+    if (tripId != null) await log.markSent(tripId);
   });
 
   // Rain: only in the hour before the usual departure, once per window, max 3 a day.
   // Today's trip ends follow the plan for today (the office, another place, or none at home).
-  final ends = dayEnds(kind, fav, now, off);
-  final origin = ends.from;
+  final widgetFrom = dayEnds(kind, fav, now, off).from;
   await guard(() async {
     final body = await api.forecast();
     // Warm the app's cache, so opening the app shows this right away.
     await live.write('forecast', body);
     forecastBody = body;
-    if (origin != null) here = forecastNear(body, origin.lat, origin.lng);
-    if (!fav.rainAlerts || quiet) return;
-    final (goAt, backAt) = commuteTimes(fav, now);
-    final leave = kind == CardKind.morning ? goAt : backAt;
+    if (widgetFrom != null) here = forecastNear(body, widgetFrom.lat, widgetFrom.lng);
+    if (!fav.rainAlerts || (quiet && due == null)) return;
+    final (goAt, backAt) = commuteTimes(fav, tripAt);
+    final leave = tripKind == CardKind.morning ? goAt : backAt;
     // No destination on a public holiday or day off: only the forecast at home counts.
-    final destPlace = ends.to;
-    final checkPlaces = <Place>[
-      if (origin != null) origin,
-      if (destPlace != null) destPlace,
-    ];
-    if (!inRainWindow(now, leave) || log.sentToday(day) >= 3) return;
+    final checkPlaces = [trip.from, trip.to].nonNulls;
+    final leaveDay = dayKey(nearestTime(now, leave));
+    if (!inRainWindow(now, leave) || log.sentToday(leaveDay) >= 3) return;
     for (final p in checkPlaces) {
       final f = forecastNear(body, p.lat, p.lng);
       if (f == null || !f.isRainy) continue;
-      final id = '$day:rain:${kind.name}';
+      final id = '$leaveDay:rain:${tripKind.name}';
       if (await log.alreadySent(id)) break;
       await showNote(rainNote(s, placeKind: p.kind.name, f: f), s: s);
       await log.markSent(id);
@@ -212,14 +225,16 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   // Leave by: one reminder near the usual departure, for the first bus worth leaving for.
   // On a public holiday it is replaced by one holiday notification (weather, events nearby).
   await guard(() async {
-    if (kind != CardKind.morning || origin == null) return;
+    final origin = trip.from, to = trip.to;
+    if (tripKind != CardKind.morning || origin == null) return;
     // The usual time to go is for the first of several stops, not for the ones after it.
-    if ((dayStops(fav, now)?.done ?? 0) > 0) return;
-    final (goAt, _) = commuteTimes(fav, now);
+    if ((dayStops(fav, tripAt)?.done ?? 0) > 0) return;
+    final (goAt, _) = commuteTimes(fav, tripAt);
     if (!inLeaveWindow(now, goAt)) return;
+    final id = 'leave:${dayKey(nearestTime(now, goAt))}';
     // A day the rider planned away from home (a customer visit on a holiday) keeps its leave-by;
     // working from home on a holiday is still a holiday.
-    if (off.publicOn(now) != null && ends.to == null) {
+    if (off.publicOn(now) != null && to == null) {
       if (!fav.leaveAlerts || quiet || await log.alreadySent('holiday:$day')) return;
       final eventsRaw = await repo.load('events');
       final note = holidayNote(s, fav, now, off,
@@ -235,7 +250,6 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       await log.markSent('holiday:$day');
       return;
     }
-    final to = ends.to;
     final stops = usableStops(origin);
     if (to == null || stops.isEmpty) return;
     final route = dayRouteKey(s, origin, to);
@@ -249,7 +263,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       }
     }
 
-    final remind = fav.leaveAlerts && !quiet && !await log.alreadySent('leave:$day') && !await left();
+    final remind = fav.leaveAlerts && !await log.alreadySent(id) && !await left();
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
@@ -264,7 +278,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       final lb = leaveBy(etas, services, walk);
       if (lb == null) continue;
       // The widget shows the first bus worth leaving for (stops are nearest first).
-      bus ??= lb;
+      if (tripAt == now) bus ??= lb;
       if (!remind || lb.leaveIn > 10) continue;
       // "Usually 38 min": the learned door-to-door time of this trip, when there is one.
       int? usual;
@@ -274,7 +288,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       // Read again: "I'm leaving" may have been tapped while the bus times were fetched.
       if (await left()) return;
       await showNote(leaveNote(s, lb, usualMinutes: usual), s: s);
-      await log.markSent('leave:$day');
+      await log.markSent(id);
       return;
     }
   });
@@ -284,12 +298,13 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   // from a school (it may be a child's), none when working from home or once the rider has
   // tapped "I'm leaving". None on a day with several stops: when the last one ends is not known.
   await guard(() async {
-    if (dayStops(fav, now) != null) return;
-    final from = ends.from, to = ends.to;
-    if (kind != CardKind.evening || from == null || to == null || !noteFromPlace(ends.spent)) return;
-    final backAt = commuteTimes(fav, now).$2;
-    if (!fav.leaveAlerts || quiet || !inLeaveWindow(now, backAt)) return;
-    if (await log.alreadySent('home:$day')) return;
+    if (dayStops(fav, tripAt) != null) return;
+    final from = trip.from, to = trip.to;
+    if (tripKind != CardKind.evening || from == null || to == null || !noteFromPlace(trip.spent)) return;
+    final backAt = commuteTimes(fav, tripAt).$2;
+    if (!fav.leaveAlerts || !inLeaveWindow(now, backAt)) return;
+    final id = 'home:${dayKey(nearestTime(now, backAt))}';
+    if (await log.alreadySent(id)) return;
     final route = dayRouteKey(s, from, to);
     Future<bool> left() async {
       try {
@@ -319,7 +334,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       // Read again: "I'm leaving" may have been tapped while the bus times were fetched.
       if (await left()) return;
       await showNote(homeNote(s, lb, placeName: placeShortName(s, from)), s: s);
-      await log.markSent('home:$day');
+      await log.markSent(id);
       return;
     }
   });
@@ -364,7 +379,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
 
   // Leave by for custom places with a usual time (e.g. school pick-up): once per place a day.
   await guard(() async {
-    if (!fav.leaveAlerts || quiet) return;
+    if (!fav.leaveAlerts) return; // also at night: the rider set the time
     final home = fav.places[PlaceKind.home];
     final due = extrasDueNow(fav, now);
     if (home == null || due.isEmpty) return;
@@ -374,9 +389,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final routes = BusRoutes.fromBundle(routesRaw);
     final all = [for (final r in stopsRaw) BusStop.fromBundle(r as Map<String, dynamic>)];
     for (final i in due) {
-      final id = 'leave:$day:extra:$i';
-      if (await log.alreadySent(id)) continue;
       final to = fav.extraPlaces[i];
+      final id = 'leave:${dayKey(nearestTime(now, to.go!))}:extra:$i';
+      if (await log.alreadySent(id)) continue;
       final destStops = destinationStops(to, all);
       for (final st in usableStops(home)) {
         final services = tripRides(routes, st, to, destStops).keys.toSet();

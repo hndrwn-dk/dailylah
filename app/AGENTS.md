@@ -300,7 +300,11 @@ feature, screen, provider or rule moves, appears or goes away.
   cache. An old reading shows "Updated HH:MM" (`liveStaleSince`).
 - Alerts run on-device: WorkManager every 15 min (`lib/background.dart`) calls the API and
   reads the cached bundles, then shows local notifications. Keep the alert rules (quiet
-  hours, one per event, max 3 rain alerts a day) in `logic.dart` / `AlertLog`.
+  hours, one per event, max 3 rain alerts a day) in `logic.dart` / `AlertLog`. Quiet hours (22:00 to 06:00, `isQuietHour`)
+  let through only alerts about the rider's own trip: `dueTrip` is the trip whose usual time is from an hour ahead to 30 minutes
+  ago, with the moment (`at`) whose card and day it follows when it leaves on the other side of midnight. Rain, MRT and the
+  leave notes read it, and log under the day the trip leaves on (`nearestTime`), so midnight never sends one twice. Custom
+  places with their own time are reminded at any hour; holiday, dengue and home price notes never come in quiet hours.
   Every alert shows with pills and a small picture. The first eight are the landing page's "A day with DailyLah": rain (ID 2),
   haze (8), leave by (9, 13+i for custom places), MRT disruption (1), Wake me at my stop (10), hawker closed
   tomorrow (3), heat stress (5) and the Sunday digest (12). What each shows is a `RichNote` (models.dart: title,
