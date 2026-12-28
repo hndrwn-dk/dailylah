@@ -77,7 +77,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: matrix.language == 'java-kotlin'
         with:
           channel: stable
@@ -85,7 +85,7 @@ jobs:
           flutter-version: 3.47.9
           # No cache: this job has security-events: write.
           cache: false
-      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ env.BUILD_MODE }}
@@ -99,7 +99,7 @@ jobs:
           printf 'org.gradle.daemon=false\norg.gradle.caching=false\n' >> ~/.gradle/gradle.properties
           flutter pub get --enforce-lockfile
           flutter build apk --debug
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         id: analyze
         with:
           category: /language:${{ matrix.language }}
@@ -163,7 +163,7 @@ jobs:
           # 0 = clean, 1 = vulnerabilities found (judged below); anything else is a scanner error.
           [ "$rc" -le 1 ] || { echo "::error::osv-scanner failed (exit $rc)"; exit "$rc"; }
           python3 scripts/osv_gate.py osv.json
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('osv.sarif') != ''
         with:
           sarif_file: osv.sarif
@@ -200,7 +200,7 @@ jobs:
             14) echo "::error::zizmor found a High finding (see annotations)"; exit 1 ;;
             *) echo "::error::zizmor failed (exit $rc)"; exit "$rc" ;;
           esac
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('zizmor.sarif') != ''
         with:
           sarif_file: zizmor.sarif
