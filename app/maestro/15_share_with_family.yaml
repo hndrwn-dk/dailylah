@@ -8,7 +8,6 @@ name: 15 Share with family
     stopApp: true
     permissions:
       notifications: deny
-- startRecording: 15_share_with_family
 - tapOn: "(?s)More.*"
 - scrollUntilVisible:
     element: "(?s)Share with family.*"
@@ -33,4 +32,3 @@ name: 15 Share with family
     element: "(?s).*Import from a family member.*"
     direction: DOWN
     timeout: 30000
-- stopRecording

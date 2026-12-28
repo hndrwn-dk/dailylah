@@ -7,7 +7,6 @@ name: 06 Location denied then allowed
     permissions:
       location: deny
       notifications: deny
-- startRecording: 06_location
 - tapOn: "(?s)Nearby.*"
 - tapOn: "(?s)Use my current location"
 # Android may ask again; say no.
@@ -43,4 +42,3 @@ name: 06 Location denied then allowed
     visible: "(?s).*Buses near here.*"
     timeout: 30000
 - assertNotVisible: "(?s).*Location permission denied.*"
-- stopRecording

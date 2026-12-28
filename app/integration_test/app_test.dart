@@ -88,8 +88,13 @@ void main() {
     await tester.ensureVisible(find.text(s.copyCode));
     await tester.pump();
     await tester.tap(find.text(s.copyCode));
-    await tester.pump(const Duration(seconds: 1));
-    final code = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    // Android gives the clipboard only to the app whose window has focus, which can come a moment
+    // late on a busy emulator: read until the code is there, for at most 10 seconds.
+    var code = '';
+    for (var i = 0; i < 20 && code.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+      code = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    }
     expect(code, startsWith('DL1:'));
 
     // The receiver: a phone with only its own home takes the school from the code.
