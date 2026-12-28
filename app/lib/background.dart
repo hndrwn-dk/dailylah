@@ -128,7 +128,6 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   final log = AlertLog(await SharedPreferences.getInstance());
   final day = dayKey(now);
   final kind = cardFor(now, fav);
-  final quiet = isQuietHour(now);
   final repo = bundles ?? BundleRepository();
   // Public and school holidays, loaded once for every check below.
   var off = const DaysOff();
@@ -155,6 +154,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   // midnight it may belong to the day before or after, so the trip alerts read the card and the day
   // at [tripAt], and log under the day it leaves on (one alert, not one on each side of midnight).
   final due = dueTrip(fav, now, off);
+  // Asleep after a night at work: quiet too, but not about to leave.
+  final resting = fav.restQuiet && due == null && restsAfterShift(fav, now, off);
+  final quiet = isQuietHour(now) || resting;
   final tripAt = due?.at ?? now;
   final tripKind = due?.kind ?? kind;
   final trip = dayEnds(tripKind, fav, tripAt, off);
@@ -351,7 +353,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
 
   // Weekly digest: Sunday evening, once a week, only when there is something to say.
   await guard(() async {
-    if (!fav.digestAlerts || !inDigestWindow(now) || await log.alreadySent('digest:$day')) return;
+    if (!fav.digestAlerts || resting || !inDigestWindow(now) || await log.alreadySent('digest:$day')) return;
     final hawkersRaw = await repo.load('hawkers');
     final dengueRaw = await repo.load('dengue');
     final aroundRaw = await repo.load('around');
@@ -408,7 +410,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
 
   // Favourite hawker closed tomorrow: in the evening, once per hawker per day.
   await guard(() async {
-    if (!fav.hawkerAlerts || fav.hawkers.isEmpty || now.hour < 18 || now.hour >= 22) return;
+    if (!fav.hawkerAlerts || fav.hawkers.isEmpty || now.hour < 18 || now.hour >= 22 || resting) return;
     final raw = await repo.load('hawkers');
     if (raw is! List) return;
     final tomorrow = dateOnly(now).add(const Duration(days: 1));
@@ -464,7 +466,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     }
   });
 
-  // High heat stress or lightning near school (or home) during the day.
+  // High heat stress, haze or lightning near school (or home) during the day. Read while the rider rests
+  // after a night shift too: no alert then, but the home screen widget still shows it.
   await guard(() async {
     if (!fav.heatAlerts || now.hour < 7 || now.hour >= 19) return;
     // School while there is class; otherwise home (weekends, school holidays).
@@ -474,7 +477,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final place = s.placeLabel(p.kind.name);
     wbgtBody = await api.weather('wbgt');
     final heat = heatStressNear(wbgtBody!, p.lat, p.lng);
-    if (isHighHeat(heat) && !await log.alreadySent('heat:$day')) {
+    if (!resting && isHighHeat(heat) && !await log.alreadySent('heat:$day')) {
       // UV for the second pill: one more public reading, only now that the alert shows.
       int? uv;
       try {
@@ -488,7 +491,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     psiBody = await api.weather('psi');
     pm25Body = await api.weather('pm25');
     final air = airNear(psiBody, pm25Body, p.lat, p.lng);
-    if (air != null && air.level.index >= AirLevel.unhealthy.index) {
+    if (!resting && air != null && air.level.index >= AirLevel.unhealthy.index) {
       final id = 'haze:$day:${air.level.name}';
       if (!await log.alreadySent(id)) {
         await showNote(hazeNote(s, air), s: s);
@@ -496,7 +499,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       }
     }
     lightningBody = await api.weather('lightning');
-    if (lightningNear(lightningBody!, p.lat, p.lng)) {
+    if (!resting && lightningNear(lightningBody!, p.lat, p.lng)) {
       final id = 'lightning:$day:${now.hour}';
       if (!await log.alreadySent(id)) {
         await showNote(lightningNote(s, place: place), s: s);

@@ -649,6 +649,50 @@ void main() {
       expect(sent(), [1, 2, 9]);
     });
 
+    test('after a night shift: nothing while asleep, MRT told once awake, own trips and saved places still come', () async {
+      final fav = shift(const TimeOfDayHM(20, 0), const TimeOfDayHM(8, 0));
+      final work = fav.places[PlaceKind.work]!;
+      await _withFavorites(fav);
+      await pass(21, 7, 50);
+      expect(sent(), contains(26));
+      SharedPreferences.setMockInitialValues({});
+      await _withFavorites(fav);
+      for (final h in [9, 11, 16]) {
+        await pass(21, h, 30);
+        expect(sent(), isEmpty, reason: '$h:30');
+      }
+      await pass(21, 17, 5);
+      expect(sent(), [1]);
+      await pass(21, 19, 50);
+      expect(sent(), contains(9));
+      // Heat and lightning wait too; with the switch off, or after a day at home, they do not.
+      DateTime noon(int day) => DateTime(2026, 10, day, 11, 30);
+      await _withFavorites(fav);
+      resetWidgetCache();
+      widgetSaved.clear();
+      await runChecks(HotApi(), noon(21), bundles: FileBundles());
+      expect(sent(), isEmpty);
+      // Quiet, not hidden: the widget still says so.
+      expect(widgetSaved['dl_alert'], contains('eat stress'));
+      await _withFavorites(fav.copyWith(restQuiet: false));
+      await runChecks(HotApi(), noon(21), bundles: FileBundles());
+      expect(sent(), contains(5));
+      await _withFavorites(fav.copyWith(dayPlan: DayPlan(day: DateTime(2026, 10, 20), kind: DayPlanKind.home)));
+      await pass(21, 11, 30);
+      expect(sent(), [1]);
+      await _withFavorites(fav.copyWith(extraPlaces: [
+        Place(
+            kind: PlaceKind.other,
+            name: 'Gym',
+            stops: work.stops,
+            addrLat: work.addrLat,
+            addrLng: work.addrLng,
+            go: const TimeOfDayHM(12, 0)),
+      ]));
+      await pass(21, 11, 50);
+      expect(sent(), [13]);
+    });
+
     test('an early start: rain before 06:00; a saved place at the time set', () async {
       await _withFavorites(shift(const TimeOfDayHM(6, 15), const TimeOfDayHM(15, 0)));
       await pass(20, 5, 20, mrt: false);

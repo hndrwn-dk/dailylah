@@ -295,12 +295,47 @@ int _handover(Favorites fav, Place p, DateTime yesterday, DateTime today) {
   if (p.kind != _office(fav)?.kind) return halfway;
   final before = planOn(fav, yesterday), plan = planOn(fav, today);
   if (plan == null) return before?.shift == null ? halfway : math.max(halfway, back + shiftHomeMinutes);
-  final worked = before == null
-      ? p.days.contains(yesterday.weekday)
-      : before.kind != DayPlanKind.off && before.kind != DayPlanKind.home;
-  if (!worked) return 0;
+  if (!_goesOut(fav, p, yesterday)) return 0;
   final home = back + shiftHomeMinutes;
   return plan.kind == DayPlanKind.office ? math.max(0, math.min(home, go - 60)) : home;
+}
+
+/// The rider leaves home on [day] (a date): by its plan, else because [p] has it as a usual day.
+bool _goesOut(Favorites fav, Place p, DateTime day, [DaysOff off = const DaysOff()]) => switch (planOn(fav, day)?.kind) {
+      null => p.days.contains(day.weekday) && !off.isOff(p, day),
+      DayPlanKind.off || DayPlanKind.home => false,
+      _ => true,
+    };
+
+/// The rider sleeps after a shift at work over midnight: from [restAfter] minutes after leaving work,
+/// for [restMinutes], or until an hour before today's next trip out when that is earlier. The night
+/// itself is [isQuietHour].
+bool restsAfterShift(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
+  final p = fav.places[PlaceKind.work];
+  final today = dateOnly(now), yesterday = DateTime(now.year, now.month, now.day - 1);
+  if (p == null || !isOvernight(fav, p, yesterday) || !_goesOut(fav, p, yesterday, off)) return false;
+  final back = timesOn(fav, p, yesterday).$2.minutes;
+  var until = back + restAfter + restMinutes;
+  if (_goesOut(fav, p, today, off)) {
+    final go = timesOn(fav, p, today).$1.minutes;
+    if (go > back) {
+      until = math.min(until, go - 60);
+    } else if (planOn(fav, today)?.kind == DayPlanKind.office) {
+      return false; // Today's shift started before that night would be over: it was not worked.
+    }
+  }
+  final m = now.hour * 60 + now.minute;
+  return m >= back + restAfter && m < until;
+}
+
+const restAfter = 60, restMinutes = 8 * 60;
+
+/// Work has a shift over midnight, usual or saved: the rider may need [restsAfterShift].
+bool hasNightShift(Favorites fav) {
+  final p = fav.places[PlaceKind.work];
+  if (p == null) return false;
+  return (p.back ?? fav.leaveWork).minutes < (p.go ?? fav.leaveHome).minutes ||
+      fav.shifts.any((x) => x.back.minutes < x.go.minutes);
 }
 
 /// Work or school place in use today: work if today ([shiftDay]) is one of its days, else school.
@@ -337,9 +372,21 @@ Place? _timesPlace(Favorites fav, DateTime now) => todayPlan(fav, now)?.kind == 
   return timesOn(fav, p, day);
 }
 
+/// The plan for [day] (a date), or null for a usual day: the rider's pick ([pickedOn]), else what
+/// [Favorites.pattern] says.
+DayPlan? planOn(Favorites fav, DateTime day) => pickedOn(fav, day) ?? _patternOn(fav, day);
+
+/// The plan the round of shifts makes for [day]. Needs Work.
+DayPlan? _patternOn(Favorites fav, DateTime day) {
+  if (fav.pattern.days.isEmpty || fav.places[PlaceKind.work] == null) return null;
+  final id = fav.pattern.days[fav.pattern.indexOn(day)];
+  if (id == ShiftPattern.off) return DayPlan(day: dateOnly(day), kind: DayPlanKind.off);
+  return shiftOf(fav, id) == null ? null : DayPlan(day: dateOnly(day), kind: DayPlanKind.office, shift: id);
+}
+
 /// The plan picked for [day] (a date), or null. An office plan needs a Work or School place, and one
 /// for a [Shift] needs Work and that shift.
-DayPlan? planOn(Favorites fav, DateTime day) {
+DayPlan? pickedOn(Favorites fav, DateTime day) {
   for (final p in fav.dayPlans) {
     if (dateOnly(p.day) != dateOnly(day)) continue;
     if (p.kind != DayPlanKind.office) return p;
@@ -381,18 +428,23 @@ DayPlan? todayPlan(Favorites fav, DateTime now) => planOn(fav, _shiftFromYesterd
 /// [fav] without the plans that no longer hold (the same object when there is none to drop): one is
 /// kept on the phone only until its day is over. Yesterday's stays while its shift counts
 /// ([todayPlan]), or while the usual shift it took the place of would (a night off must not turn back
-/// into a night at work), and for the first hour of the day, when a trip home may still be due
-/// ([dueTrip]).
+/// into a night at work), while the rider sleeps after either ([restsAfterShift]), and for the first
+/// hour of the day, when a trip home may still be due ([dueTrip]).
 Favorites withoutStalePlan(Favorites fav, DateTime now) {
   final today = dateOnly(now);
   final current = todayPlan(fav, now);
   final yesterday = DateTime(now.year, now.month, now.day - 1);
   final usual = fav.copyWith(dayPlans: [for (final p in fav.dayPlans) if (p.day != yesterday) p]);
-  final first = now.hour == 0 || _shiftFromYesterday(usual, now) != null ? yesterday : today;
+  final first = now.hour == 0 ||
+          _shiftFromYesterday(usual, now) != null ||
+          restsAfterShift(fav, now) ||
+          restsAfterShift(usual, now)
+      ? yesterday
+      : today;
   final last = DateTime(now.year, now.month, now.day + DayPlan.daysAhead);
   final keep = [
     for (final p in fav.dayPlans)
-      if (identical(p, current) || (!p.day.isBefore(first) && !p.day.isAfter(last) && planOn(fav, p.day) != null)) p,
+      if (identical(p, current) || (!p.day.isBefore(first) && !p.day.isAfter(last) && pickedOn(fav, p.day) != null)) p,
   ];
   return keep.length == fav.dayPlans.length ? fav : fav.copyWith(dayPlans: keep);
 }

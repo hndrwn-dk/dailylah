@@ -115,7 +115,11 @@ feature, screen, provider or rule moves, appears or goes away.
   Shifts: `Shift` (id, name, go, back) in `Favorites.shifts` (JSON `sh`, at most `maxShifts`, not in the share code), edited under
   Work in Setup (`_Shifts`, `ShiftSheet`); an office plan names one (`DayPlan.shift`), the sheet lists them in place of Work, and
   `DayPlanKind.off` is a day off. Read the times of a day only through `timesOn` or `commuteTimes`, never `Place.go`/`back`: two
-  days in a row may differ, and `shiftDay` (`_handover`) alone decides when last night's shift gives way to today's. Also here:
+  days in a row may differ, and `shiftDay` (`_handover`) alone decides when last night's shift gives way to today's.
+  Pattern: `ShiftPattern` in `Favorites.pattern` (JSON `pt`, `PatternSheet` in Setup) plans every day without a pick. `planOn` is
+  the pick or the pattern; `pickedOn` only the rider's own pick (what is marked as changed, saved and dropped). `restsAfterShift`
+  is the quiet time after a night at work (switch `restQuiet`, shown on More when `hasNightShift`); in the background pass `resting`
+  holds back every alert except the rider's own trips, parking, lunch and saved places; the widget still shows them. Also here:
   `dayPlace` (the planned place, else `commutePlace`; null at home), `workingFromHome` and `dayEnds` (the day's trip as
   two `Place`s: home to that place in the morning, back in the evening), which Today, the hero weather, `todayAlerts`,
   the widget (`widgetTrip`, `placeShortName`), lunch (`lunchPlace`) and the background pass read instead of

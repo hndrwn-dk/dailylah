@@ -177,6 +177,8 @@ final Map<String, Widget Function()> _pages = {
   'Day plan': () => const Scaffold(body: DayPlanSheet()),
   'Day plan (shifts)': () => const Scaffold(body: DayPlanSheet()),
   'Setup (shifts)': () => const SetupPage(),
+  'Pattern (shifts)': () => const Scaffold(body: PatternSheet()),
+  'More (shifts)': () => const MorePage(),
   'Shift (shifts)': () => Scaffold(body: ShiftSheet(shift: _shifts.last)),
   'Several stops': () => StopsPage(day: dateOnly(tuesdayMorning)),
   'Several stops (empty)': () => StopsPage(day: dateOnly(tuesdayMorning)),
@@ -532,6 +534,7 @@ void main() {
               : entry.key.contains('(shifts)')
                   ? householdFavorites.copyWith(
                       shifts: _shifts,
+                      pattern: const ShiftPattern(days: [1, 1, 2, 2, 0, -1]),
                       dayPlan: DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.office, shift: 2))
               : entry.key == 'Day plan'
                   ? householdFavorites.copyWith(dayPlans: [

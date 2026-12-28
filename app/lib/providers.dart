@@ -55,11 +55,15 @@ class FavoritesNotifier extends Notifier<Favorites> {
             shifts: known ? [for (final x in f.shifts) x.id == shift.id ? shift : x] : [...f.shifts, shift]);
       });
 
-  /// Days planned for it go back to the usual day.
+  /// Days planned for it, or that are its in the pattern, go back to the usual day.
   Future<void> removeShift(int id) => update((f) => f.copyWith(
         shifts: [for (final x in f.shifts) if (x.id != id) x],
         dayPlans: [for (final p in f.dayPlans) if (p.shift != id) p],
+        pattern: f.shifts.any((x) => x.id != id) ? f.pattern.without(id) : const ShiftPattern(),
       ));
+
+  /// The round of shifts that repeats; one without days takes it away.
+  Future<void> setPattern(ShiftPattern pattern) => update((f) => f.copyWith(pattern: pattern));
 
   /// Back to the usual [day] (a date).
   Future<void> clearDayPlan(DateTime day) =>
@@ -68,7 +72,7 @@ class FavoritesNotifier extends Notifier<Favorites> {
   /// [done] of today's stops are finished ("Done at ...", or back one). The number is given, not
   /// added, so a double tap never skips a stop.
   Future<void> setStopsDone(int done) =>
-      update((f) => switch (todayPlan(f, ref.read(clockProvider).value ?? DateTime.now())) {
+      update((f) => switch (dayStops(f, ref.read(clockProvider).value ?? DateTime.now())) {
             final p? => f.copyWith(dayPlan: p.withDone(done)),
             null => f,
           });

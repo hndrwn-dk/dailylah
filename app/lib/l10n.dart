@@ -730,6 +730,20 @@ class S {
   String get shiftNextDay => 'You leave work the next day.';
   String get shiftSameTime => 'Pick two different times.';
   String get shiftRemove => 'Remove this shift';
+  String get shiftInPattern =>
+      'This shift is in your pattern. If you remove it, its days go back to your usual work times.';
+  // The round of shifts that repeats.
+  String get patternStart => 'My shifts repeat';
+  String get patternTitle => 'My pattern';
+  String patternSub(int days, int today) => days == 1 ? 'The same every day' : '$days days · today is day $today';
+  String get patternHelp => 'One line for each day, until it starts again. Public holidays count as normal days.';
+  String get patternShiftsSub => 'Your pattern fills in every day. To change one day, tap the top row on Today.';
+  String patternDay(int n) => 'Day $n';
+  String get patternUsual => 'Usual day';
+  String get patternAdd => 'Add a day';
+  String patternRemoveDay(int n) => 'Remove day $n';
+  String get patternToday => 'Today is';
+  String get patternRemove => 'Remove the pattern';
   // Several stops in one day.
   String get stopsTitle => 'Several stops';
   String stopsTitleOn(String day) => 'Several stops on $day';
@@ -1180,6 +1194,9 @@ class S {
   String get alertMrtSub => 'On my lines';
   String get alertRain => 'Rain before I leave';
   String get alertRainSub => 'At most 3 a day, none 10 pm–6 am except before your trip';
+  String get alertRest => 'Quiet after a night shift';
+  String get alertRestSub =>
+      'For 8 hours, from 1 hour after you leave work. Heat, haze, lightning, MRT and rain alerts wait too. Alerts about your next trip still come.';
   String get alertHawker => 'Hawker closed';
   String get alertHawkerSub => 'A favourite, tomorrow';
   String get alertDengue => 'New dengue cluster';
@@ -1252,7 +1269,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Work shifts? Save your shifts under Work in Setup, then tap Today and pick one for each day, or a day off. The trip and the reminders use its times.',
+        'Shifts that repeat? Add your pattern once under Work in Setup and every day is filled in. After a night shift, alerts stay quiet for 8 hours while you sleep.',
       ];
 
   // about

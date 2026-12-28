@@ -632,7 +632,8 @@ void main() {
       expect(withoutStalePlan(f, at(2, 8)).dayPlans, hasLength(2));
       expect((todayPlan(f, at(2, 12))?.kind, planDay(f, at(2, 12)).day), (DayPlanKind.home, 2));
       expect(trip(f, at(2, 19)), none);
-      expect(withoutStalePlan(f, at(2, 12)).dayPlans.single.day, DateTime(2026, 12, 2));
+      expect(withoutStalePlan(f, at(2, 12)).dayPlans, hasLength(2), reason: 'the rest after the shift');
+      expect(withoutStalePlan(f, at(2, 17)).dayPlans.single.day, DateTime(2026, 12, 2));
       // Only the new day has a plan: the trip home from the usual shift still comes first.
       final off = night.copyWith(dayPlan: DayPlan(day: DateTime(2026, 12, 2), kind: DayPlanKind.home));
       expect(trip(off, at(2, 8)), toHome);
@@ -716,7 +717,9 @@ void main() {
           expect(kept.dayPlans, hasLength(2));
           expect(trip(kept, at(2, 8)), none);
           expect(todayPlan(kept, at(2, 8))?.day.day, 2);
-          expect(withoutStalePlan(f, at(2, 15)).dayPlans.single.day.day, 2);
+          expect(withoutStalePlan(f, at(2, 15)).dayPlans, hasLength(2), reason: 'no rest after a night off');
+          expect(restsAfterShift(withoutStalePlan(f, at(2, 15)), at(2, 15)), isFalse);
+          expect(withoutStalePlan(f, at(2, 17)).dayPlans.single.day.day, 2);
         }
       });
 
@@ -752,6 +755,105 @@ void main() {
         expect(encodeShareCode(f), encodeShareCode(f.copyWith(shifts: const [], dayPlans: const [])));
       });
 
+      // Two mornings, two nights, two days off; Tuesday 1 December is the first morning.
+      final round = roster.copyWith(
+          pattern: ShiftPattern(start: ShiftPattern.numberOf(DateTime(2026, 12)), days: const [1, 1, 3, 3, 0, 0]));
+
+      test('a pattern plans every day, round after round, over a month and a year', () {
+        String day(Favorites f, DateTime d) => planOn(f, d) == null ? '-' : shiftOn(f, d)?.name ?? planOn(f, d)!.kind.name;
+        expect([for (var d = 1; d <= 8; d++) day(round, DateTime(2026, 12, d))],
+            ['Morning', 'Morning', 'Night', 'Night', 'off', 'off', 'Morning', 'Morning']);
+        expect(day(round, DateTime(2026, 11, 30)), 'off', reason: 'the day before is the end of a round');
+        // 1 January is 31 days on: 31 % 6 = 1. 1 March 2028 is 456 days on, over a leap day: 456 % 6 = 0.
+        expect([day(round, DateTime(2027, 1, 1)), day(round, DateTime(2028, 3, 1)), day(round, DateTime(2028, 3, 2, 23, 59))],
+            ['Morning', 'Morning', 'Morning']);
+        expect(day(round, DateTime(2028, 3, 3)), 'Night');
+        expect(trip(round, at(1, 5, 30)), toWork);
+        expect(dueTrip(round, at(3, 20))?.leave, at(3, 20, 15));
+        expect(trip(round, at(5, 7, 45)), toHome, reason: 'the second night ends on a day off');
+        expect(trip(round, at(5, 10)), none);
+        expect(trip(round, at(6, 20)), none);
+        expect(dueTrip(round, at(7, 5, 30))?.leave, at(7, 6, 15));
+        final off = DaysOff(holidays: [Holiday(DateTime(2026, 12, 2), 'Holiday')]);
+        expect(trip(round, at(2, 5, 30), off), toWork);
+      });
+
+      test('a pick wins over the pattern for its day only, and is dropped after it', () {
+        final swap = on({2: null, 3: 1}, round);
+        expect(trip(swap, at(2, 5, 30)), none);
+        expect(shiftOn(swap, DateTime(2026, 12, 3))?.name, 'Morning');
+        expect(shiftOn(swap, DateTime(2026, 12, 4))?.name, 'Night');
+        expect((pickedOn(swap, DateTime(2026, 12, 3)) != null, pickedOn(swap, DateTime(2026, 12, 4))), (true, null));
+        expect(withoutStalePlan(swap, at(3, 9)).dayPlans.single.day.day, 3);
+        // A night swapped for a day off does not come back in the morning, nor as a rest.
+        final free = on({3: null}, round);
+        for (final h in [3, 7, 12, 16]) {
+          final kept = withoutStalePlan(free, at(4, h));
+          expect(kept.dayPlans, hasLength(1), reason: '$h:00');
+          expect(restsAfterShift(kept, at(4, h)), isFalse);
+          expect(trip(kept, at(4, h)), toWork);
+        }
+      });
+
+      test('a pattern is saved, kept out of the share code, and safe without its shift or Work', () {
+        Favorites read(Map<String, dynamic> j) => Favorites.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
+        final again = read(round.toJson());
+        expect(again.pattern.toJson(), round.pattern.toJson());
+        expect(encodeShareCode(round), encodeShareCode(round.copyWith(pattern: const ShiftPattern())));
+        final d = round.pattern.start;
+        expect(read({...round.toJson(), 'pt': {'d': d, 's': [1, 9, 0]}}).pattern.days, [1, -1, 0]);
+        for (final bad in ['x', 3, {'d': 'x', 's': [1]}, {'d': d, 's': ['1']}, {'d': d, 's': List.filled(29, 1)}]) {
+          final odd = read({...round.toJson(), 'pt': bad});
+          expect((odd.pattern.days.length, odd.shifts.length), (0, 4), reason: '$bad');
+        }
+        expect(read({...round.toJson(), 'sh': []}).pattern.days, isEmpty);
+        final gone = round.copyWith(
+            shifts: [for (final x in round.shifts) if (x.id != 1) x], pattern: round.pattern.without(1));
+        expect(planOn(gone, DateTime(2026, 12, 1)), isNull);
+        expect(times(gone, at(1, 19)), (1200, 480), reason: 'the usual times');
+        final noWork = round.copyWith(places: {PlaceKind.home: round.places[PlaceKind.home]!});
+        expect(planOn(noWork, DateTime(2026, 12, 5)), isNull);
+      });
+
+      test('rest after a night: from an hour after work, for 8 hours or until the next trip', () {
+        // The minutes of [d] that are a rest, as (from, to).
+        (String, String)? rest(Favorites f, int d, [DaysOff off = const DaysOff()]) {
+          String hm(int m) => '${m ~/ 60}:${'${m % 60}'.padLeft(2, '0')}';
+          final all = [for (var m = 0; m < 1440; m++) if (restsAfterShift(f, at(d, m ~/ 60, m % 60), off)) m];
+          if (all.isEmpty) return null;
+          expect(all.last - all.first, all.length - 1);
+          return (hm(all.first), hm(all.last + 1));
+        }
+
+        expect([for (var d = 1; d <= 7; d++) rest(round, d)],
+            [null, null, null, ('9:00', '17:00'), ('9:00', '17:00'), null, null]);
+        // Without shifts, the usual night: Friday's ends on Saturday, and Monday's holiday is no shift.
+        expect(rest(night, 5), ('9:00', '17:00'));
+        expect(rest(night, 7), isNull);
+        final off = DaysOff(holidays: [Holiday(DateTime(2026, 12, 1), 'Holiday')]);
+        expect(rest(night, 2, off), isNull);
+        // Home at 00:15, then free, or up for a shift at 06:15.
+        expect(rest(on({1: 4, 2: null}), 2), ('1:15', '9:15'));
+        expect(rest(on({1: 4, 2: 1}), 2), ('1:15', '5:15'));
+        expect(rest(on({1: 3, 2: 2}), 2), ('9:00', '12:15'));
+        // A usual night that was not worked: the morning shift is under way.
+        expect(rest(on({2: 1}), 2), isNull);
+        expect(rest(Favorites(places: {PlaceKind.home: night.places[PlaceKind.home]!}), 2), isNull);
+        expect((hasNightShift(night), hasNightShift(round), hasNightShift(householdFavorites)), (true, true, false));
+      });
+
+      test('the picked night is known until the rest after it is over', () {
+        final free = on({1: 3, 2: null}).copyWith(leaveHome: const TimeOfDayHM(8, 0), places: {
+          ...night.places,
+          PlaceKind.work: night.places[PlaceKind.work]!
+              .copyWith(go: const TimeOfDayHM(8, 0), back: const TimeOfDayHM(18, 0)),
+        });
+        final kept = withoutStalePlan(free, at(2, 11));
+        expect(restsAfterShift(kept, at(2, 16)), isTrue);
+        expect(trip(kept, at(2, 11)), none);
+        expect(withoutStalePlan(kept, at(2, 17)).dayPlans.single.day.day, 2);
+      });
+
       test('a new shift starts from a common one, with an id of its own', () {
         const names = ['Morning', 'Afternoon', 'Night'];
         final one = nextShift(const [], names), four = nextShift(roster.shifts, names);
@@ -769,7 +871,7 @@ void main() {
       expect(trip(wfh, at(2, 8)), none, reason: 'no trip home from an office not gone to');
       expect(withoutStalePlan(wfh, at(2, 8)).dayPlans, isNotEmpty);
       expect(trip(wfh, at(2, 14)), toWork);
-      expect(withoutStalePlan(wfh, at(2, 14)).dayPlans, isEmpty);
+      expect(withoutStalePlan(wfh, at(2, 17)).dayPlans, isEmpty);
       final away = plan(DayPlanKind.place, at(1, 15), site);
       expect(trip(away, at(1, 19)), (PlaceKind.home, PlaceKind.other));
       expect(trip(away, at(2, 8)), (PlaceKind.other, PlaceKind.home));

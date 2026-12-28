@@ -803,6 +803,101 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Saves a pattern once; Today and the planner follow it, and one day is swapped', (tester) async {
+      await applyCondition(tester, _normal);
+      final nurse = householdFavorites.copyWith(shifts: const [
+        Shift(id: 1, name: 'Morning', go: TimeOfDayHM(6, 15), back: TimeOfDayHM(15, 30)),
+        Shift(id: 2, name: 'Night', go: TimeOfDayHM(20, 15), back: TimeOfDayHM(8, 0)),
+      ]);
+      await tester.pumpWidget(pageUnder(_normal, nurse, tuesdayMorning, const SetupPage()));
+      await settle(tester);
+      final box = containerOf(tester);
+      final form = find.byType(PatternSheet);
+      Future<void> openPattern(String text) async {
+        await tester.scrollUntilVisible(find.text(text), 200, scrollable: find.byType(Scrollable).first);
+        await tapText(tester, find.byType(SetupPage), text);
+      }
+
+      Finder field(String label) => find.descendant(
+          of: form,
+          matching: find.byWidgetPredicate((w) => w is DropdownButtonFormField<int> && w.decoration.labelText == label));
+      Future<void> choose(String label, String value) async {
+        await tester.ensureVisible(field(label));
+        await tester.pump();
+        await tester.tap(field(label));
+        await settle(tester);
+        await tester.tap(find.text(value).last);
+        await settle(tester);
+      }
+
+      await openPattern(_s.patternStart);
+      await tapText(tester, form, _s.patternAdd);
+      await choose(_s.patternDay(2), 'Night');
+      await tapText(tester, form, _s.patternAdd);
+      await choose(_s.patternDay(3), _s.dayPlanDayOff);
+      await tapText(tester, form, _s.patternAdd);
+      await choose(_s.patternToday, _s.patternDay(3));
+      // The third day goes: today keeps its day.
+      await tester.ensureVisible(find.byTooltip(_s.patternRemoveDay(1)));
+      await tester.pump();
+      await tester.tap(find.byTooltip(_s.patternRemoveDay(1)));
+      await settle(tester);
+      await choose(_s.patternToday, _s.patternDay(1));
+      await tapText(tester, form, _s.save);
+      expect(box.read(favoritesProvider).pattern.days, [2, 0, 0]);
+      expect(find.text(_s.patternSub(3, 1)), findsOneWidget);
+      // Opened again it shows what was saved; the shift says that it is in use before it goes.
+      await openPattern(_s.patternTitle);
+      await choose(_s.patternDay(2), 'Morning');
+      await tapText(tester, form, _s.save);
+      expect(box.read(favoritesProvider).pattern.days, [2, 1, 0]);
+
+      final fav = box.read(favoritesProvider);
+      final day = await open(tester, fav, tuesdayMorning);
+      expect(find.text(_s.dayPlanRow(_s.shiftAt('Work', 'Night'))), findsOneWidget);
+      expect(find.text(_s.dayPlanTomorrow(_s.shiftAt('Work', 'Morning'))), findsOneWidget);
+      await tester.tap(find.byType(DayPlanRow));
+      await settle(tester);
+      expect(find.descendant(of: sheet, matching: find.text(_s.dayPlanUsual)), findsNothing);
+      await tapText(tester, sheet, 'Wed');
+      await tapText(tester, sheet, _s.dayPlanDayOff);
+      expect(planOn(day.read(favoritesProvider), DateTime(2026, 10, 21))?.kind, DayPlanKind.off);
+      await tapText(tester, sheet, _s.dayPlanUsual);
+      expect(shiftOn(day.read(favoritesProvider), DateTime(2026, 10, 21))?.name, 'Morning');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(pageUnder(_normal, fav, tuesdayMorning, const SetupPage()));
+      await settle(tester);
+      final setup = containerOf(tester);
+      await openPattern('Night');
+      expect(find.text(_s.shiftInPattern), findsOneWidget);
+      await tapText(tester, find.byType(ShiftSheet), _s.shiftRemove);
+      expect(setup.read(favoritesProvider).pattern.days, [ShiftPattern.usual, 1, 0]);
+      await openPattern('Morning');
+      await tapText(tester, find.byType(ShiftSheet), _s.shiftRemove);
+      expect(setup.read(favoritesProvider).pattern.days, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('The quiet switch after a night shift is there only for who has one', (tester) async {
+      await applyCondition(tester, _normal);
+      Future<ProviderContainer> more(Favorites fav) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(pageUnder(_normal, fav, tuesdayMorning, const MorePage()));
+        await settle(tester);
+        return containerOf(tester);
+      }
+
+      await more(householdFavorites);
+      expect(find.text(_s.alertRest, skipOffstage: false), findsNothing);
+      final box = await more(householdFavorites.copyWith(
+          shifts: const [Shift(id: 1, name: 'Night', go: TimeOfDayHM(20, 15), back: TimeOfDayHM(8, 0))]));
+      await tester.scrollUntilVisible(find.text(_s.alertRest), 200, scrollable: find.byType(Scrollable).first);
+      await tapText(tester, find.byType(MorePage), _s.alertRest);
+      expect(box.read(favoritesProvider).restQuiet, isFalse);
+      expect(Favorites.fromJson(box.read(favoritesProvider).toJson()).restQuiet, isFalse);
+    });
+
     testWidgets('Picks a night for tomorrow and a day off after it; each day follows', (tester) async {
       final nurse = householdFavorites.copyWith(shifts: const [
         Shift(id: 1, name: 'Morning', go: TimeOfDayHM(6, 15), back: TimeOfDayHM(15, 30)),
