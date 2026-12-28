@@ -47,6 +47,20 @@ class FavoritesNotifier extends Notifier<Favorites> {
   /// The plan for its day, picked on Today.
   Future<void> setDayPlan(DayPlan plan) => update((f) => f.copyWith(dayPlan: plan));
 
+  /// Adds [shift], or takes the place of the one with its id.
+  Future<void> setShift(Shift shift) => update((f) {
+        final known = f.shifts.any((x) => x.id == shift.id);
+        if (!known && f.shifts.length >= Favorites.maxShifts) return f;
+        return f.copyWith(
+            shifts: known ? [for (final x in f.shifts) x.id == shift.id ? shift : x] : [...f.shifts, shift]);
+      });
+
+  /// Days planned for it go back to the usual day.
+  Future<void> removeShift(int id) => update((f) => f.copyWith(
+        shifts: [for (final x in f.shifts) if (x.id != id) x],
+        dayPlans: [for (final p in f.dayPlans) if (p.shift != id) p],
+      ));
+
   /// Back to the usual [day] (a date).
   Future<void> clearDayPlan(DateTime day) =>
       update((f) => f.copyWith(dayPlans: [for (final p in f.dayPlans) if (p.day != day) p]));

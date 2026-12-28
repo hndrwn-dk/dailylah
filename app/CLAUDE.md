@@ -111,7 +111,11 @@ feature, screen, provider or rule moves, appears or goes away.
   the day (a dot: changed; the sheet closes after a pick for today only), and the row on Today adds tomorrow's plan. `planOn`
   is the plan of a date, `planDay` the date "today" means (a shift over midnight: the day it started on until
   `shiftHomeMinutes` after it), `todayPlan` the plan that counts now (a shift's holds until that shift is over);
-  `withoutStalePlan` drops a plan from the phone once its day is over, at the next save or background pass,
+  `withoutStalePlan` drops a plan from the phone once its day is over, at the next save or background pass.
+  Shifts: `Shift` (id, name, go, back) in `Favorites.shifts` (JSON `sh`, at most `maxShifts`, not in the share code), edited under
+  Work in Setup (`_Shifts`, `ShiftSheet`); an office plan names one (`DayPlan.shift`), the sheet lists them in place of Work, and
+  `DayPlanKind.off` is a day off. Read the times of a day only through `timesOn` or `commuteTimes`, never `Place.go`/`back`: two
+  days in a row may differ, and `shiftDay` (`_handover`) alone decides when last night's shift gives way to today's. Also here:
   `dayPlace` (the planned place, else `commutePlace`; null at home), `workingFromHome` and `dayEnds` (the day's trip as
   two `Place`s: home to that place in the morning, back in the evening), which Today, the hero weather, `todayAlerts`,
   the widget (`widgetTrip`, `placeShortName`), lunch (`lunchPlace`) and the background pass read instead of

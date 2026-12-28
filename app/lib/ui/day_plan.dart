@@ -30,7 +30,7 @@ class DayPlanRow extends ConsumerWidget {
             ? s.dayPlanDayOff
             : stops != null
                 ? s.stopsCount(stops.stops.length)
-                : placeTitle(s.placeLabel, spent);
+                : _officeName(s, placeTitle(s.placeLabel, spent), shiftOf(fav, todayPlan(fav, now)?.shift));
     final picked = todayPlan(fav, now) != null;
     final row = s.dayPlanRow(what);
     final day = planDay(fav, now);
@@ -94,8 +94,13 @@ String _planName(S s, Favorites fav, DayPlan p) => switch (p.kind) {
       DayPlanKind.home => s.dayPlanHome,
       DayPlanKind.stops => s.stopsCount(p.stops.length),
       DayPlanKind.place => placeTitle(s.placeLabel, p.place!),
-      DayPlanKind.office => placeTitle(s.placeLabel, (fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school])!),
+      DayPlanKind.office => _officeName(
+          s, placeTitle(s.placeLabel, (fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school])!), shiftOf(fav, p.shift)),
+      DayPlanKind.off => s.dayPlanDayOff,
     };
+
+/// "Work", or "Work · Night" with a shift.
+String _officeName(S s, String place, Shift? shift) => shift == null ? place : s.shiftAt(place, shift.name);
 
 Future<void> showDayPlanSheet(BuildContext context) => showModalBottomSheet<void>(
       context: context,
@@ -105,7 +110,8 @@ Future<void> showDayPlanSheet(BuildContext context) => showModalBottomSheet<void
     );
 
 /// Where are you today, or on one of the next six days? The office, working from home, a saved place,
-/// a searched place, several stops, or back to the usual day. A pick is kept for its own day only
+/// a searched place, several stops, a day off, or back to the usual day. With [Favorites.shifts], one of
+/// them in place of the office. A pick is kept for its own day only
 /// ([Favorites.dayPlans]). Picking for today closes the sheet; for another day it stays, to go on
 /// with the week.
 class DayPlanSheet extends ConsumerStatefulWidget {
@@ -132,14 +138,16 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
     final ahead = day != today;
     final dayName = s.dayLong[day.weekday - 1];
     final plan = planOn(fav, day);
-    final shift = ahead
+    final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+    final shift = plan?.kind == DayPlanKind.office
+        ? office
+        : ahead
         ? [fav.places[PlaceKind.work], fav.places[PlaceKind.school]]
             .nonNulls
             .where((p) => p.days.contains(day.weekday))
             .firstOrNull
         : commutePlace(fav, now);
-    final nightWorker = shift != null && isOvernight(fav, shift);
-    final office = fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school];
+    final nightWorker = shift != null && isOvernight(fav, shift, day);
 
     // For today the sheet closes at once and the save follows: a pop after a slow save could close
     // whatever page was opened meanwhile.
@@ -148,6 +156,8 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
       if (!ahead) Navigator.of(context).pop();
       await (p == null ? notifier.clearDayPlan(day) : notifier.setDayPlan(p));
     }
+
+    final shifts = fav.places[PlaceKind.work] == null ? const <Shift>[] : fav.shifts;
 
     Widget dayChip(DateTime d) {
       final name = d == today ? s.dayPlanToday : s.dayShort[d.weekday - 1];
@@ -161,7 +171,13 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
       );
     }
 
-    Widget option({required bool on, required IconData icon, required String title, required VoidCallback onTap}) =>
+    Widget option(
+            {required bool on,
+            required IconData icon,
+            required String title,
+            String? sub,
+            String? subSpoken,
+            required VoidCallback onTap}) =>
         Panel(
           margin: const EdgeInsets.only(bottom: 12),
           color: on ? DL.mint : null,
@@ -178,7 +194,18 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
                     children: [
                       Icon(icon, color: on ? DL.ink : null),
                       const SizedBox(width: 12),
-                      Expanded(child: Text(title, style: t.titleMedium?.copyWith(color: on ? DL.ink : null))),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: t.titleMedium?.copyWith(color: on ? DL.ink : null)),
+                            if (sub != null)
+                              Text(sub,
+                                  semanticsLabel: subSpoken,
+                                  style: t.bodyMedium?.copyWith(color: on ? DL.ink : DL.muted(context))),
+                          ],
+                        ),
+                      ),
                       if (on) const Icon(Icons.check_circle, color: DL.ink),
                     ],
                   ),
@@ -207,13 +234,30 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
             style: t.bodyMedium?.copyWith(color: DL.muted(context)),
           ),
           const SizedBox(height: 14),
-          if (office != null)
+          if (shifts.isNotEmpty)
+            for (final x in shifts)
+              option(
+                on: plan?.kind == DayPlanKind.office && plan?.shift == x.id,
+                icon: Icons.work_outline,
+                title: s.shiftAt(placeTitle(s.placeLabel, office!), x.name),
+                sub: s.shiftTimes(x.go.format(), x.back.format()),
+                subSpoken: s.shiftTimesSpoken(x.go.format(), x.back.format()),
+                onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.office, shift: x.id)),
+              ),
+          // With shifts, a day at the usual times is only listed while it is the pick.
+          if (office != null && (shifts.isEmpty || (plan?.kind == DayPlanKind.office && plan?.shift == null)))
             option(
               on: plan?.kind == DayPlanKind.office,
               icon: office.kind == PlaceKind.school ? Icons.school_outlined : Icons.work_outline,
               title: placeTitle(s.placeLabel, office),
               onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.office)),
             ),
+          option(
+            on: plan?.kind == DayPlanKind.off,
+            icon: Icons.weekend_outlined,
+            title: s.dayPlanDayOff,
+            onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.off)),
+          ),
           option(
             on: plan?.kind == DayPlanKind.home,
             icon: Icons.home_work_outlined,

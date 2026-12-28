@@ -238,14 +238,41 @@ class Place {
       );
 }
 
-/// Where a day is spent, picked on Today: the office, home (working from home), another place, or
-/// several stops one after the other.
-enum DayPlanKind { office, home, place, stops }
+/// One of the rider's shifts at work: its name and usual times, saved in Setup ([Favorites.shifts]).
+/// A plan names it by [id] ([DayPlan.shift]), so a change of times also holds for days already planned.
+class Shift {
+  const Shift({required this.id, required this.name, required this.go, required this.back});
+  final int id;
+  final String name;
+
+  /// The time to leave home, and the time to leave work (earlier than [go]: the next day).
+  final TimeOfDayHM go, back;
+
+  static const maxNameLength = 20;
+
+  Map<String, dynamic> toJson() => {'i': id, 'n': name, 'g': go.toString(), 'b': back.toString()};
+
+  /// Null for anything that is not a whole shift.
+  static Shift? fromJson(Object? j) {
+    if (j case {'i': final int id, 'n': final String name, 'g': final String go, 'b': final String back}) {
+      try {
+        return Shift(id: id, name: name, go: TimeOfDayHM.parse(go), back: TimeOfDayHM.parse(back));
+      } on Object {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+/// Where a day is spent, picked on Today: the office, home (working from home), another place,
+/// several stops one after the other, or nowhere (a day off).
+enum DayPlanKind { office, home, place, stops, off }
 
 /// The plan for one day ([day], a date), up to [daysAhead] days ahead. Kept on the phone until that
 /// day is over; only the one of the day that counts is used (`todayPlan`). [place] is the plan's own copy of the place for [DayPlanKind.place].
 class DayPlan {
-  const DayPlan({required this.day, required this.kind, this.place, this.stops = const [], this.done = 0});
+  const DayPlan({required this.day, required this.kind, this.place, this.stops = const [], this.done = 0, this.shift});
   final DateTime day;
   final DayPlanKind kind;
   final Place? place;
@@ -255,6 +282,9 @@ class DayPlan {
 
   /// How many of [stops] are finished: the next one is `stops[done]`, and home once all are.
   final int done;
+
+  /// The [Shift.id] worked that day ([DayPlanKind.office] only); null: the usual times.
+  final int? shift;
 
   static const maxStops = 8;
   static const daysAhead = 6;
@@ -270,6 +300,7 @@ class DayPlan {
         if (place != null) 'p': place!.toJson(),
         if (stops.isNotEmpty) 's': [for (final p in stops) p.toJson()],
         if (done > 0) 'n': done,
+        if (shift != null) 'w': shift,
       };
 
   static Place? _place(Object? j) {
@@ -308,7 +339,13 @@ class DayPlan {
     }
     final place = _place(j['p']);
     if (kind == DayPlanKind.place && place == null) return null;
-    return DayPlan(day: date, kind: kind, place: kind == DayPlanKind.place ? place : null);
+    final shift = j['w'];
+    return DayPlan(
+      day: date,
+      kind: kind,
+      place: kind == DayPlanKind.place ? place : null,
+      shift: kind == DayPlanKind.office && shift is int ? shift : null,
+    );
   }
 }
 
@@ -372,6 +409,7 @@ class Favorites {
     this.workDays = const {1, 2, 3, 4, 5},
     this.mrtLines = const {},
     this.dayPlans = const [],
+    this.shifts = const [],
     this.wtlArea = '',
     this.wtlMode = '',
     this.wtlFlat = '',
@@ -459,6 +497,10 @@ class Favorites {
 
   /// The plans picked on Today, one a day, by day ([DayPlan]); not in the family share code.
   final List<DayPlan> dayPlans;
+
+  /// The shifts to pick from for a day at work ([Shift]); not in the family share code.
+  final List<Shift> shifts;
+  static const maxShifts = 6;
   static const maxMrtLines = 20;
 
   /// Commute and all-in cost on "Prices, rent and commute": office area picked by hand ('' = the one
@@ -504,6 +546,7 @@ class Favorites {
     Set<int>? workDays,
     Map<String, String>? mrtLines,
     List<DayPlan>? dayPlans,
+    List<Shift>? shifts,
 
     /// Takes the place of the plan of its own day; the other days keep theirs.
     DayPlan? dayPlan,
@@ -548,6 +591,7 @@ class Favorites {
             ? dayPlans ?? this.dayPlans
             : ([...(dayPlans ?? this.dayPlans).where((p) => p.day != dayPlan.day), dayPlan]
               ..sort((a, b) => a.day.compareTo(b.day))),
+        shifts: shifts ?? this.shifts,
         wtlArea: wtlArea ?? this.wtlArea,
         wtlMode: wtlMode ?? this.wtlMode,
         wtlFlat: wtlFlat ?? this.wtlFlat,
@@ -586,6 +630,7 @@ class Favorites {
         if (extraPlaces.isNotEmpty) 'extra': [for (final p in extraPlaces) p.toJson()],
         'workDays': workDays.toList()..sort(),
         if (mrtLines.isNotEmpty) 'mrtLines': mrtLines,
+        if (shifts.isNotEmpty) 'sh': [for (final x in shifts) x.toJson()],
         if (dayPlans.isNotEmpty) 'dp': [for (final p in dayPlans) p.toJson()],
         if (wtlArea.isNotEmpty) 'wtlArea': wtlArea,
         if (wtlMode.isNotEmpty) 'wtlMode': wtlMode,
@@ -642,6 +687,11 @@ class Favorites {
         for (final e in ((j['mrtLines'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}',
       },
       dayPlans: DayPlan.listFromJson(j['dp']),
+      shifts: [
+        if (j['sh'] case final List<Object?> all)
+          for (final e in all.take(maxShifts))
+            if (Shift.fromJson(e) case final x?) x,
+      ],
       wtlArea: '${j['wtlArea'] ?? ''}',
       wtlMode: '${j['wtlMode'] ?? ''}',
       wtlFlat: '${j['wtlFlat'] ?? ''}',

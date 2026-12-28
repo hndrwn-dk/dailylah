@@ -63,6 +63,11 @@ const _blockWoodlands = HdbBlock(
 );
 
 /// Woodlands is the office area itself: "In this area", no fare estimate, no best in its lines.
+const _shifts = [
+  Shift(id: 1, name: 'Morning', go: TimeOfDayHM(6, 15), back: TimeOfDayHM(15, 30)),
+  Shift(id: 2, name: 'Night, long weekend', go: TimeOfDayHM(20, 15), back: TimeOfDayHM(8, 0)),
+];
+
 final _stops = DayPlan(
   day: dateOnly(tuesdayMorning),
   kind: DayPlanKind.stops,
@@ -170,6 +175,9 @@ final Map<String, Widget Function()> _pages = {
         ),
       ),
   'Day plan': () => const Scaffold(body: DayPlanSheet()),
+  'Day plan (shifts)': () => const Scaffold(body: DayPlanSheet()),
+  'Setup (shifts)': () => const SetupPage(),
+  'Shift (shifts)': () => Scaffold(body: ShiftSheet(shift: _shifts.last)),
   'Several stops': () => StopsPage(day: dateOnly(tuesdayMorning)),
   'Several stops (empty)': () => StopsPage(day: dateOnly(tuesdayMorning)),
   'Today: several stops': () => Scaffold(
@@ -521,6 +529,10 @@ void main() {
           await applyCondition(tester, c);
           final fav = entry.key.contains('empty')
               ? const Favorites()
+              : entry.key.contains('(shifts)')
+                  ? householdFavorites.copyWith(
+                      shifts: _shifts,
+                      dayPlan: DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.office, shift: 2))
               : entry.key == 'Day plan'
                   ? householdFavorites.copyWith(dayPlans: [
                       for (var d = 20; d <= 26; d++) DayPlan(day: DateTime(2026, 10, d), kind: DayPlanKind.home),

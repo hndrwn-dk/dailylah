@@ -639,6 +639,127 @@ void main() {
       expect(trip(off, at(2, 12)), none);
     });
 
+    group('shifts:', () {
+      // Nights are the usual times (Monday to Friday); the roster is picked day by day.
+      final roster = night.copyWith(shifts: const [
+        Shift(id: 1, name: 'Morning', go: TimeOfDayHM(6, 15), back: TimeOfDayHM(15, 30)),
+        Shift(id: 2, name: 'Afternoon', go: TimeOfDayHM(13, 15), back: TimeOfDayHM(22, 30)),
+        Shift(id: 3, name: 'Night', go: TimeOfDayHM(20, 15), back: TimeOfDayHM(8, 0)),
+        Shift(id: 4, name: 'Late', go: TimeOfDayHM(15, 0), back: TimeOfDayHM(0, 15)),
+      ]);
+      Favorites on(Map<int, int?> days, [Favorites? base]) => (base ?? roster).copyWith(dayPlans: [
+            for (final MapEntry(key: d, value: id) in days.entries)
+              DayPlan(
+                  day: DateTime(2026, 12, d), kind: id == null ? DayPlanKind.off : DayPlanKind.office, shift: id),
+          ]);
+      (int, int) times(Favorites f, DateTime t) {
+        final (go, back) = commuteTimes(f, t);
+        return (go.minutes, back.minutes);
+      }
+
+      test('each day has the times of its shift, from the first trip to the last', () {
+        final f = on({1: 1, 2: 2, 3: 3, 4: null});
+        expect(trip(f, at(1, 5, 30)), toWork);
+        expect(times(f, at(1, 5, 30)), (375, 930));
+        expect(trip(f, at(1, 15)), toHome);
+        expect(dueTrip(f, at(1, 6))?.leave, at(1, 6, 15));
+        expect(dueTrip(f, at(1, 15, 30))?.leave, at(1, 15, 30));
+        expect(trip(f, at(2, 12, 30)), toWork);
+        expect(dueTrip(f, at(2, 6)), isNull, reason: 'the morning shift was yesterday');
+        expect(dueTrip(f, at(2, 22, 30))?.leave, at(2, 22, 30));
+        expect(trip(f, at(3, 8)), toWork, reason: 'no trip home: the night starts this evening');
+        expect(dueTrip(f, at(3, 8)), isNull);
+        expect(dueTrip(f, at(3, 20))?.leave, at(3, 20, 15));
+        expect(trip(f, at(4, 7, 45)), toHome);
+        expect(dueTrip(f, at(4, 7, 45))?.leave, at(4, 8));
+        expect(trip(f, at(4, 10)), none, reason: 'the day off starts after the trip home');
+        expect(trip(f, at(4, 20)), none);
+        expect(trip(f, at(5, 8)), none, reason: 'a day off has no shift to come home from');
+      });
+
+      test('a night, then the next shift: home first, then the new times', () {
+        final f = on({1: 3, 2: 2, 3: 1});
+        expect(trip(f, at(2, 9, 59)), toHome);
+        expect(trip(f, at(2, 10)), toWork);
+        expect(times(f, at(2, 12)), (795, 1350));
+        expect(planDay(f, at(2, 9)), DateTime(2026, 12, 1));
+        expect(planDay(f, at(2, 10)), DateTime(2026, 12, 2));
+        expect(dueTrip(f, at(3, 5, 30))?.leave, at(3, 6, 15));
+        // Home after midnight, then an early start.
+        final late = on({1: 4, 2: 1});
+        expect(dueTrip(late, at(1, 23, 45))?.leave, at(2, 0, 15));
+        expect(dueTrip(late, at(2, 0, 30))?.leave, at(2, 0, 15));
+        expect(dueTrip(late, at(2, 5, 30))?.leave, at(2, 6, 15));
+      });
+
+      test('an early shift is not hidden by a usual night that was not worked', () {
+        // The night before: a day off, at home, not filled in, or a day without a usual shift.
+        final home = roster.copyWith(dayPlans: [
+          DayPlan(day: DateTime(2026, 12, 1), kind: DayPlanKind.home),
+          DayPlan(day: DateTime(2026, 12, 2), kind: DayPlanKind.office, shift: 1),
+        ]);
+        for (final f in [on({1: null, 2: 1}), home, on({2: 1})]) {
+          expect(trip(f, at(2, 5, 30)), toWork);
+          expect(dueTrip(f, at(2, 5, 30))?.leave, at(2, 6, 15));
+          expect(trip(f, at(2, 15)), toHome);
+        }
+        expect(dueTrip(on({7: 1}), at(7, 5, 30))?.leave, at(7, 6, 15), reason: 'after a Sunday');
+      });
+
+      test('a night off stays one until the usual night would be over', () {
+        for (final kind in [DayPlanKind.off, DayPlanKind.home]) {
+          final f = roster.copyWith(dayPlans: [
+            DayPlan(day: DateTime(2026, 12, 1), kind: kind),
+            DayPlan(day: DateTime(2026, 12, 2), kind: DayPlanKind.home),
+          ]);
+          final kept = withoutStalePlan(f, at(2, 7));
+          expect(kept.dayPlans, hasLength(2));
+          expect(trip(kept, at(2, 8)), none);
+          expect(todayPlan(kept, at(2, 8))?.day.day, 2);
+          expect(withoutStalePlan(f, at(2, 15)).dayPlans.single.day.day, 2);
+        }
+      });
+
+      test('days without a pick are the usual days, and a picked shift counts on a holiday', () {
+        expect(trip(on({1: 1}), at(3, 19)), toWork);
+        expect(times(on({1: 1}), at(3, 19)), (1200, 480));
+        final free = roster.copyWith(places: {
+          ...roster.places,
+          PlaceKind.work: roster.places[PlaceKind.work]!.copyWith(days: const {}),
+        });
+        expect(trip(on({1: 3}, free), at(2, 8)), toHome);
+        expect(trip(on({1: 3}, free), at(2, 19)), none);
+        final off = DaysOff(holidays: [Holiday(DateTime(2026, 12, 2), 'Holiday')]);
+        expect(trip(on({2: 1}), at(2, 5, 30), off), toWork);
+        expect(holidayNote(const S(), on({2: 1}), at(2, 5, 30), off), isNull);
+        expect(holidayNote(const S(), on({2: null}), at(2, 15), off), isNotNull);
+      });
+
+      test('saved with the plans; new times hold for planned days, and a shift that is gone frees them', () {
+        final f = on({2: 1, 3: 3});
+        final read = Favorites.fromJson(jsonDecode(jsonEncode(f.toJson())) as Map<String, dynamic>);
+        expect([for (final x in read.shifts) (x.id, x.name, x.go.minutes, x.back.minutes)],
+            [for (final x in f.shifts) (x.id, x.name, x.go.minutes, x.back.minutes)]);
+        expect(shiftOn(read, DateTime(2026, 12, 3))?.name, 'Night');
+        final gone = f.copyWith(shifts: [for (final x in f.shifts) if (x.id != 1) x]);
+        expect(planOn(gone, DateTime(2026, 12, 2)), isNull);
+        expect(withoutStalePlan(gone, at(1, 12)).dayPlans.single.day.day, 3);
+        final noWork = f.copyWith(places: {PlaceKind.home: f.places[PlaceKind.home]!});
+        expect(trip(noWork, at(2, 5, 30)), none);
+        // What cannot be read never costs the rest.
+        final odd = Favorites.fromJson({...f.toJson(), 'sh': ['x', {'i': 1}, {'i': 2, 'n': 'A', 'g': 'z', 'b': '8:0'}]});
+        expect((odd.shifts.length, odd.places.length), (0, 2));
+        expect(encodeShareCode(f), encodeShareCode(f.copyWith(shifts: const [], dayPlans: const [])));
+      });
+
+      test('a new shift starts from a common one, with an id of its own', () {
+        const names = ['Morning', 'Afternoon', 'Night'];
+        final one = nextShift(const [], names), four = nextShift(roster.shifts, names);
+        expect((one.id, one.name, one.go.minutes), (1, 'Morning', 375));
+        expect((four.id, four.name), (5, ''));
+      });
+    });
+
     test('a plan for the day holds until its shift is over', () {
       Favorites plan(DayPlanKind k, DateTime day, [Place? p]) =>
           night.copyWith(dayPlan: DayPlan(day: dateOnly(day), kind: k, place: p));

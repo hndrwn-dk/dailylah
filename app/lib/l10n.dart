@@ -715,6 +715,21 @@ class S {
   String get dayPlanSubNight => 'DailyLah shows the trip and the reminders for this place, until your shift is over.';
   String get dayPlanSubAhead => 'From that morning, DailyLah shows the trip and the reminders for this place.';
   String dayPlanSubNightAhead(String day) => 'For the shift that starts on $day.';
+  // Shifts (Setup, and picked for a day).
+  String shiftAt(String place, String shift) => '$place · $shift';
+  String shiftTimes(String go, String back) => '$go → $back';
+  String shiftTimesSpoken(String go, String back) => 'Leave home $go, leave work $back';
+  String get shiftsStart => 'I work shifts';
+  String get shiftsTitle => 'My shifts';
+  String get shiftsSub => 'On Today, tap the top row to pick your shift for each day. Other days use the times above.';
+  String get shiftAdd => 'Add a shift';
+  String get shiftNew => 'New shift';
+  String get shiftEdit => 'Edit shift';
+  String get shiftName => 'Name';
+  List<String> get shiftNames => const ['Morning', 'Afternoon', 'Night'];
+  String get shiftNextDay => 'You leave work the next day.';
+  String get shiftSameTime => 'Pick two different times.';
+  String get shiftRemove => 'Remove this shift';
   // Several stops in one day.
   String get stopsTitle => 'Several stops';
   String stopsTitleOn(String day) => 'Several stops on $day';
@@ -1237,7 +1252,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Plan your week: tap Today and pick a day to say where you will be, up to six days ahead. The trip and the reminders follow on the day.',
+        'Work shifts? Save your shifts under Work in Setup, then tap Today and pick one for each day, or a day off. The trip and the reminders use its times.',
       ];
 
   // about
