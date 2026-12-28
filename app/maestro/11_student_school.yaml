@@ -8,7 +8,6 @@ name: 11 Student school by name
     stopApp: true
     permissions:
       notifications: deny
-- startRecording: 11_student_school
 - tapOn: "(?s)More.*"
 - scrollUntilVisible:
     element: "(?s).*Places, lines and times.*"
@@ -70,4 +69,3 @@ name: 11 Student school by name
 - scrollUntilVisible:
     element: "(?si).*ang mo kio (secondary|st(reet)? 22).*"
     direction: DOWN
-- stopRecording

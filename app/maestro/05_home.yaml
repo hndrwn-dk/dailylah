@@ -6,7 +6,6 @@ name: 05 Home
     stopApp: true
     permissions:
       notifications: deny
-- startRecording: 05_home
 - tapOn: "(?s)Home.*"
 - extendedWaitUntil:
     visible: "(?is).*Ang Mo Kio Av.*3.*"
@@ -29,4 +28,3 @@ name: 05 Home
 - extendedWaitUntil:
     visible: "(?is).*Ang Mo Kio Av.*3.*"
     timeout: 20000
-- stopRecording

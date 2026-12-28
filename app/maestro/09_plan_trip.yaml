@@ -12,7 +12,6 @@ name: 09 Plan a trip
     permissions:
       location: allow
       notifications: deny
-- startRecording: 09_plan_trip
 # The tab, not the "Today: Work" row of the plan for today.
 - tapOn: "(?s)Today(?!:).*"
 - scrollUntilVisible:
@@ -87,4 +86,3 @@ name: 09 Plan a trip
     direction: DOWN
     centerElement: true
     timeout: 30000
-- stopRecording

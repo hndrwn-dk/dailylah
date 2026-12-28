@@ -6,7 +6,6 @@ name: 07 More and appearance
     stopApp: true
     permissions:
       notifications: deny
-- startRecording: 07_more
 - tapOn: "(?s)More.*"
 # Centred, so the tap does not land under the floating tab bar.
 - scrollUntilVisible:
@@ -38,4 +37,3 @@ name: 07 More and appearance
 - extendedWaitUntil:
     visible: "(?s)Appearance.*Follow my phone.*"
     timeout: 10000
-- stopRecording

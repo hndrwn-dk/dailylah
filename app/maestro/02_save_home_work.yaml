@@ -6,7 +6,6 @@ name: 02 Save home and work
     stopApp: true
     permissions:
       notifications: deny
-- startRecording: 02_save_home_work
 - extendedWaitUntil:
     visible: "(?s)More.*"
     timeout: 30000
@@ -60,4 +59,3 @@ name: 02 Save home and work
 - scrollUntilVisible:
     element: "(?s).*Singapore 310201.*"
     direction: DOWN
-- stopRecording

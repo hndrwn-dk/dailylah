@@ -8,7 +8,6 @@ name: 12 Senior largest text
     stopApp: true
     permissions:
       all: deny
-- startRecording: 12_senior_large_text
 - extendedWaitUntil:
     visible: "(?s)Today.*"
     timeout: 30000
@@ -48,4 +47,3 @@ name: 12 Senior largest text
     direction: DOWN
     centerElement: true
     timeout: 60000
-- stopRecording

@@ -214,7 +214,10 @@ order (01 sets up the household the others use) and stops at the first failure.
   reason; failing twice fails the job, which still blocks the Play upload. Read the warnings:
   a flaky flow can also be a real bug that shows only sometimes.
 - The job summary lists each flow per attempt. The artifact `maestro-results` keeps the reports,
-  debug output, videos, screenshots and error logcat of every failed attempt for 14 days.
+  debug output, one video (`video.mp4`), screenshots and error logcat of every failed attempt for 14 days.
+  The script makes the video, not the flows: do not use `startRecording`/`stopRecording` in a flow.
+  Maestro fails a flow when it cannot fetch its video, also with `optional: true`; here a missing
+  video is only a warning.
 - The flows use the live API and live data (LTA bus arrivals, OneMap search, weather). If they
   stay flaky, pull request runs could point the app at a fixture server built from
   `contracts/v1/`; releases keep the live API.

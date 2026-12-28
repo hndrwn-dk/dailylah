@@ -77,6 +77,41 @@ warm_api() {
   echo "::warning::$API/health did not answer within 90 s; the flows may wait for a cold start."
 }
 
+# One video of the whole attempt, made here and not by the flows: Maestro's stopRecording fails the
+# flow when it cannot fetch the file. Nothing in these two functions can fail or hold up a run.
+VIDEO=/sdcard/dailylah-maestro.mp4
+RECORDER=""
+start_video() {
+  timeout 10 "${ADB[@]}" shell rm -f "$VIDEO" >/dev/null 2>&1 || true
+  # No time limit needs Android 14 or later (the emulator here runs 15).
+  "${ADB[@]}" shell screenrecord --time-limit 0 --bit-rate 100000 "$VIDEO" </dev/null >/dev/null 2>&1 &
+  RECORDER=$!
+}
+
+# stop_video DIR: ends the recording, waits for the file to be finished and fetches it into DIR.
+stop_video() {
+  [ -n "$RECORDER" ] || return 0
+  timeout 10 "${ADB[@]}" shell pkill -INT screenrecord >/dev/null 2>&1 || true
+  for _ in $(seq 1 15); do
+    kill -0 "$RECORDER" 2>/dev/null || break
+    sleep 1
+  done
+  kill "$RECORDER" 2>/dev/null || true
+  wait "$RECORDER" 2>/dev/null || true
+  RECORDER=""
+  timeout 60 "${ADB[@]}" pull "$VIDEO" "$1/video.mp4" >/dev/null 2>&1 \
+    || echo "::warning title=Maestro video::No video of this attempt; the flows are not affected."
+  return 0
+}
+
+# attempt N: run_attempt with its video; the result is that of the flows alone.
+attempt() {
+  local result=0
+  run_attempt "$1" || result=$?
+  stop_video "$OUT/attempt-$1"
+  return "$result"
+}
+
 # run_attempt N: fresh install, then every flow in order. Results go to $OUT/attempt-N.
 run_attempt() {
   local dir="$OUT/attempt-$1"
@@ -86,10 +121,11 @@ run_attempt() {
   # (no trains, buses stopped) in the Singapore afternoon.
   "${ADB[@]}" shell cmd alarm set-timezone Asia/Singapore >/dev/null 2>&1 \
     || echo "::warning::Could not set the emulator to Singapore time; flows run on its default zone."
+  start_video
   "${ADB[@]}" uninstall "$PKG" >/dev/null 2>&1 || true
   "${ADB[@]}" install "$APK" >/dev/null
   "${ADB[@]}" logcat -c 2>/dev/null || true
-  # Screenshots and recordings go to --test-output-dir (Maestro 2 ignores the working directory).
+  # Screenshots go to --test-output-dir (Maestro 2 ignores the working directory).
   "${ADB[@]}" shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
   (cd "$dir" && maestro --device "$DEVICE" test --config "$ROOT/app/maestro/config.yaml" \
     "$ROOT/app/maestro" --format junit --output "$dir/report.xml" --debug-output "$dir/debug" \
@@ -287,7 +323,7 @@ warm_api
 
 # "|| rc=$?" keeps the ERR trap quiet: a failed first attempt is not yet a job failure.
 rc=0
-run_attempt 1 || rc=$?
+attempt 1 || rc=$?
 echo "- Attempt 1:" >> "$SUMMARY"
 flow_lines 1 | sed 's/^/  /' >> "$SUMMARY"
 
@@ -298,7 +334,7 @@ if [ "$rc" -ne 0 ]; then
   echo "Attempt 1 failed ($first); running all flows once more."
   warm_api
   rc=0
-  run_attempt 2 || rc=$?
+  attempt 2 || rc=$?
   echo "- Attempt 2:" >> "$SUMMARY"
   flow_lines 2 | sed 's/^/  /' >> "$SUMMARY"
   if [ "$rc" -eq 0 ]; then

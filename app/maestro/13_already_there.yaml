@@ -14,7 +14,6 @@ name: 13 Already there
     permissions:
       location: allow
       notifications: deny
-- startRecording: 13_already_there
 - extendedWaitUntil:
     visible: "(?s)Today.*"
     timeout: 30000
@@ -56,4 +55,3 @@ name: 13 Already there
           element: "(?s).*Have a good day at work.*"
           direction: DOWN
           timeout: 45000
-- stopRecording

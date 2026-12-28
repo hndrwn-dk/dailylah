@@ -6,7 +6,6 @@ name: 01 Onboarding
     clearState: true
     permissions:
       all: deny
-- startRecording: 01_onboarding
 - extendedWaitUntil:
     visible: "(?s).*Welcome to.*"
     timeout: 30000
@@ -33,4 +32,3 @@ name: 01 Onboarding
     visible: "(?s)Today.*"
     timeout: 30000
 - assertNotVisible: "(?s).*Welcome to.*"
-- stopRecording
