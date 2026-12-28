@@ -668,8 +668,12 @@ void main() {
       // Heat and lightning wait too; with the switch off, or after a day at home, they do not.
       DateTime noon(int day) => DateTime(2026, 10, day, 11, 30);
       await _withFavorites(fav);
+      resetWidgetCache();
+      widgetSaved.clear();
       await runChecks(HotApi(), noon(21), bundles: FileBundles());
       expect(sent(), isEmpty);
+      // Quiet, not hidden: the widget still says so.
+      expect(widgetSaved['dl_alert'], contains('eat stress'));
       await _withFavorites(fav.copyWith(restQuiet: false));
       await runChecks(HotApi(), noon(21), bundles: FileBundles());
       expect(sent(), contains(5));

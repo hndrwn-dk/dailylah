@@ -1196,7 +1196,7 @@ class S {
   String get alertRainSub => 'At most 3 a day, none 10 pm–6 am except before your trip';
   String get alertRest => 'Quiet after a night shift';
   String get alertRestSub =>
-      'For 8 hours, from 1 hour after you leave work. Alerts about your next trip still come.';
+      'For 8 hours, from 1 hour after you leave work. Heat, haze, lightning, MRT and rain alerts wait too. Alerts about your next trip still come.';
   String get alertHawker => 'Hawker closed';
   String get alertHawkerSub => 'A favourite, tomorrow';
   String get alertDengue => 'New dengue cluster';

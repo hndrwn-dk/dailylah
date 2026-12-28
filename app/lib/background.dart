@@ -466,9 +466,10 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     }
   });
 
-  // High heat stress or lightning near school (or home) during the day.
+  // High heat stress, haze or lightning near school (or home) during the day. Read while the rider rests
+  // after a night shift too: no alert then, but the home screen widget still shows it.
   await guard(() async {
-    if (!fav.heatAlerts || now.hour < 7 || now.hour >= 19 || resting) return;
+    if (!fav.heatAlerts || now.hour < 7 || now.hour >= 19) return;
     // School while there is class; otherwise home (weekends, school holidays).
     final schoolDay = isSchoolDay(fav, now, off);
     final p = (schoolDay ? fav.places[PlaceKind.school] : null) ?? fav.places[PlaceKind.home];
@@ -476,7 +477,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final place = s.placeLabel(p.kind.name);
     wbgtBody = await api.weather('wbgt');
     final heat = heatStressNear(wbgtBody!, p.lat, p.lng);
-    if (isHighHeat(heat) && !await log.alreadySent('heat:$day')) {
+    if (!resting && isHighHeat(heat) && !await log.alreadySent('heat:$day')) {
       // UV for the second pill: one more public reading, only now that the alert shows.
       int? uv;
       try {
@@ -490,7 +491,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     psiBody = await api.weather('psi');
     pm25Body = await api.weather('pm25');
     final air = airNear(psiBody, pm25Body, p.lat, p.lng);
-    if (air != null && air.level.index >= AirLevel.unhealthy.index) {
+    if (!resting && air != null && air.level.index >= AirLevel.unhealthy.index) {
       final id = 'haze:$day:${air.level.name}';
       if (!await log.alreadySent(id)) {
         await showNote(hazeNote(s, air), s: s);
@@ -498,7 +499,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       }
     }
     lightningBody = await api.weather('lightning');
-    if (lightningNear(lightningBody!, p.lat, p.lng)) {
+    if (!resting && lightningNear(lightningBody!, p.lat, p.lng)) {
       final id = 'lightning:$day:${now.hour}';
       if (!await log.alreadySent(id)) {
         await showNote(lightningNote(s, place: place), s: s);
