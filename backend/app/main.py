@@ -7,6 +7,7 @@ endpoint (/internal/poll) called by an Upstash QStash schedule.
 import asyncio
 import logging
 import re
+import secrets
 import time
 from contextlib import asynccontextmanager
 
@@ -17,7 +18,16 @@ from . import trip_extras as tx
 from .cache import Cache
 from .config import Settings, get_settings
 from .geoapify import Geoapify, GeoapifyError
-from .limits import Blocked, Breaker, RateGate, budget_key, client_address, client_key
+from .limits import (
+    Blocked,
+    Breaker,
+    RateGate,
+    RefusalPause,
+    Tally,
+    budget_key,
+    client_address,
+    client_key,
+)
 from .onemap import OneMap
 from .sources import (
     CEA_REG_RE,
@@ -30,8 +40,8 @@ from .sources import (
 )
 
 log = logging.getLogger("dailylah")
-STOP_RE = re.compile(r"^\d{5}$")
-POSTAL_RE = re.compile(r"^\d{6}$")
+STOP_RE = re.compile(r"[0-9]{5}")
+POSTAL_RE = re.compile(r"[0-9]{6}")
 WEATHER_KEYS = {
     "forecast": "nea:two-hr-forecast",
     "rainfall": "nea:rainfall",
@@ -80,7 +90,7 @@ async def lifespan(app: FastAPI):
     s = get_settings()
     app.state.http = httpx.AsyncClient(timeout=s.http_timeout)
     app.state.cache = Cache(s.redis_url)
-    app.state.sources = Sources(s, app.state.http)
+    app.state.sources = Sources(s, app.state.http, RefusalPause())
     app.state.onemap = OneMap(app.state.http, s.onemap_email, s.onemap_password)
     app.state.geoapify = Geoapify(app.state.http, s.geoapify_api_key)
     app.state.places_gate = RateGate(s.places_per_second)
@@ -88,6 +98,9 @@ async def lifespan(app: FastAPI):
     app.state.places_spent_day = ""  # the UTC day whose budget is used up (skips Redis)
     app.state.places_blocked = Blocked()  # clients over their share (skips Redis)
     app.state.bicycle_gate = RateGate(s.bicycle_per_second)
+    app.state.lta_gate = RateGate(s.lta_per_second)
+    app.state.lta_tally = Tally()
+    app.state.client_salt = secrets.token_hex(16)  # client counts kept in memory only
     app.state.last_poll: dict[str, float] = {}
     app.state.locks: dict[str, asyncio.Lock] = {}
     yield
@@ -114,6 +127,37 @@ def geoapify(request: Request) -> Geoapify:
     return request.app.state.geoapify
 
 
+def _client_address(request: Request) -> str:
+    return client_address(
+        request.headers.get("cf-connecting-ip"),
+        request.headers.getlist("x-forwarded-for"),
+        request.client.host if request.client else "",
+    )
+
+
+def datamall_turn(request: Request, s: Settings) -> None:
+    """May this request call LTA DataMall now? Asked only when the answer is not cached. No
+    account key (also the off switch, docs/INCIDENTS.md) or too many calls this second: 503;
+    a client over its share: 429. Counted in memory under a scrambled form of the address."""
+    if not s.lta_account_key:
+        raise HTTPException(503, "data not available")
+    state = request.app.state
+    window = s.lta_client_window
+    client = "lta:" + client_key(state.client_salt, _client_address(request), window)
+    if state.cache.incr_memory(client, window) > s.lta_client_limit:
+        _turned_away(state.lta_tally, "client share")
+        raise HTTPException(429, "too many requests", {"Retry-After": str(window)})
+    if not state.lta_gate.take():
+        _turned_away(state.lta_tally, "per second")
+        raise HTTPException(503, "live data busy")
+
+
+def _turned_away(tally: Tally, kind: str) -> None:
+    summary = tally.add(kind)
+    if summary:
+        log.warning("DataMall requests turned away since the last report: %s", summary)
+
+
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
@@ -135,17 +179,19 @@ async def train_alerts(request: Request) -> dict:
 @app.get("/v1/bus-arrival/{stop_code}")
 async def bus_arrival(
     stop_code: str,
+    request: Request,
     c: Cache = Depends(cache),
     src: Sources = Depends(sources),
     s: Settings = Depends(get_settings),
 ) -> dict:
     """On-demand, memory-cached per stop. Never polled for all ~5,000 stops."""
-    if not STOP_RE.match(stop_code):
+    if not STOP_RE.fullmatch(stop_code):
         raise HTTPException(422, "stop_code must be 5 digits")
     key = f"lta:bus:{stop_code}"
-    hit = await c.get(key)
+    hit = c.get_memory(key)  # never in Redis
     if hit is not None:
         return hit
+    datamall_turn(request, s)
     try:
         data = await src.bus_arrival(stop_code)
     except httpx.HTTPError as e:
@@ -158,18 +204,20 @@ async def bus_arrival(
 @app.get("/v1/ev/{postal}")
 async def ev_chargers(
     postal: str,
+    request: Request,
     c: Cache = Depends(cache),
     src: Sources = Depends(sources),
     s: Settings = Depends(get_settings),
 ) -> dict:
     """Live EV charger status at one car park's postal code. On demand, memory-cached for
     a couple of minutes; the list of locations comes from the daily ev.json bundle."""
-    if not POSTAL_RE.match(postal):
+    if not POSTAL_RE.fullmatch(postal):
         raise HTTPException(422, "postal must be 6 digits")
     key = f"lta:ev:{postal}"
-    hit = await c.get(key)
+    hit = c.get_memory(key)  # never in Redis
     if hit is not None:
         return hit
+    datamall_turn(request, s)
     try:
         data = compact_ev_live(await src.ev_points(postal))
     except httpx.HTTPError as e:
@@ -182,9 +230,11 @@ async def ev_chargers(
 @app.get("/v1/crowd/{line}")
 async def crowd(
     line: str,
+    request: Request,
     kind: str = "realtime",
     c: Cache = Depends(cache),
     src: Sources = Depends(sources),
+    s: Settings = Depends(get_settings),
 ) -> dict:
     """Platform crowd density per line, on demand. LTA refreshes realtime every 10 min."""
     line = line.upper()
@@ -193,9 +243,10 @@ async def crowd(
     if kind not in ("realtime", "forecast"):
         raise HTTPException(422, "kind must be realtime or forecast")
     key = f"lta:crowd:{kind}:{line}"
-    hit = await c.get(key)
+    hit = c.get_memory(key)  # never in Redis
     if hit is not None:
         return hit
+    datamall_turn(request, s)
     try:
         data = await src.crowd(line, kind)
     except httpx.HTTPError as e:
@@ -210,12 +261,18 @@ LIFTS_TTL = 600
 
 
 @app.get("/v1/lifts")
-async def lifts(c: Cache = Depends(cache), src: Sources = Depends(sources)) -> dict:
+async def lifts(
+    request: Request,
+    c: Cache = Depends(cache),
+    src: Sources = Depends(sources),
+    s: Settings = Depends(get_settings),
+) -> dict:
     """Lifts under maintenance at all MRT stations: [{"c", "n", "id", "d"}]. The whole list, so
     the app never says which station it is about. On demand, kept in memory for 10 minutes."""
     hit = c.get_memory(LIFTS_KEY)
     if hit is not None:
         return hit
+    datamall_turn(request, s)
     try:
         data = compact_lifts(await src.lift_maintenance())
     except (httpx.HTTPError, ValueError) as e:
@@ -374,12 +431,7 @@ async def places(
     if state.places_spent_day == day:
         raise HTTPException(503, "place search daily limit reached")
     window = s.places_client_window
-    address = client_address(
-        request.headers.get("cf-connecting-ip"),
-        request.headers.getlist("x-forwarded-for"),
-        request.client.host if request.client else "",
-    )
-    client = client_key(geo.api_key or "", address, window)
+    client = client_key(geo.api_key or "", _client_address(request), window)
     too_many = HTTPException(429, "too many place searches", {"Retry-After": str(window)})
     if state.places_blocked.has(client):
         raise too_many
@@ -428,7 +480,7 @@ async def agent(
     if not CEA_REG_RE.match(reg):
         raise HTTPException(422, "registration number looks like R012345A")
     key = f"cea:{reg}"
-    hit = await c.get(key)
+    hit = c.get_memory(key)  # never in Redis
     if hit is not None:
         return hit
     try:

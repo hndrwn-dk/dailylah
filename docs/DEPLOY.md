@@ -37,10 +37,13 @@ Backend env vars (see [`backend/.env.example`](../backend/.env.example)):
 | `URA_ACCESS_KEY` | URA Data Service |
 | `GEOAPIFY_API_KEY` | Geoapify dashboard (backend only, never in the app) |
 | `PLACES_DAILY_BUDGET` | Optional, default 1,900: place search calls to Geoapify per UTC day. Keep it below the key's daily cap in the Geoapify dashboard (2,000), because the daily data build uses the same key |
+| `LTA_PER_SECOND`, `LTA_CLIENT_LIMIT` | Optional, default 20 and 300: uncached DataMall requests for everyone per second, and for one client per minute |
 | `REDIS_URL` | Upstash Redis console |
 | `QSTASH_*_SIGNING_KEY` | Upstash QStash console |
 | `DATABASE_URL` | Neon console |
 | `PUBLIC_BASE_URL` | Your Render service URL |
+
+A key that may be exposed is rotated: [INCIDENTS.md](INCIDENTS.md).
 
 Never commit `.env`, API keys or keystores. In CI, the data build keys are repo secrets; the
 signing, Play and data-push keys live in their own GitHub environments (`signing`, `play`,

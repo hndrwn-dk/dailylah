@@ -1,10 +1,14 @@
-"""Guards for calls to a paid-by-credits upstream (Geoapify, /v1/places).
+"""Guards for calls to upstreams with a quota: Geoapify (/v1/places) and LTA DataMall.
 
 The Geoapify account's daily credits are shared with another app, so DailyLah keeps its own
 daily budget (counted in Redis, so it survives Render's sleep and restarts), a per-second cap
 below Geoapify's 5 requests a second, a per-client share of the budget, and a pause after
 Geoapify refuses (429 quota or rate limit, 401/403 key problem). The per-client guard answers
 429 and the others 503; either way the app then searches OneMap.
+
+Calls to DataMall made for a request have a per-second cap and a per-client share, counted in
+memory only (no Redis commands); every call to DataMall stops for a minute after it refused
+several in a row (`RefusalPause`). `Tally` puts what was turned away in the log, as counts.
 """
 
 import hashlib
@@ -128,3 +132,54 @@ class Breaker:
 
     def paused(self) -> bool:
         return self.clock() < self.until
+
+
+class RefusalPause:
+    """Pauses calls after an upstream refused [after] of them in a row (401/403: the key, 429:
+    too many). One refusal now and then is not a reason to stop; after a pause one more
+    refusal is enough to wait again."""
+
+    REFUSED = (401, 403, 429)
+
+    def __init__(
+        self, after: int = 5, seconds: float = 60, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.after = after
+        self.seconds = seconds
+        self.in_a_row = 0
+        self._breaker = Breaker(clock)
+
+    def record(self, status: int) -> bool:
+        """Note one answer. True when this one starts a pause."""
+        if status not in self.REFUSED:
+            self.in_a_row = 0
+            return False
+        self.in_a_row += 1
+        if self.in_a_row < self.after or self._breaker.paused():
+            return False
+        self._breaker.pause(self.seconds)
+        return True
+
+    def paused(self) -> bool:
+        return self._breaker.paused()
+
+
+class Tally:
+    """Counts events by kind and gives a summary at most once per [every] seconds, so a busy
+    minute is one log line. Holds kinds and numbers only, nothing about a client."""
+
+    def __init__(self, every: float = 60, clock: Callable[[], float] = time.monotonic) -> None:
+        self.every = every
+        self.clock = clock
+        self._counts: dict[str, int] = {}
+        self._next = float("-inf")
+
+    def add(self, kind: str) -> str | None:
+        self._counts[kind] = self._counts.get(kind, 0) + 1
+        now = self.clock()
+        if now < self._next:
+            return None
+        self._next = now + self.every
+        summary = ", ".join(f"{k} {n}" for k, n in sorted(self._counts.items()))
+        self._counts = {}
+        return summary
