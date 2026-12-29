@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dailylah/transit.dart';
 import 'package:flutter_test/flutter_test.dart' hide within;
 
+import 'support/harness.dart' show FakeApi;
+
 dynamic _bundle(String name) => jsonDecode(File('../web/data/$name').readAsStringSync());
 
 void main() {
@@ -139,6 +141,102 @@ void main() {
       final watch = Stopwatch()..start();
       transitOptions(net, marineParade, stEngineeringHub);
       expect(watch.elapsedMilliseconds, lessThan(1500));
+    });
+  });
+
+  group('a lift is out', () {
+    // Next to Potong Pasir station, and Raffles Place: one line and one change at Dhoby Ghaut.
+    const potongPasir = Place(kind: PlaceKind.other, addrLat: 1.3315, addrLng: 103.8690);
+    const raffles = Place(kind: PlaceKind.other, addrLat: 1.2841, addrLng: 103.8514);
+    LiftTrip? trip(Set<String> out, {Place to = raffles, String? line}) =>
+        liftTrip(potongPasir, to, out: out, stations: stations, stops: stops, routes: routes, line: line);
+
+    test('no way boards, changes or gets off at an avoided station, and trains still pass it', () {
+      expect(transitOptions(net, potongPasir, raffles).any((o) => stationsUsed(o, {'Potong Pasir'}).isNotEmpty), isTrue);
+      const avoid = {'Potong Pasir', 'Dhoby Ghaut'};
+      final ways = transitOptions(net, potongPasir, raffles, avoid: avoid);
+      expect(ways, isNotEmpty);
+      expect(ways.every((o) => stationsUsed(o, avoid).isEmpty), isTrue);
+      // Woodleigh to Raffles Place still rides through Potong Pasir.
+      const woodleigh = Place(kind: PlaceKind.other, addrLat: 1.3392, addrLng: 103.8708);
+      final through = transitOptions(net, woodleigh, raffles, avoid: const {'Potong Pasir'});
+      expect(through.any((o) => o.rides.any((r) => r.service == 'NEL' && r.fromName == 'Woodleigh')), isTrue);
+    });
+
+    test('where he gets on, changes or gets off counts; another station does not', () {
+      for (final st in ['Potong Pasir', 'Dhoby Ghaut', 'Raffles Place']) {
+        final hit = trip({st, 'Marsiling'})!;
+        expect(hit.stations, [st]);
+        expect(stationsUsed(hit.way!, {st, 'Marsiling'}), isEmpty);
+        expect(hit.extra, isNotNull);
+      }
+      expect(trip({'Boon Keng'}), isNull, reason: 'only passed');
+      expect(trip({}), isNull);
+    });
+
+    test('the line he picked for the trip decides; a walk needs no train', () {
+      // From Tampines on the Downtown Line, the East West Line station's end is still Raffles Place's.
+      const tampines = Place(kind: PlaceKind.other, addrLat: 1.35159, addrLng: 103.94503);
+      final usual = pickedMrtChoice(stations, potongPasir, raffles, null)!;
+      expect(usual.plan.board.name, 'Potong Pasir');
+      final onDtl = [
+        for (final c in mrtChoices(stations, tampines, raffles, routes: routes, stops: stops))
+          if (c.line != null) c,
+      ].first;
+      expect(pickedMrtChoice(stations, tampines, raffles, onDtl.line, routes: routes, stops: stops)!.plan.board.codes,
+          onDtl.plan.board.codes);
+      expect(pickedMrtChoice(stations, tampines, raffles, 'no such line')!.line, isNull);
+      expect(trip({'Potong Pasir'}, to: const Place(kind: PlaceKind.other, addrLat: 1.3330, addrLng: 103.8700)), isNull);
+    });
+
+    test('a disrupted line is no way around', () async {
+      final alerts = await FakeApi(disruptedLine: 'EWL').trainAlerts();
+      final hit = liftTrip(potongPasir, raffles,
+          out: const {'Potong Pasir'}, stations: stations, stops: stops, routes: routes, alerts: alerts)!;
+      expect(trip({'Potong Pasir'})!.way!.rides.map((r) => r.service), contains('EWL'));
+      expect(hit.way!.rides.map((r) => r.service), isNot(contains('EWL')));
+    });
+
+    test('without buses or any way round, the lift is still told', () {
+      final hit = liftTrip(potongPasir, raffles,
+          out: {for (final st in stations) st.name}, stations: stations, stops: const [], routes: BusRoutes.empty)!;
+      expect(hit.stations, ['Potong Pasir', 'Dhoby Ghaut', 'Raffles Place']);
+      expect((hit.way, hit.extra), (null, null));
+    });
+
+    test('ways without the station come first, then the usual one, each once', () {
+      TransitOption way(String service, String from) => TransitOption([
+            TransitLeg(
+                kind: LegKind.mrt, from: 'mrt:$from', to: 'mrt:B', fromName: from, toName: 'B', minutes: 9, service: service, stops: 2),
+          ]);
+      final ways = liftFirst([way('NEL', 'Near'), way('EWL', 'C')], [way('NEL', 'Out'), way('CCL', 'Out'), way('DTL', 'Out')]);
+      expect(ways.map((o) => o.signature), ['NEL', 'EWL', 'CCL']);
+      final usual = [way('NEL', 'Out'), way('CCL', 'Out')];
+      expect(liftFirst(const [], usual), usual, reason: 'no way without: nothing is dropped');
+    });
+
+    test('the list of a trip changes only for a rider who needs lifts', () async {
+      const ends = (1.3315, 103.8690, 1.2841, 103.8514);
+      Future<List<TransitOption>> ways(bool needs) async {
+        final box = ProviderContainer(retry: noRetry, overrides: [
+          initialFavoritesProvider.overrideWithValue(Favorites(needsLifts: needs)),
+          busStopsProvider.overrideWith((ref) async => stops),
+          busRoutesProvider.overrideWith((ref) async => routes),
+          mrtStationsProvider.overrideWith((ref) async => stations),
+          liftsProvider.overrideWithValue(const [LiftNotice(code: 'NE10', station: 'Potong Pasir')]),
+          trainAlertsProvider.overrideWith((ref) => const Stream.empty()),
+        ]);
+        addTearDown(box.dispose);
+        final sub = box.listen(tripWaysProvider(ends), (_, __) {});
+        await box.read(transitNetProvider.future);
+        await box.pump();
+        return sub.read();
+      }
+
+      final usual = await ways(false), lifts = await ways(true);
+      expect(stationsUsed(usual.first, {'Potong Pasir'}), isNotEmpty);
+      expect(stationsUsed(lifts.first, {'Potong Pasir'}), isEmpty);
+      expect(lifts.length, inInclusiveRange(2, 4));
     });
   });
 

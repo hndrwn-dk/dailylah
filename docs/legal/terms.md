@@ -1,6 +1,6 @@
 # DailyLah Terms of Service
 
-**Last updated: 27 December 2026**
+**Last updated: 29 December 2026**
 App: DailyLah (Android, package `com.tursinalabs.dailylah`)
 Published at: https://www.tursinalabs.com/dailylah/terms
 
@@ -15,7 +15,7 @@ DailyLah displays information from public sources, mainly LTA DataMall and data.
 
 More specifically:
 - **Travel times, fares and costs.** Walking, cycling and driving times are rough estimates from the distance, without traffic or waiting. Fares and parking costs marked ≈ are estimates.
-- **Lifts at MRT stations.** Lifts shown as under maintenance come from LTA and can be late or incomplete, and no end date is given. A station without a notice may still have a lift out of service. If you need a lift, check with station staff.
+- **Lifts at MRT stations.** Lifts shown as under maintenance come from LTA and can be late or incomplete, and no end date is given. A station without a notice may still have a lift out of service, so a way marked "No lift reported out", or no alert before a trip, does not mean that the way is step-free. If you need a lift, check with station staff.
 - **Home prices and rents** are past transactions from public data, not current listings, and are not financial advice. Check eligibility on hdb.gov.sg. Private home figures come from caveats lodged with URA and exclude bulk sales.
 - **Schools.** Distances are straight-line from your saved address. MOE uses its own home-to-school measurement for Primary 1 priority.
 - **Emergency places** (AEDs, hospitals, clinics, fire stations, shelters) may be out of date. In a life-threatening emergency, call 995 first.

@@ -6,7 +6,9 @@
 import 'dart:convert';
 
 import 'package:dailylah/background.dart';
+import 'package:dailylah/logic.dart' show liftNoteId;
 import 'package:dailylah/models.dart';
+import 'package:dailylah/store.dart' show HabitsStore;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,6 +153,19 @@ class _NightApi extends FakeApi {
           ],
         },
       };
+}
+
+/// [rows] of /v1/lifts (null: an answer that is no list), counting how often it is asked.
+class _LiftApi extends FakeApi {
+  _LiftApi(this.rows);
+  final List<Map<String, String>>? rows;
+  int asked = 0;
+
+  @override
+  Future<Map<String, dynamic>> lifts() async {
+    asked++;
+    return {'data': rows};
+  }
 }
 
 /// Home screen widget data saved during a test (HomeWidget.saveWidgetData).
@@ -691,6 +706,81 @@ void main() {
       ]));
       await pass(21, 11, 50);
       expect(sent(), [13]);
+    });
+
+    group('a lift out on the way', () {
+      final fav = householdFavorites.copyWith(needsLifts: true, homesAlerts: false);
+      Future<_LiftApi> at(int day, int h, int m, {List<Map<String, String>>? out}) async {
+        final api = _LiftApi(out ?? sampleLiftsOut);
+        await runChecks(api, DateTime(2026, 10, day, h, m), bundles: FileBundles());
+        return api;
+      }
+
+      Iterable<Map<Object?, Object?>> lifts() => shown.where((n) => n['id'] == liftNoteId);
+
+      test('told once in the hour before leaving, and once before the trip home', () async {
+        await _withFavorites(fav);
+        await at(20, 6, 50);
+        expect(lifts(), isEmpty, reason: 'more than an hour before 08:00');
+        await at(20, 7, 10);
+        expect(lifts().single['title'], 'Lift out at Raffles Place');
+        expect(lifts().single['body'], startsWith('Exit B Street level - Concourse. Another way: '));
+        await at(20, 7, 40);
+        expect(lifts(), hasLength(1));
+        await at(20, 17, 30);
+        expect(lifts(), hasLength(2));
+      });
+
+      test('nothing for others, after leaving, by car, on a day off, or with no lift out on the way', () async {
+        final work = fav.places[PlaceKind.work]!;
+        for (final (why, f, day, h, m, out) in [
+          ('switch off', fav.copyWith(needsLifts: false), 20, 7, 10, null),
+          ('left', fav, 20, 8, 10, null),
+          ('by car', fav.copyWith(places: {...fav.places, PlaceKind.work: work.copyWith(modes: const [TravelMode.car])}), 20, 7, 10, null),
+          ('Saturday', fav, 24, 7, 10, null),
+          ('another station', fav, 20, 7, 10, [sampleLiftsOut.last]),
+        ]) {
+          await _withFavorites(f);
+          final api = await at(day, h, m, out: out);
+          expect(lifts(), isEmpty, reason: why);
+          expect(api.asked, why == 'another station' ? 1 : 0, reason: '$why: asked for only when it can matter');
+        }
+      });
+
+      test('nothing once he has tapped I am leaving for that trip; a trip elsewhere does not count', () async {
+        await _withFavorites(fav);
+        await HabitsStore().save(Habits(tripStart: DateTime(2026, 10, 20, 7, 5), tripRoute: 'home>work'));
+        await at(20, 7, 10);
+        expect(lifts(), isEmpty);
+        await HabitsStore().save(Habits(tripStart: DateTime(2026, 10, 20, 7, 5), tripRoute: 'home>school'));
+        await at(20, 7, 20);
+        expect(lifts(), hasLength(1));
+      });
+
+      test('a list that cannot be read, or no answer, says nothing and is asked again', () async {
+        await _withFavorites(fav);
+        await runChecks(_LiftApi(null), DateTime(2026, 10, 20, 7, 10), bundles: FileBundles());
+        expect(lifts(), isEmpty);
+        await at(20, 7, 20);
+        expect(lifts(), hasLength(1));
+      });
+
+      test('a saved place with a usual time, such as a clinic, also on a day without work', () async {
+        final work = fav.places[PlaceKind.work]!;
+        await _withFavorites(fav.copyWith(extraPlaces: [
+          Place(
+              kind: PlaceKind.other,
+              name: 'Clinic',
+              addrLat: work.addrLat,
+              addrLng: work.addrLng,
+              go: const TimeOfDayHM(11, 0)),
+        ]));
+        await at(24, 9, 30);
+        expect(lifts(), isEmpty);
+        await at(24, 10, 20);
+        await at(24, 10, 50);
+        expect(lifts(), hasLength(1));
+      });
     });
 
     test('an early start: rain before 06:00; a saved place at the time set', () async {

@@ -1497,6 +1497,31 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Says she needs lifts: Today tells her which station and that ways around it come first', (tester) async {
+      await applyCondition(tester, senior);
+      await tester.pumpWidget(appUnder(senior, householdFavorites, tuesdayMorning, liftsOut: sampleLiftsOut));
+      await settle(tester);
+      final banner = find.text(_s.liftBanner(['Raffles Place'], other: true), skipOffstage: false);
+      expect(banner, findsNothing);
+      final box = containerOf(tester);
+      box.read(shellTabProvider.notifier).state = _tabs.indexOf('More');
+      await settle(tester);
+      final tile = find.widgetWithText(SettingTile, _s.needsLifts);
+      await tester.scrollUntilVisible(tile, 300, scrollable: find.byType(Scrollable).hitTestable().first);
+      await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
+      await tester.pump();
+      await expectAccessible(tester);
+      await tester.tap(tile);
+      await settle(tester);
+      expect(box.read(favoritesProvider).needsLifts, isTrue);
+      box.read(shellTabProvider.notifier).state = _tabs.indexOf('Today');
+      await settle(tester);
+      await tester.scrollUntilVisible(banner, 300, scrollable: find.byType(Scrollable).hitTestable().first);
+      expect(banner, findsOneWidget);
+      await expectAccessible(tester);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('No lift out: Today and the trip say nothing about lifts', (tester) async {
       await applyCondition(tester, _normal);
       await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));

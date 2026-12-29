@@ -499,9 +499,35 @@ final transitOptionsProvider =
 
 /// The ways with changes shown for a trip: [transitOptionsProvider] without those over an MRT line
 /// that is disrupted now. The card and I'm leaving read the same list.
+///
+/// For a rider who needs lifts, with a lift out on one of them: the ways without such a station first.
 final tripWaysProvider =
-    Provider.autoDispose.family<List<TransitOption>, (double, double, double, double)>((ref, ends) =>
-        withoutDisrupted(ref.watch(transitOptionsProvider(ends)), ref.watch(trainAlertsProvider).value));
+    Provider.autoDispose.family<List<TransitOption>, (double, double, double, double)>((ref, ends) {
+  final usual = ref.watch(transitOptionsProvider(ends)), out = ref.watch(liftStationsProvider);
+  final ways = usual.any((o) => stationsUsed(o, out).isNotEmpty)
+      ? liftFirst(ref.watch(liftFreeWaysProvider(ends)), usual)
+      : usual;
+  return withoutDisrupted(ways, ref.watch(trainAlertsProvider).value);
+});
+
+/// The stations (names) with a lift out, for a rider who needs lifts; empty for others, and while the
+/// lifts are not known.
+final liftStationsProvider = Provider.autoDispose<Set<String>>((ref) {
+  if (!ref.watch(favoritesProvider.select((f) => f.needsLifts))) return const {};
+  return liftStations(
+      ref.watch(liftsProvider) ?? const [], ref.watch(mrtStationsProvider).value ?? const []);
+});
+
+/// [transitOptionsProvider] without the stations that have a lift out.
+final liftFreeWaysProvider =
+    Provider.autoDispose.family<List<TransitOption>, (double, double, double, double)>((ref, ends) {
+  final net = ref.watch(transitNetProvider).value;
+  if (net == null) return const [];
+  final (fromLat, fromLng, toLat, toLng) = ends;
+  return transitOptions(net, Place(kind: PlaceKind.other, addrLat: fromLat, addrLng: fromLng),
+      Place(kind: PlaceKind.other, addrLat: toLat, addrLng: toLng),
+      avoid: ref.watch(liftStationsProvider));
+});
 
 /// Which way with changes is open on a trip's card (by its two ends), kept by the way's
 /// signature ("966>857") so I'm leaving follows it even when the list changed meanwhile; null:

@@ -2709,6 +2709,12 @@ MrtChoice? lineMrtChoice(List<MrtStation> stations, Place from, Place to, String
   return MrtChoice(plan: plan, ride: ride, line: line, feeder: feeder, minutes: mrtDoorMinutes(plan, ride, feeder));
 }
 
+/// The MRT way of a trip as its card shows it: on the [line] the rider picked for it, else the usual one.
+MrtChoice? pickedMrtChoice(List<MrtStation> stations, Place from, Place to, String? line,
+        {BusRoutes routes = BusRoutes.empty, List<BusStop> stops = const []}) =>
+    (line == null ? null : lineMrtChoice(stations, from, to, line, routes: routes, stops: stops)) ??
+    usualMrtChoice(stations, from, to);
+
 /// Every way to make the trip by MRT: the usual route first, then one per line (quickest
 /// first). Empty without a usual route.
 List<MrtChoice> mrtChoices(List<MrtStation> stations, Place from, Place to,
@@ -2765,6 +2771,12 @@ List<LiftNotice> liftsAt(List<LiftNotice> lifts, Iterable<String> codes) {
       if (codes.contains(l.code) && seen.add((l.id, l.where))) l,
   ];
 }
+
+/// The names of the [stations] with a lift out.
+Set<String> liftStations(List<LiftNotice> lifts, List<MrtStation> stations) => {
+      for (final st in stations)
+        if (liftsAt(lifts, st.codes).isNotEmpty) st.name,
+    };
 
 /// Lifts out by station, by name. A code the app does not know keeps LTA's own station name.
 List<({String name, List<String> codes, List<LiftNotice> lifts})> liftsByStation(
@@ -3540,6 +3552,21 @@ int _median(List<int> xs) {
 /// Key of a logged trip: "home>work" between saved home/work/school, else the names shown
 /// ("Near Bugis station>ION Orchard", see [hereName]) so History can say where a planned trip went.
 String tripRouteKey(String from, String to) => '${_routeEnd(from)}>${_routeEnd(to)}';
+
+/// Display name of a place: its own name for custom places, else the kind label.
+String placeTitle(String Function(String) placeLabel, Place p) =>
+    p.kind == PlaceKind.other && (p.name?.isNotEmpty ?? false) ? p.name! : placeLabel(p.kind.name);
+
+/// The key a picked line is saved under ([Favorites.mrtLines]). An end at the phone's position
+/// keeps the key "Here" it had before that chip was renamed, so saved picks still apply.
+String mrtRouteKey(S s, Place from, Place to) {
+  String end(Place p) => p.kind != PlaceKind.other
+      ? p.kind.name
+      : p.name == s.hereNow
+          ? 'Here'
+          : placeTitle(s.placeLabel, p);
+  return tripRouteKey(end(from), end(to));
+}
 String _routeEnd(String s) => s.replaceAll('>', '›').trim();
 
 /// The two ends of a trip key; home/work/school stay keys for [S.placeLabel].
@@ -4277,6 +4304,32 @@ bool isSchoolDay(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
         s.eventNearby(e.name, s.metres(d)),
   ];
   return (s.holidayTitle(holiday.name), lines.isEmpty ? s.holidayEnjoy : lines.join('\n'));
+}
+
+/// The trips to tell a rider who needs lifts about: the day's trip ([due]) and those to custom places,
+/// in the hour before their usual time, when they are made by bus or MRT. [id]: one alert a trip.
+List<({Place from, Place to, DateTime leave, String id})> liftTripsDue(Favorites fav, DateTime now, DueTrip? due,
+    [DaysOff off = const DaysOff()]) {
+  if (!fav.needsLifts) return const [];
+  final home = fav.places[PlaceKind.home];
+  final out = <({Place from, Place to, DateTime leave, String id})>[];
+  if (due != null && !now.isAfter(due.leave)) {
+    final (:from, :to, spent: _) = dayEnds(due.kind, fav, due.at, off);
+    if (from != null && to != null) {
+      out.add((from: from, to: to, leave: due.leave, id: 'lift:${dayKey(due.leave)}:${due.kind.name}'));
+    }
+  }
+  for (final (i, p) in fav.extraPlaces.indexed) {
+    final go = p.go;
+    if (home == null || go == null || !inRainWindow(now, go)) continue;
+    final leave = nearestTime(now, go);
+    if (!extrasForToday(fav, leave).contains(i)) continue;
+    out.add((from: home, to: p, leave: leave, id: 'lift:${dayKey(leave)}:extra:$i'));
+  }
+  return [
+    for (final t in out)
+      if ((t.from.kind == PlaceKind.home ? t.to : t.from).mode == TravelMode.transit) t,
+  ];
 }
 
 /// Custom places with a usual time that fits [now] (weekday/weekend) and whose leave window
@@ -5416,6 +5469,37 @@ RichNote betterWayNote(S s, {required String first, required String rides, requi
       link: _todayLink,
     );
 
+/// "Lift out" alert before a trip, for a rider who needs lifts ([Favorites.needsLifts]).
+const liftNoteId = 27;
+
+/// A lift is out at [stations] (names, not empty) on the MRT way of a trip that is about to start.
+/// [where]: what LTA says of it, for one station. [rides] "107 > NEL" from [start] is a way around,
+/// [extra] minutes longer; without it, whether one was looked for ([searched]).
+RichNote liftNote(S s,
+        {required List<String> stations,
+        String where = '',
+        List<String> rides = const [],
+        String start = '',
+        int? extra,
+        bool searched = true}) =>
+    RichNote(
+      id: liftNoteId,
+      title: s.liftNoteTitle(stations),
+      body: [
+        if (stations.length == 1 && where.isNotEmpty) '$where.',
+        rides.isNotEmpty
+            ? s.liftNoteWay(rides.join(' > '), start, extra)
+            : searched
+                ? s.liftNoWay
+                : s.liftAskStaff,
+      ].join(' '),
+      pills: [
+        NotePill(s.liftPill, PillTone.red),
+        if (rides.isNotEmpty) NotePill(rides.first, PillTone.board),
+      ],
+      link: _todayLink,
+    );
+
 /// Ongoing, while a bus of the running trip is watched: the bus, its minutes (or when the
 /// reading is from, once it is old), and how many stops away it is; without the bus's position,
 /// how far the rider is from the stop.
@@ -5550,6 +5634,7 @@ List<RichNote> sampleNotes(S s) => [
         busNearNote(s, service: '197', stop: s.sampleStop, to: s.placeLabel('work'), minutes: 2, load: 'SEA'),
         betterWayNote(s, first: '70', rides: '70 > 854', saved: 8),
         homeNote(s, const LeaveBy('857', 6, 2), placeName: s.sampleCustomer),
+        liftNote(s, stations: [s.sampleStation], where: s.sampleLift, rides: const ['197'], start: s.sampleStop, extra: 6),
       ])
         n.asSample(s.exampleTitle(n.title)),
     ];

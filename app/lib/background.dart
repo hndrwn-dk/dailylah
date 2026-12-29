@@ -18,6 +18,7 @@ import 'l10n.dart';
 import 'logic.dart';
 import 'models.dart';
 import 'store.dart';
+import 'transit.dart';
 
 const backgroundTask = 'dailylah-check';
 const androidWidgetName = 'DailyLahWidgetProvider';
@@ -195,6 +196,60 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     await showNote(mrtNote(s, bad, planB: planB), s: s);
     await log.markSent(id);
     if (tripId != null) await log.markSent(tripId);
+  });
+
+  // A lift out on the MRT way of a trip that starts within the hour, once a trip and only for a rider
+  // who needs lifts. The whole list is asked for, so nothing about the trip is sent.
+  await guard(() async {
+    final near = liftTripsDue(fav, now, due, off);
+    if (near.isEmpty) return;
+    // On the way already ("I'm leaving"): the trip on the screen says it.
+    final habits = await HabitsStore().load(fresh: true);
+    bool left(Place from, Place to, DateTime leave) =>
+        alreadyLeft(habits, now, TimeOfDayHM(leave.hour, leave.minute), route: dayRouteKey(s, from, to));
+    final trips = [
+      for (final t in near)
+        if (!left(t.from, t.to, t.leave) && !await log.alreadySent(t.id)) t,
+    ];
+    if (trips.isEmpty) return;
+    final body = await api.lifts();
+    await live.write('lifts', body);
+    final lifts = parseLifts(body) ?? const <LiftNotice>[];
+    if (lifts.isEmpty) return;
+    final stationsRaw = await repo.load('mrt_stations');
+    if (stationsRaw is! List) return;
+    final stations = [for (final r in stationsRaw) MrtStation.fromBundle(r as Map<String, dynamic>)];
+    final routesRaw = await repo.load('bus_routes');
+    final stopsRaw = await repo.load('bus_stops');
+    final routes = routesRaw is Map<String, dynamic> ? BusRoutes.fromBundle(routesRaw) : BusRoutes.empty;
+    final stops = [if (stopsRaw is List) for (final r in stopsRaw) BusStop.fromBundle(r as Map<String, dynamic>)];
+    final out = liftStations(lifts, stations);
+    for (final t in trips) {
+      final hit = liftTrip(t.from, t.to,
+          out: out,
+          stations: stations,
+          stops: stops,
+          routes: routes,
+          line: fav.mrtLines[mrtRouteKey(s, t.from, t.to)],
+          alerts: trainBody);
+      if (hit == null) continue;
+      final at = [
+        for (final st in stations)
+          if (st.name == hit.stations.first) ...liftsAt(lifts, st.codes),
+      ];
+      final rides = hit.way?.rides ?? const <TransitLeg>[];
+      await showNote(
+          liftNote(s,
+              stations: hit.stations,
+              where: at.firstOrNull?.where ?? '',
+              rides: [for (final r in rides) r.service!],
+              start: rides.firstOrNull?.fromName ?? '',
+              extra: hit.extra,
+              searched: stops.isNotEmpty && routes.routes.isNotEmpty),
+          s: s);
+      await log.markSent(t.id);
+      break; // One note at a time: the next trip is told on the next pass.
+    }
   });
 
   // Rain: only in the hour before the usual departure, once per window, max 3 a day.
