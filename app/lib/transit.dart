@@ -13,6 +13,19 @@ enum LegKind { walk, bus, mrt }
 /// NightRider, Nite): the routes bundle has no hours, so options never rely on them.
 bool peakOnlyService(String service) => RegExp(r'^(6[4-9]\d[A-Z]?|\d+e|NR\d+|\d+N)$').hasMatch(service);
 
+/// The direct [rides] for a trip that leaves later, without live times: the quickest first, those of
+/// [peakOnlyService] last, at most six; [only] one service when given.
+List<DirectRide> plannedRides(Map<String, DirectRide> rides, {String? only}) => ([
+      for (final r in rides.values)
+        if (only == null || r.service == only) r,
+    ]..sort((a, b) {
+        final pa = peakOnlyService(a.service) ? 1 : 0, pb = peakOnlyService(b.service) ? 1 : 0;
+        if (pa != pb) return pa - pb;
+        return a.minutes != b.minutes ? a.minutes.compareTo(b.minutes) : a.service.compareTo(b.service);
+      }))
+        .take(6)
+        .toList();
+
 /// One part of an option: a walk, a bus ride or an MRT ride.
 class TransitLeg {
   const TransitLeg({
@@ -222,11 +235,10 @@ List<(String, List<MrtStation>)> _mrtLines(List<MrtStation> stations) {
 // ---------------------------------------------------------------- the search
 
 /// Waits before a ride, in minutes: the first bus (until live arrivals replace it), a later
-/// bus after a change, an MRT train. A change between MRT lines at one station costs
+/// bus after a change ([mrtWaitMinutes] for an MRT train). A change between MRT lines at one station costs
 /// [rideTransferMinutes] instead.
 const firstBusWaitMinutes = 5;
 const busChangeWaitMinutes = 6;
-const mrtWaitMinutes = 3;
 
 /// Most rides in one option (two changes).
 const transitMaxRides = 3;
@@ -608,7 +620,6 @@ LiftTrip? liftTrip(Place from, Place to,
   final names = liftsInTheWay(choice?.plan, usual, out);
   if (names.isEmpty) return null;
   final way = withoutDisrupted(transitOptions(net, from, to, avoid: out), alerts).firstOrNull;
-  // An option counts the wait for the first train; the minutes of the MRT card do not.
-  final minutes = choice == null ? usual.first.minutes : choice.minutes == null ? null : choice.minutes! + mrtWaitMinutes;
+  final minutes = choice == null ? usual.first.minutes : choice.minutes;
   return (stations: names, way: way, extra: way == null || minutes == null ? null : way.minutes - minutes);
 }

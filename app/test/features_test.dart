@@ -1850,7 +1850,7 @@ void main() {
     await settle(tester);
     expect(find.byType(MrtLineSheet), findsOneWidget);
     expect(find.text('How do you want to go today?'), findsOneWidget);
-    expect(find.text('Nearest station'), findsOneWidget);
+    expect(find.text('Quickest way'), findsOneWidget);
     final blue = find.text('Blue line · Downtown');
     expect(blue, findsOneWidget);
 
@@ -1870,18 +1870,20 @@ void main() {
     final ride = box.read(rideProvider);
     if (ride == null) fail('No ride after tapping');
     expect(ride.ride.board.codes, ['DT32']);
-    expect(ride.ride.alight.name, 'Raffles Place');
+    // All the way on that line: no change of train to end at the East West Line's station.
+    expect(ride.ride.alight.name, 'Telok Ayer');
+    expect(ride.ride.viaIndex, isNull);
     box.read(rideProvider.notifier).stop();
     Navigator.of(tester.element(find.byType(MrtRidePage))).pop();
     await settle(tester);
 
-    // 4. Going back to the nearest station forgets the pick.
+    // 4. Going back to the quickest way forgets the pick.
     final again = find.text('Change');
     await tester.ensureVisible(again);
     await tester.pump();
     await tester.tap(again);
     await settle(tester);
-    await tester.tap(find.text('Nearest station'));
+    await tester.tap(find.text('Quickest way'));
     await settle(tester);
     expect(box.read(favoritesProvider).mrtLines, isEmpty);
     expect(find.textContaining('Today: '), findsNothing);

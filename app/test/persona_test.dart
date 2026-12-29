@@ -30,6 +30,7 @@ import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/transit.dart';
 import 'package:dailylah/ui/theme.dart';
 import 'package:dailylah/ui/trip.dart';
+import 'package:dailylah/ui/visit_plan.dart' show visitClock;
 import 'package:dailylah/ui/walk_guide.dart';
 import 'package:dailylah/ui/wake.dart';
 import 'package:dailylah/ui/widgets.dart';
@@ -726,6 +727,49 @@ void main() {
       await tapOn(tester, find.byTooltip(_s.visitClear('Customer A')));
       expect(stops().first.visitAt, isNull);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A customer in the afternoon, looked up at night: the cards are about that trip, live from an hour before',
+        (tester) async {
+      const bea = Place(
+          kind: PlaceKind.other, name: '60 Robinson Road', address: '60 Robinson Road',
+          addrLat: 1.2779, addrLng: 103.8482, visitAt: TimeOfDayHM(14, 0));
+      final plans = fav.copyWith(dayPlan: DayPlan(day: DateTime(2026, 10, 21), kind: DayPlanKind.place, place: bea));
+      Finder says(String text) => find.text(text, skipOffstage: false);
+      Finder part(String text) => find.textContaining(text, skipOffstage: false);
+
+      for (final now in [DateTime(2026, 10, 21, 1, 30), DateTime(2026, 10, 21, 8)]) {
+        await open(tester, plans, now);
+        final section = find.byType(TripSection, skipOffstage: false);
+        final trip = tester.widget<TripSection>(section);
+        final leave = trip.leavesAt!;
+        expect(leave.hour, 13);
+        final at = visitClock(leave), from = visitClock(liveFrom(leave));
+        expect(says(_s.visitEstimateLater(from)), findsOneWidget);
+        expect(says(_s.visitEstimateToday), findsNothing);
+        expect(says(_s.plannedTrip(at, from)), findsWidgets, reason: 'the bus card says which trip it is for');
+        // Nothing that is only true at this hour.
+        for (final text in [_s.busesResting, _s.noBusesNow, _s.trainsResting, _s.mrtResting, _s.mrtRunning]) {
+          expect(find.descendant(of: section, matching: says(text)), findsNothing, reason: '$now: $text');
+        }
+        expect(find.descendant(of: section, matching: find.byType(TripBusCard, skipOffstage: false)), findsWidgets);
+        expect(find.descendant(of: section, matching: says(_s.mrtDoorNote)), findsOneWidget);
+        expect(find.descendant(of: section, matching: find.byType(BusBoard, skipOffstage: false)), findsNothing);
+        // The weather is for the next two hours, and the place has its name.
+        expect(says(_s.rainLater(at)), findsOneWidget);
+        expect(says(_s.noRain), findsNothing);
+        expect(says(_s.bringUmbrella), findsNothing);
+        expect(part('60 Robinson Road  '), findsOneWidget);
+        expect(part('Place  '), findsNothing);
+        await expectAccessible(tester);
+        expect(tester.takeException(), isNull);
+      }
+
+      // Within the hour before leaving: live again.
+      await open(tester, plans, DateTime(2026, 10, 21, 13));
+      expect(tester.widget<TripSection>(find.byType(TripSection, skipOffstage: false)).leavesAt, isNull);
+      expect(part('Live times from'), findsNothing);
+      expect(says(_s.visitEstimateToday), findsOneWidget);
     });
 
     testWidgets('A customer tomorrow at a set time: the sheet says when to leave home and the way, Today repeats it',

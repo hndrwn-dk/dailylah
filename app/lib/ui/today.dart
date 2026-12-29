@@ -239,6 +239,10 @@ class TodayPage extends ConsumerWidget {
         : (savedTrip ? spent.kind.name : plannedModeKey(origin, dest));
     final tripMode = spent == null ? null : ref.watch(modeOverrideProvider)[modeKey] ?? spent.mode;
 
+    // A trip with a time to be there, more than an hour before leaving: its cards are about then, not now.
+    // Not once the rider has left for it.
+    final leavesAt = dest == null || ref.watch(habitsProvider.select((h) => h.tripStart != null)) ? null : leavesLater(watchVisits(ref, todayPlan(fav, now)), dest, now);
+
     // Under the weather: the board of a trip being timed (any day), or the planner card naming a
     // destination picked but not left for. The commute card is not shown twice.
     final habits = ref.watch(habitsProvider);
@@ -341,6 +345,7 @@ class TodayPage extends ConsumerWidget {
           modeKey: modeKey!,
           modePlace: spent!,
           weatherAbove: true,
+          leavesAt: leavesAt,
           ),
         )
       else if (wfh)
@@ -400,6 +405,7 @@ class TodayPage extends ConsumerWidget {
                       kind: kind,
                       // The rain tip for the trip's mode, while the trip shows below.
                       tripMode: commute && dest != null && resting == null ? tripMode : null,
+                      leavesAt: leavesAt,
                     ),
                 ],
               ),
@@ -442,7 +448,10 @@ IconData _alertIcon(AlertKind k) => switch (k) {
 
 /// Weather for the trip, set in large type inside the hero.
 class _HeroWeather extends ConsumerWidget {
-  const _HeroWeather({required this.origin, required this.kind, this.dest, this.tripMode});
+  const _HeroWeather({required this.origin, required this.kind, this.dest, this.tripMode, this.leavesAt});
+
+  /// When the trip leaves, while that is later than this forecast is for ([leavesLater]).
+  final DateTime? leavesAt;
   final Place origin;
 
   /// Where the shown trip goes (null: no trip today).
@@ -464,7 +473,7 @@ class _HeroWeather extends ConsumerWidget {
     // the start reads now, and the tip for the trip's mode.
     final gauge = ref.watch(rainfallProvider).value;
     final mm = gauge == null ? 0.0 : (rainfallNear(gauge, origin.lat, origin.lng)?.$2 ?? 0.0);
-    String? tipFor(bool rainy) => !rainy || tripMode == null
+    String? tipFor(bool rainy) => !rainy || tripMode == null || leavesAt != null
         ? null
         : tripAdvice(mode: tripMode!, rainy: true).map(s.rainTip).nonNulls.firstOrNull;
     // The gauge is its own reading: with no forecast to show (loading, failed, none for this
@@ -534,12 +543,15 @@ class _HeroWeather extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(rainy ? s.bringUmbrella : s.noRain,
+                    Text(
+                        leavesAt == null
+                            ? (rainy ? s.bringUmbrella : s.noRain)
+                            : (rainy ? s.rainSoon : s.noRainSoon),
                         style: t.titleLarge?.copyWith(color: DL.ink)),
                     const SizedBox(height: 6),
-                    _ForecastLine(label: s.placeLabel(origin.kind.name), f: here),
+                    _ForecastLine(label: placeTitle(s.placeLabel, origin), f: here),
                     if (there != null && destPlace != null)
-                      _ForecastLine(label: s.placeLabel(destPlace.kind.name), f: there),
+                      _ForecastLine(label: placeTitle(s.placeLabel, destPlace), f: there),
                     if (mm > 0) ...[
                       const SizedBox(height: 4),
                       Text(s.rainingNow(mm), style: t.labelLarge?.copyWith(color: DL.ink)),
@@ -547,6 +559,10 @@ class _HeroWeather extends ConsumerWidget {
                     if (tip != null) ...[
                       const SizedBox(height: 4),
                       Text(tip, style: t.bodyMedium?.copyWith(color: DL.ink)),
+                    ],
+                    if (leavesAt case final at?) ...[
+                      const SizedBox(height: 4),
+                      Text(s.rainLater(visitClock(at)), style: t.bodyMedium?.copyWith(color: DL.ink)),
                     ],
                     if (here.validText != null) ...[
                       const SizedBox(height: 4),

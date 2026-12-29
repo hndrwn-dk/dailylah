@@ -646,7 +646,7 @@ class S {
   String get mrtRouteInMaps => 'MRT route in Google Maps';
   String get mrtRunning => 'Running';
   String mrtDoor(int minutes, int stops) => '~$minutes min · ${stops == 1 ? '1 stop' : '$stops stops'}';
-  String get mrtDoorNote => 'Door to door, walks included';
+  String get mrtDoorNote => 'Door to door, with the walks and a short wait';
   String walkStep(String dist, int minutes) => 'Walk $dist · $minutes min';
   String rideStep(int stops, int minutes) => '${stops == 1 ? '1 stop' : '$stops stops'} · ~$minutes min';
   // pick a line for today
@@ -659,7 +659,7 @@ class S {
   String get bestStopsSub => 'Picked by DailyLah: the quickest door to door.';
   String stopChoiceLine(int walk, List<String> services, int stops) =>
       '$walk min walk · ${services.length == 1 ? 'Bus' : 'Buses'} ${services.join(', ')} · ${stopsTag(stops)}';
-  String get usualRoute => 'Nearest station';
+  String get usualRoute => 'Quickest way';
   String get changeChoice => 'Change';
   String boardAt(String station) => 'Board at $station';
   String lineColour(String line) => switch (line) {
@@ -874,6 +874,14 @@ class S {
   String visitTakes(int minutes, int spare) => 'About $minutes min on the way, $spare min to spare.';
   String visitEstimate(String day) => 'An estimate. On $day, Today shows the live times.';
   String get visitEstimateToday => 'An estimate. The live times are below.';
+  String get visitEstimateOnToday => 'An estimate. Today shows the live times.';
+  String visitEstimateLater(String from) => 'An estimate. Today shows live times from $from.';
+  // The cards of a trip that leaves later in the day.
+  String plannedTrip(String leave, String from) => 'For your $leave trip. Live times from $from.';
+  String get someHoursOnly => 'runs at some hours only';
+  String get noRainSoon => 'No rain in the next 2 hours';
+  String get rainSoon => 'Rain in the next 2 hours';
+  String rainLater(String leave) => 'Too early to tell for your $leave trip. Look again before you leave.';
   String get visitResting => 'Most buses and trains do not run at that hour. Check the way before you go.';
   String get visitNoHome => 'Save your home address in More to see when to leave.';
   String get visitWorking => 'Working out the way…';
@@ -1393,7 +1401,8 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Buses that take the expressway, such as 161 and 168, now show a truer travel time, so the best way to go is picked more fairly.',
+        'By MRT now shows the quickest way door to door, the same as your day plan.',
+        'For a trip later in the day, the cards are about that trip, not about buses, trains and rain right now.',
       ];
 
   // about

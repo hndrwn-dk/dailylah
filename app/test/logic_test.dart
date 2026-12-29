@@ -3276,6 +3276,61 @@ void main() {
       expect(lineMrtChoice(stations, tampines, raffles, 'EWL'), isNull); // that is the usual ride
     });
 
+    test('the usual route is the quickest door to door, not the nearest stations', () {
+      Place at(double lat, double lng) => Place(kind: PlaceKind.other, addrLat: lat, addrLng: lng);
+      final marineParade = at(1.3052, 103.9095), robinson = at(1.2808, 103.8492);
+      // Telok Ayer is nearer, but takes a change at Stevens and twice as long.
+      final c = usualMrtChoice(stations, marineParade, robinson)!;
+      expect([c.plan.board.name, c.plan.alight.name, c.plan.line], ['Marine Parade', 'Shenton Way', 'TEL']);
+      expect(c.plan.via, isNull);
+      expect(c.minutes, lessThan(30));
+      expect(c.plan.walkFromAlight, lessThanOrEqualTo(1200));
+
+      // From next to every station: never slower than any other pair of stations within the same walk.
+      List<(MrtStation, double)> near(Place p) => [
+            for (final x in stations)
+              if (distanceMeters(p.lat, p.lng, x.lat, x.lng) case final d when d <= 1200) (x, d),
+          ];
+      var compared = 0;
+      for (final st in stations) {
+        final from = at(st.lat + 0.0015, st.lng + 0.001);
+        final got = usualMrtChoice(stations, from, robinson);
+        if (got?.minutes == null) continue;
+        for (final a in near(from)) {
+          for (final b in near(robinson)) {
+            if (a.$1.name == b.$1.name) continue;
+            final other = mrtPlanBetween(stations, a.$1, a.$2, b.$1, b.$2);
+            final m = mrtDoorMinutes(other, mrtRide(stations, other), null);
+            if (m == null) continue;
+            compared++;
+            expect(got!.minutes, lessThanOrEqualTo(m), reason: '${st.name}: ${a.$1.name} to ${b.$1.name}');
+          }
+        }
+      }
+      expect(compared, greaterThan(500));
+    });
+
+    test('an LRT station by the door is kept when its way on is not known', () {
+      final lrt = stations.firstWhere((x) => x.codes.length == 1 && x.codes.first.startsWith('SE'));
+      final from = Place(kind: PlaceKind.home, addrLat: lrt.lat, addrLng: lrt.lng);
+      expect(mrtPlan(stations, from, office)!.board.name, lrt.name);
+    });
+
+    test('a trip counts as later until an hour before leaving', () {
+      const to = Place(kind: PlaceKind.other, name: 'A', addrLat: 1.28, addrLng: 103.85);
+      final leave = DateTime(2026, 10, 21, 13, 29);
+      final visits = <Visit>[
+        (stop: 0, from: home, to: to, at: DateTime(2026, 10, 21, 14), leave: leave, minutes: 26),
+      ];
+      expect(leavesLater(visits, to, DateTime(2026, 10, 21, 0, 45)), leave);
+      expect(leavesLater(visits, to, DateTime(2026, 10, 21, 12, 29)), leave);
+      expect(leavesLater(visits, to, DateTime(2026, 10, 21, 12, 30)), isNull);
+      expect(leavesLater(visits, to, DateTime(2026, 10, 21, 13, 40)), isNull);
+      expect(leavesLater(visits, office, DateTime(2026, 10, 21, 0, 45)), isNull);
+      expect(leavesLater(const [], to, DateTime(2026, 10, 21, 0, 45)), isNull);
+      expect(liveFrom(leave), DateTime(2026, 10, 21, 12, 29));
+    });
+
     test('station crowd levels and plain words', () {
       final crowd = stationCrowd({
         'data': {
@@ -3941,12 +3996,12 @@ void main() {
       expect(legs[0].minutes + legs[1].minutes + rideTransferMinutes, rideMinutesTo(r, r.stops));
     });
 
-    test('door to door adds both walks to the ride', () {
+    test('door to door adds both walks and the wait to the ride', () {
       final stations = [st('A', ['EW1'], 1.30), st('B', ['EW2'], 1.31)];
       final plan = MrtPlan(
           board: stations.first, walkToBoard: 400, alight: stations.last, walkFromAlight: 80, line: 'EWL', stops: 1);
       final r = MrtRide(stations: stations, lines: const {'EWL'});
-      expect(mrtDoorMinutes(plan, r, null), walkMinutesTo(400) + rideMinutesPerStop + walkMinutesTo(80));
+      expect(mrtDoorMinutes(plan, r, null), walkMinutesTo(400) + mrtWaitMinutes + rideMinutesPerStop + walkMinutesTo(80));
       expect(mrtDoorMinutes(plan, null, null), isNull);
     });
   });
