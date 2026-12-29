@@ -201,9 +201,15 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   // A lift out on the MRT way of a trip that starts within the hour, once a trip and only for a rider
   // who needs lifts. The whole list is asked for, so nothing about the trip is sent.
   await guard(() async {
+    final near = liftTripsDue(fav, now, due, off);
+    if (near.isEmpty) return;
+    // On the way already ("I'm leaving"): the trip on the screen says it.
+    final habits = await HabitsStore().load(fresh: true);
+    bool left(Place from, Place to, DateTime leave) =>
+        alreadyLeft(habits, now, TimeOfDayHM(leave.hour, leave.minute), route: dayRouteKey(s, from, to));
     final trips = [
-      for (final t in liftTripsDue(fav, now, due, off))
-        if (!await log.alreadySent(t.id)) t,
+      for (final t in near)
+        if (!left(t.from, t.to, t.leave) && !await log.alreadySent(t.id)) t,
     ];
     if (trips.isEmpty) return;
     final body = await api.lifts();

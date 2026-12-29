@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:dailylah/background.dart';
 import 'package:dailylah/logic.dart' show liftNoteId;
 import 'package:dailylah/models.dart';
+import 'package:dailylah/store.dart' show HabitsStore;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -744,6 +745,16 @@ void main() {
           expect(lifts(), isEmpty, reason: why);
           expect(api.asked, why == 'another station' ? 1 : 0, reason: '$why: asked for only when it can matter');
         }
+      });
+
+      test('nothing once he has tapped I am leaving for that trip; a trip elsewhere does not count', () async {
+        await _withFavorites(fav);
+        await HabitsStore().save(Habits(tripStart: DateTime(2026, 10, 20, 7, 5), tripRoute: 'home>work'));
+        await at(20, 7, 10);
+        expect(lifts(), isEmpty);
+        await HabitsStore().save(Habits(tripStart: DateTime(2026, 10, 20, 7, 5), tripRoute: 'home>school'));
+        await at(20, 7, 20);
+        expect(lifts(), hasLength(1));
       });
 
       test('a list that cannot be read, or no answer, says nothing and is asked again', () async {

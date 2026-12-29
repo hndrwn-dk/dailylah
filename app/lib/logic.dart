@@ -4308,22 +4308,23 @@ bool isSchoolDay(Favorites fav, DateTime now, [DaysOff off = const DaysOff()]) {
 
 /// The trips to tell a rider who needs lifts about: the day's trip ([due]) and those to custom places,
 /// in the hour before their usual time, when they are made by bus or MRT. [id]: one alert a trip.
-List<({Place from, Place to, String id})> liftTripsDue(Favorites fav, DateTime now, DueTrip? due,
+List<({Place from, Place to, DateTime leave, String id})> liftTripsDue(Favorites fav, DateTime now, DueTrip? due,
     [DaysOff off = const DaysOff()]) {
   if (!fav.needsLifts) return const [];
   final home = fav.places[PlaceKind.home];
-  final out = <({Place from, Place to, String id})>[];
+  final out = <({Place from, Place to, DateTime leave, String id})>[];
   if (due != null && !now.isAfter(due.leave)) {
     final (:from, :to, spent: _) = dayEnds(due.kind, fav, due.at, off);
     if (from != null && to != null) {
-      out.add((from: from, to: to, id: 'lift:${dayKey(due.leave)}:${due.kind.name}'));
+      out.add((from: from, to: to, leave: due.leave, id: 'lift:${dayKey(due.leave)}:${due.kind.name}'));
     }
   }
   for (final (i, p) in fav.extraPlaces.indexed) {
     final go = p.go;
     if (home == null || go == null || !inRainWindow(now, go)) continue;
     final leave = nearestTime(now, go);
-    if (extrasForToday(fav, leave).contains(i)) out.add((from: home, to: p, id: 'lift:${dayKey(leave)}:extra:$i'));
+    if (!extrasForToday(fav, leave).contains(i)) continue;
+    out.add((from: home, to: p, leave: leave, id: 'lift:${dayKey(leave)}:extra:$i'));
   }
   return [
     for (final t in out)

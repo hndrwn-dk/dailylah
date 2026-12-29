@@ -249,7 +249,7 @@ feature, screen, provider or rule moves, appears or goes away.
   transit.dart gives the stations with a lift out where the trip boards, changes or gets off (the line picked under By
   MRT counts) and the quickest way without one (`transitOptions(avoid:)`: trains may still pass the station).
   `liftTripsDue` tells it once a trip, in the hour before (`liftNote`, id 27): the day's trip and custom places with a
-  time, by bus or MRT only. On the trip a banner (`S.liftBanner`) and, through `liftStationsProvider` and
+  time, by bus or MRT only, not once the rider has left (`alreadyLeft`). On the trip a banner (`S.liftBanner`) and, through `liftStationsProvider` and
   `liftFreeWaysProvider`, `tripWaysProvider` puts those ways first with the best usual one last (`liftFirst`), each with
   "No lift reported out" or its station. Never say "step-free": LTA lists only lifts that are out.
 - Several stops a day (`DayPlanKind.stops`: `DayPlan.stops` in order, at most `DayPlan.maxStops`, and `DayPlan.done`; `dayStops`
