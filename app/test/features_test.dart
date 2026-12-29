@@ -464,6 +464,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Ate here at two places in a row: both meals are in History, each with its own price', (tester) async {
+    const normal = Condition('normal');
+    const s = S();
+    await applyCondition(tester, normal);
+    await tester.pumpWidget(appUnder(normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    box.read(shellTabProvider.notifier).state = _tabs['Nearby']!;
+    box.read(nearbySectionProvider.notifier).state = 'eat';
+    await settle(tester);
+    final tiles = find.byWidgetPredicate((w) => w is PlaceRow && halalIcons.contains(w.icon));
+
+    Future<String> eat(int i, String price) async {
+      await _scrollTo(tester, tiles.at(i), page: NearbyPage);
+      final name = tester.widget<PlaceRow>(tiles.at(i)).title;
+      await tester.tap(tiles.at(i));
+      await settle(tester);
+      await _scrollTo(tester, find.text(s.ateHere), page: BottomSheet);
+      for (final c in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) {
+        expect(c.selected, isFalse, reason: 'no price of another place is picked');
+      }
+      await tester.tap(find.widgetWithText(ChoiceChip, price));
+      await tester.pump();
+      await tester.tap(find.text(s.ateHere));
+      await settle(tester);
+      return name;
+    }
+
+    final lunch = await eat(0, r'$8');
+    final coffee = await eat(1, r'$4');
+    expect(coffee, isNot(lunch));
+    expect(box.read(habitsProvider).meals.map((m) => (m.name, m.priceCents)), [(lunch, 800), (coffee, 400)]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(r'History: a meal gets a typed price (Other) at 200% text; unpriced meals are not counted', (tester) async {
     const big = Condition('big', textScale: 2.0, size: Size(320, 780));
     const s = S();

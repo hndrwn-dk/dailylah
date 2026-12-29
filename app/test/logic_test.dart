@@ -2313,23 +2313,23 @@ void main() {
     expect(lastMealPrice(court, 'p:1.30000,103.90000', name: 'Coffee Bean'), isNull);
   });
 
-  test('meal price: Ate here offers the price of the meal it corrects, else the last one there', () {
+  test('meal price: Ate here offers the price of the last meal there, never one of another place', () {
     final t = DateTime(2026, 11, 3, 12);
     final meals = [
       MealLog(hawkerId: 'b', at: t.subtract(const Duration(days: 1)), priceCents: 400),
       MealLog(hawkerId: 'a', at: t, priceCents: 600),
     ];
-    // $6 at the wrong place a few minutes ago: the corrected tap at 'b' starts on $6.
-    expect(mealPriceToOffer(meals, 'b', t.add(const Duration(minutes: 5))), 600);
-    // Later that day it is a new meal: the last price at 'b'.
+    // $6 at another place a few minutes ago says nothing about 'b'.
+    expect(mealPriceToOffer(meals, 'b', t.add(const Duration(minutes: 5))), 400);
+    expect(mealPriceToOffer(meals, 'c', t.add(const Duration(minutes: 5))), isNull);
     expect(mealPriceToOffer(meals, 'b', t.add(const Duration(hours: 5))), 400);
     expect(mealPriceToOffer(meals, 'c', t.add(const Duration(hours: 5))), isNull);
     // A recent meal without a price offers none, so a cleared price stays cleared.
-    final cleared = [...meals, MealLog(hawkerId: 'c', at: t.add(const Duration(minutes: 10)))];
-    expect(mealPriceToOffer(cleared, 'c', t.add(const Duration(minutes: 12))), isNull);
+    final cleared = [...meals, MealLog(hawkerId: 'b', at: t.add(const Duration(minutes: 10)))];
+    expect(mealPriceToOffer(cleared, 'b', t.add(const Duration(minutes: 12))), isNull);
     // The merge itself keeps exactly what the newer tap says.
-    final merged = addMeal(meals, MealLog(hawkerId: 'b', at: t.add(const Duration(minutes: 5))));
-    expect(merged.map((m) => (m.hawkerId, m.priceCents)), [('b', 400), ('b', null)]);
+    final merged = addMeal(meals, MealLog(hawkerId: 'a', at: t.add(const Duration(minutes: 5))));
+    expect(merged.map((m) => (m.hawkerId, m.priceCents)), [('b', 400), ('a', null)]);
   });
 
   test('History week total counts priced meals only and says how many have a price', () {
@@ -2478,14 +2478,23 @@ void main() {
     expect(parseCents(''), isNull);
   });
 
-  test('two Ate here taps within 30 minutes are one meal', () {
+  test('Ate here: two places are two meals, twice at one place within 30 minutes is one', () {
     final t = DateTime(2026, 10, 25, 12);
-    var meals = addMeal(const [], MealLog(hawkerId: 'a', at: t));
-    meals = addMeal(meals, MealLog(hawkerId: 'b', at: t.add(const Duration(minutes: 1))));
-    meals = addMeal(meals, MealLog(hawkerId: 'c', at: t.add(const Duration(minutes: 2))));
-    expect(meals.map((m) => m.hawkerId), ['c']);
-    meals = addMeal(meals, MealLog(hawkerId: 'd', at: t.add(const Duration(hours: 6))));
-    expect(meals.map((m) => m.hawkerId), ['c', 'd']);
+    MealLog meal(String id, int minutes, {String? name, int? cents}) =>
+        MealLog(hawkerId: id, at: t.add(Duration(minutes: minutes)), name: name, priceCents: cents);
+    // Lunch, then a coffee next door.
+    var meals = addMeal([meal('a', 0, cents: 1859)], meal('b', 1, cents: 400));
+    expect(meals.map((m) => (m.hawkerId, m.priceCents)), [('a', 1859), ('b', 400)]);
+    // The same place again: the newer tap counts, and the other place stays.
+    meals = addMeal(meals, meal('b', 2, cents: 600));
+    expect(meals.map((m) => (m.hawkerId, m.priceCents)), [('a', 1859), ('b', 600)]);
+    // Half an hour later it is another meal there.
+    meals = addMeal(meals, meal('b', 32));
+    expect(meals.map((m) => m.hawkerId), ['a', 'b', 'b']);
+    // Two shops of one mall can share a position: the name tells them apart.
+    const mall = 'p:1.29350,103.85310';
+    meals = addMeal([meal(mall, 0, name: 'Dapur')], meal(mall, 1, name: 'Coffee'));
+    expect(meals.map((m) => m.name), ['Dapur', 'Coffee']);
   });
 
   test('meals at halal restaurants are logged by place with their name', () {
