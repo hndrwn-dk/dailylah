@@ -1393,7 +1393,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Be somewhere by a set time? Pick the place in your day plan, add the time, and see when to leave home, also for tomorrow, with a reminder. And after you get off: DailyLah now shows how to walk from the bus stop or station exit to the place, step by step, with a small map.',
+        'Buses that take the expressway, such as 161 and 168, now show a truer travel time, so the best way to go is picked more fairly.',
       ];
 
   // about

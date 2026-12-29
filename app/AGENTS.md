@@ -145,7 +145,7 @@ feature, screen, provider or rule moves, appears or goes away.
   station, walks up to `transferWalkMetres`), and `transitOptions` finds up to 3 door-to-door options (bus, MRT and
   walks, at most 3 rides) on estimated minutes: three searches (all, buses only, starting by train), options that
   board the same first ride or go the long way round (`_roundabout`) dropped, peak-only and night services left
-  out (`peakOnlyService`); a bus takes `feederMinutesPerStop` a stop, or `busMinutesPerKm` on a long hop. `transitNetProvider` builds the net once per run, `transitOptionsProvider` (family on
+  out (`peakOnlyService`); a bus takes `busHopMinutes` a hop: `feederMinutesPerStop`, or `busMinutesPerKm` on a long one (`routeMinutes` and `DirectRide.minutes` for direct buses). `transitNetProvider` builds the net once per run, `transitOptionsProvider` (family on
   the two ends) runs the search; `TransitOptionsCard` (ui/trip.dart: one 48 dp row per option, walk minutes, bus plates
   and line chips, "~N min"; the open one draws its legs as a route line like By MRT, `_LegStep`: walks dotted, a bus teal, a train in its line's colour, a dot at the start, each change and the end; "Times after the first bus or train are estimates"; under each bus leg of the open way its live times, `_LegLive`
   from `legLive`: the first bus as it comes now, a bus after a change as the arrival that fits when the rider gets to
@@ -219,7 +219,7 @@ feature, screen, provider or rule moves, appears or goes away.
   the walking route is at most `walkDefaultMaxMetres` or `walkDefaultMaxMinutes` (`walkIsDefault`,
   `defaultTripMode`; never on the daily commute); a mode picked by hand wins (`modeOverrideProvider`), in the planner for that
   trip's two ends only (`plannedModeKey`), so it neither follows the next trip nor changes the commute. A bus is
-  compared with walking door to door (`busDoorToDoor`: walk to the stop and wait, `feederMinutesPerStop` a stop,
+  compared with walking door to door (`busDoorToDoor`: walk to the stop and wait, the ride `DirectRide.minutes`,
   walk from the alighting stop); when it is no quicker, or rides one stop on a trip under `walkInsteadMetres`
   (`busNotFaster`), there is no "Leave now" card and the buses fold into one line ("Bus 196 · 1 stop · not faster
   than walking", tap to open) under the walking card (`_WalkCard`). Car, Motorbike, Bicycle and Taxi start with
@@ -472,7 +472,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `ToiletKind` in data.dart, `toiletsProvider`; built daily by `build_toilets`, backend/CLAUDE.md). Rules in logic.dart,
   all on the phone: `toiletsAheadBus` (the stops after the boarding stop, or after the route stop nearest the last
   GPS fix, or the stop before it when the bus has not reached it, up to the alight stop on the `bus_routes` route; best toilet within 250 m of each stop; stops without
-  one are skipped; `feederMinutesPerStop` a stop plus `walkMinutesTo`; `busToiletsProvider` in wake_session.dart,
+  one are skipped; `routeMinutes` plus `walkMinutesTo`; `busToiletsProvider` in wake_session.dart,
   which now keeps the boarding stop `WakeState.from` and the last fix in memory), `toiletsAheadMrt` (the stations
   after the ride's estimated position, best toilet within 250 m of the station point, else `assumed`: "Stations
   usually have a toilet"; `rideMinutesTo`; `trainToiletsProvider` in mrt_ride.dart), `toiletsNear`

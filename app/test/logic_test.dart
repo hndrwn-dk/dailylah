@@ -3726,11 +3726,39 @@ void main() {
 
     test('door to door by bus: walk and wait, the ride, the walk from the alighting stop', () {
       // The case from the phone: 3 min walk, the bus comes in 6, 1 stop, 3 min walk after.
-      expect(busDoorToDoor(walkToStop: 3, busIn: 6, stops: 1, alightMetres: 180), 6 + 2 + 3);
+      expect(busDoorToDoor(walkToStop: 3, busIn: 6, ride: 2, alightMetres: 180), 6 + 2 + 3);
       // At the stop already and alighting at the door.
-      expect(busDoorToDoor(walkToStop: 0, busIn: 4, stops: 5, alightMetres: 20), 4 + 10);
+      expect(busDoorToDoor(walkToStop: 0, busIn: 4, ride: 10, alightMetres: 20), 4 + 10);
       // The walk is longer than the wait: the walk counts.
-      expect(busDoorToDoor(walkToStop: 8, busIn: 8, stops: 3, alightMetres: 0), 8 + 6);
+      expect(busDoorToDoor(walkToStop: 8, busIn: 8, ride: 6, alightMetres: 0), 8 + 6);
+    });
+
+    test('a long hop on the expressway counts by its length, not as one stop', () {
+      // Like bus 161: short hops, 16 km without a stop, short hops.
+      const list = [('A', 0.0), ('B', 0.5), ('C', 16.5), ('D', 17.0)];
+      expect(routeMinutes(list, 0, 1), feederMinutesPerStop);
+      expect(routeMinutes(list, 0, 3), 2 + 24 + 2);
+      expect(routeMinutes(list, 2, 2), 0);
+      const routes = BusRoutes({'161|1': list});
+      final ride = directRides(routes, 'A', {'D'})['161']!;
+      expect((ride.stops, ride.minutes), (3, 28));
+    });
+
+    test('of two stops, the one with fewer stops over the expressway is not put first for that alone', () {
+      const from = Place(kind: PlaceKind.home, addrLat: 1.30, addrLng: 103.80);
+      const to = Place(kind: PlaceKind.other, addrLat: 1.30, addrLng: 103.90);
+      const stops = [
+        BusStop(code: 'A', name: 'A', road: '', lat: 1.3001, lng: 103.80),
+        BusStop(code: 'B', name: 'B', road: '', lat: 1.3010, lng: 103.80),
+        BusStop(code: 'Z', name: 'Z', road: '', lat: 1.30, lng: 103.90),
+      ];
+      // The long way round in one hop of 30 km (45 min) against ten hops of 1.2 km (20 min).
+      final routes = BusRoutes({
+        '161|1': const [('A', 0.0), ('Z', 30.0)],
+        '10|1': [('B', 0.0), for (var i = 1; i < 10; i++) ('x$i', i * 1.2), ('Z', 12.0)],
+      });
+      final c = stopChoices(stops, routes, from, to);
+      expect(c.map((x) => x.stop.code), ['B', 'A']);
     });
 
     test('the bus is folded away for one stop on a walkable trip, or when walking is as quick', () {
