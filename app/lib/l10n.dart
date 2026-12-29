@@ -1345,7 +1345,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Leave by 7.36 and save: By MRT says when an early start gets the morning discount. Export trip and parking costs from History as a spreadsheet. Several stops: add visit times to be told when to leave, or let DailyLah suggest a shorter order.',
+        'Morning train discount: By MRT now says by when to leave to still get it. Export trip and parking costs from History as a spreadsheet. Several stops: add visit times to be told when to leave, or let DailyLah suggest a shorter order.',
       ];
 
   // about
