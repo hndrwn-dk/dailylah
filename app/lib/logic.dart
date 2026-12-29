@@ -546,6 +546,20 @@ List<Visit> visitsToday(S s, Favorites fav, DateTime now, {List<TripLog> logs = 
 /// way home.
 const visitLateMinutes = 30;
 
+/// When to leave for the trip to [to] that Today shows, while that is more than [leaveSoonMinutes] away: the
+/// cards are then about a trip later in the day, so times of buses and trains now say nothing about it. Null
+/// for a trip without a time, and from an hour before leaving.
+DateTime? leavesLater(List<Visit> visits, Place to, DateTime now) {
+  final leave = visits
+      .where((v) => distanceMeters(v.to.lat, v.to.lng, to.lat, to.lng) < samePlaceMetres)
+      .firstOrNull
+      ?.leave;
+  return leave != null && leave.difference(now).inMinutes >= leaveSoonMinutes ? leave : null;
+}
+
+/// From when the cards of a trip that leaves at [leave] show live times ([leavesLater]).
+DateTime liveFrom(DateTime leave) => leave.subtract(const Duration(minutes: leaveSoonMinutes));
+
 /// The single place planned for today with a time to be there, else null.
 ({Place place, DateTime at})? dayVisit(Favorites fav, DateTime now) {
   final plan = todayPlan(fav, now);
@@ -2461,7 +2475,7 @@ String? lineOfCode(String code) {
   };
 }
 
-/// Nearest stations at both ends and, when they share a line, the rough number of stops.
+/// The stations to board and get off at and, when they share a line, the rough number of stops.
 class MrtPlan {
   const MrtPlan({
     required this.board,
@@ -2486,11 +2500,106 @@ class MrtPlan {
   bool get direct => line != null;
 }
 
+/// The MRT way of a trip: of the stations within [maxWalk] of each end, the pair that is quickest door to
+/// door (walks, ride and change), then the one with fewer changes, then with less walking. Null when an end
+/// has no station that near, or both have the same nearest one.
 MrtPlan? mrtPlan(List<MrtStation> stations, Place from, Place to, {double maxWalk = 1200}) {
-  final a = nearest(stations, from.lat, from.lng, latOf: (x) => x.lat, lngOf: (x) => x.lng);
-  final b = nearest(stations, to.lat, to.lng, latOf: (x) => x.lat, lngOf: (x) => x.lng);
-  if (a == null || b == null || a.$2 > maxWalk || b.$2 > maxWalk || a.$1.name == b.$1.name) return null;
-  return mrtPlanBetween(stations, a.$1, a.$2, b.$1, b.$2);
+  final a = _stationsNear(stations, from, maxWalk), b = _stationsNear(stations, to, maxWalk);
+  if (a.isEmpty || b.isEmpty || a.first.$1.name == b.first.$1.name) return null;
+  final nearestPair = mrtPlanBetween(stations, a.first.$1, a.first.$2, b.first.$1, b.first.$2);
+  // An LRT station whose way on is not known (its hub has no number): a longer walk to the MRT may
+  // well be slower, so the nearest stations stay.
+  bool lrt(MrtStation st) => st.codes.every((c) => const {'BPL', 'SLRT', 'PLRT'}.contains(lineOfCode(c)));
+  if ((lrt(a.first.$1) || lrt(b.first.$1)) && mrtRide(stations, nearestPair) == null) return nearestPair;
+  return _quickestPlan(stations, a, b) ?? nearestPair;
+}
+
+/// The stations within [maxWalk] metres of [p] with their distance, nearest first.
+List<(MrtStation, double)> _stationsNear(List<MrtStation> stations, Place p, double maxWalk) => [
+      for (final st in stations)
+        if (distanceMeters(p.lat, p.lng, st.lat, st.lng) case final d when d <= maxWalk) (st, d),
+    ]..sort((x, y) => x.$2.compareTo(y.$2));
+
+/// Station codes as numbers, worked out once per list of stations.
+class _MrtNumbers {
+  _MrtNumbers(List<MrtStation> stations) {
+    for (final st in stations) {
+      for (final c in of(st).entries) {
+        (_used[c.key] ??= {}).add(c.value);
+        (_on[c.key] ??= []).add(st);
+      }
+    }
+  }
+
+  static final _cache = Expando<_MrtNumbers>();
+  static _MrtNumbers forStations(List<MrtStation> stations) => _cache[stations] ??= _MrtNumbers(stations);
+
+  final _used = <String, Set<int>>{};
+  final _on = <String, List<MrtStation>>{};
+
+  static final _codes = Expando<Map<String, int>>();
+
+  /// "TE26" as TE: 26.
+  static Map<String, int> of(MrtStation st) => _codes[st] ??= {
+        for (final c in st.codes)
+          if (RegExp(r'^([A-Z]+)(\d+)').firstMatch(c) case final m?) m.group(1)!: int.parse(m.group(2)!),
+      };
+
+  /// Stops from number [a] to [b] of a line, over the stations that are open.
+  int stops(String prefix, int a, int b) =>
+      _used[prefix]!.where((n) => n > math.min(a, b) && n <= math.max(a, b)).length;
+
+  List<MrtStation> on(String prefix) => _on[prefix] ?? const [];
+}
+
+/// The quickest way from one of [boards] to one of [alights] (each with its walk), direct or with one
+/// change; null when none of them is known.
+MrtPlan? _quickestPlan(
+    List<MrtStation> stations, List<(MrtStation, double)> boards, List<(MrtStation, double)> alights) {
+  final net = _MrtNumbers.forStations(stations);
+  MrtPlan? best;
+  var bestCost = (0, 0, 0.0);
+  void offer((MrtStation, double) a, (MrtStation, double) b, int stops, {String? line, int? codes, MrtStation? via}) {
+    final minutes = walkMinutesTo(a.$2) +
+        stops * rideMinutesPerStop +
+        (via == null ? 0 : rideTransferMinutes) +
+        walkMinutesTo(b.$2);
+    final cost = (minutes, via == null ? 0 : 1, a.$2 + b.$2);
+    final better = cost.$1 != bestCost.$1
+        ? cost.$1 < bestCost.$1
+        : cost.$2 != bestCost.$2
+            ? cost.$2 < bestCost.$2
+            : cost.$3 < bestCost.$3;
+    if (best != null && !better) return;
+    bestCost = cost;
+    best = MrtPlan(
+        board: a.$1, walkToBoard: a.$2, alight: b.$1, walkFromAlight: b.$2, line: line, stops: codes, via: via);
+  }
+
+  for (final a in boards) {
+    final from = _MrtNumbers.of(a.$1);
+    for (final b in alights) {
+      if (a.$1.name == b.$1.name) continue;
+      final to = _MrtNumbers.of(b.$1);
+      for (final x in from.entries) {
+        if (to[x.key] case final n?) {
+          offer(a, b, net.stops(x.key, x.value, n), line: lineOfCode('${x.key}$n'), codes: (x.value - n).abs());
+          continue;
+        }
+        for (final via in net.on(x.key)) {
+          if (via.name == a.$1.name || via.name == b.$1.name) continue;
+          final change = _MrtNumbers.of(via);
+          for (final y in to.entries) {
+            if (y.key == x.key) continue;
+            if (change[y.key] case final n?) {
+              offer(a, b, net.stops(x.key, x.value, change[x.key]!) + net.stops(y.key, n, y.value), via: via);
+            }
+          }
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /// The plan from [board] to [alight]: the shared line, or one change of train.
@@ -2837,17 +2946,20 @@ FeederBus? feederBus(BusRoutes routes, List<BusStop> stops, Place from, MrtStati
   return best;
 }
 
-/// Door to door minutes by MRT: the walk (or the bus) to the boarding station, the ride with its
-/// change, and the walk from the last station; null when the stations in between are not known.
+/// Minutes to wait for a train at the first station.
+const mrtWaitMinutes = 3;
+
+/// Door to door minutes by MRT: the walk (or the bus) to the boarding station, the wait there, the ride with
+/// its change, and the walk from the last station; null when the stations in between are not known.
 int? mrtDoorMinutes(MrtPlan plan, MrtRide? ride, FeederBus? feeder) {
   if (ride == null) return null;
   final start = feeder == null
       ? walkMinutesTo(plan.walkToBoard)
       : walkMinutesTo(feeder.walk) + feederWaitMinutes + feeder.ride.minutes;
-  return start + rideMinutesTo(ride, ride.stops) + walkMinutesTo(plan.walkFromAlight);
+  return start + mrtWaitMinutes + rideMinutesTo(ride, ride.stops) + walkMinutesTo(plan.walkFromAlight);
 }
 
-/// The usual route as a choice (nearest stations at both ends), or null without one.
+/// The usual route as a choice (the quickest one, [mrtPlan]), or null without one.
 MrtChoice? usualMrtChoice(List<MrtStation> stations, Place from, Place to) {
   final plan = mrtPlan(stations, from, to);
   if (plan == null) return null;
@@ -2856,7 +2968,7 @@ MrtChoice? usualMrtChoice(List<MrtStation> stations, Place from, Place to) {
 }
 
 /// The trip starting on [line]: its nearest station to [from] (walked, or by a direct bus
-/// when it is over [feederWalkMetres] away), to the usual station at the end. Null when no
+/// when it is over [feederWalkMetres] away), to the station at the end that is quickest. Null when no
 /// station on the line is near enough, it is the same ride as the usual one, or the
 /// stations in between are not known.
 MrtChoice? lineMrtChoice(List<MrtStation> stations, Place from, Place to, String line,
@@ -2867,7 +2979,9 @@ MrtChoice? lineMrtChoice(List<MrtStation> stations, Place from, Place to, String
   final a = nearest(on, from.lat, from.lng, latOf: (x) => x.lat, lngOf: (x) => x.lng);
   if (a == null || a.$2 > lineChoiceMaxMetres || a.$1.name == usual.alight.name) return null;
   final board = stationOnLine(a.$1, line);
-  final plan = mrtPlanBetween(stations, board, a.$2, usual.alight, usual.walkFromAlight);
+  // Each line gets off where it is quickest to the end, which need not be the usual station.
+  final plan = _quickestPlan(stations, [(board, a.$2)], _stationsNear(stations, to, 1200)) ??
+      mrtPlanBetween(stations, board, a.$2, usual.alight, usual.walkFromAlight);
   final ride = mrtRide(stations, plan);
   if (ride == null) return null;
   final usualRide = mrtRide(stations, usual);

@@ -191,8 +191,8 @@ feature, screen, provider or rule moves, appears or goes away.
   `TripStep.isChange`, "Change at <stop>", `S.stepChangeAt`): the next bus is waited for with Bus arriving and Wake me
   starts only on it. While a trip with steps to the card's destination runs, `_TransitBlock` shows the trip
   (`BetterWayCard`, `TripStepsCard`, `_waitedBusCard`) instead of a fresh plan from where the phone is. Tests: `test/transit_test.dart`,
-  "ways with changes" in `test/features_test.dart` and the screens matrix. Bus/MRT also shows the nearest MRT
-  station at each end from the `mrt_stations.json` bundle (`mrtPlan`). "Plan a trip" (`TripPlannerPage`,
+  "ways with changes" in `test/features_test.dart` and the screens matrix. Bus/MRT also shows the quickest MRT
+  way between stations near each end from the `mrt_stations.json` bundle (`mrtPlan`). "Plan a trip" (`TripPlannerPage`,
   `GoSomewhere`) is one route card: From on top, To below, both with the same choices (Current location = `S.hereNow`, called Here below, Home, Work,
   School, saved places, and a search field, `goAdhocFromProvider`/`goAdhocDestProvider`) and a
   swap button between. That search (`AddressPickerPage(places: true)`, `placeSearchProvider`) also finds
@@ -268,7 +268,9 @@ feature, screen, provider or rule moves, appears or goes away.
   way's minutes plus `visitSpareMinutes`: the rider's usual minutes, else the best way with bus and MRT (`WayMinutes`:
   `wayMinutesWith` on screen, `wayMinutesFor` in the background check, both on `waysFor`), else the distance. `VisitPlanCard`
   (ui/visit_plan.dart) under the picked place in the sheet, with the legs, and on Today (`dayVisit`); the tomorrow line repeats
-  the time to leave. `cardFor` keeps the way there until `visitLateMinutes` after the time, and `visitNote` replaces the usual leave note.
+  the time to leave. While leaving is an hour or more away (`leavesLater`, `leaveSoonMinutes`) Today's cards are about that trip
+  (`TripSection.leavesAt`): the bus card lists the direct buses without times (`plannedRides`), By MRT drops the "closed" and
+  crowd readings, and the weather card says its two hours are too early to tell; live times from `liveFrom`. `cardFor` keeps the way there until `visitLateMinutes` after the time, and `visitNote` replaces the usual leave note.
 - The last walk (`lib/walk.dart`, pure Dart, and `ui/walk_guide.dart`): `WalkGuideButton` where a trip gets off (the direct bus
   card, By MRT, an open way with changes, the running trip's steps, the train ride), only when `walkGuideFor` says so: never to
   Home, Work, School or "Current location", whose points must not go to the server. `WalkGuidePage` asks `/v1/walk`
@@ -459,7 +461,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `rideIndexAt`; GPS fixes near a station correct it, `rideFixIndex`), checks LTA train alerts every
   `rideCheckEvery` and notifies once on a disruption, and alerts one stop before (`rideAlertDue`).
   `MrtRidePage` / `RideBanner` in `ui/mrt_ride.dart`; Arrived ends the ride and the timed trip.
-  "Change line" on the MRT card opens `MrtLineSheet` (ui/trip.dart): the usual nearest-station route plus one
+  "Change line" on the MRT card opens `MrtLineSheet` (ui/trip.dart): the quickest route (`mrtPlan`: every pair of stations within 1.2 km of the ends, by minutes door to door) plus one
   option per line (`mrtChoices`, `lineMrtChoice`): that line's nearest station within `lineChoiceMaxMetres`, boarded
   on that line only (`stationOnLine`), walked or, beyond `feederWalkMetres`, reached by a direct bus from the
   bus_routes bundle (`feederBus`); options that ride the same stations as the usual one are dropped. The pick is

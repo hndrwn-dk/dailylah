@@ -161,6 +161,14 @@ void main() {
     });
   });
 
+  test('direct buses for later: the quickest first, those of some hours only last, at most six', () {
+    DirectRide ride(String s, int m) => DirectRide(service: s, alightAt: 'B', stops: 3, km: 2, minutes: m);
+    final rides = {for (final r in [ride('NR1', 2), ride('36', 20), ride('14', 12), ride('16', 12)]) r.service: r};
+    expect([for (final r in plannedRides(rides)) r.service], ['14', '16', '36', 'NR1']);
+    expect([for (final r in plannedRides(rides, only: '36')) r.service], ['36']);
+    expect(plannedRides({for (var i = 1; i < 9; i++) '$i': ride('$i', i)}), hasLength(6));
+  });
+
   group('a lift is out', () {
     // Next to Potong Pasir station, and Raffles Place: one line and one change at Dhoby Ghaut.
     const potongPasir = Place(kind: PlaceKind.other, addrLat: 1.3315, addrLng: 103.8690);

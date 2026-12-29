@@ -94,7 +94,14 @@ class VisitPlanCard extends ConsumerWidget {
                   child: Text(s.visitResting, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
                 ),
               if (!onToday && way != null) ...[const SizedBox(height: 10), OptionLegs(option: way, live: false)],
-              Text(today ? s.visitEstimateToday : s.visitEstimate(s.dayLong[plan.day.weekday - 1]),
+              Text(
+                  !today
+                      ? s.visitEstimate(s.dayLong[plan.day.weekday - 1])
+                      : leavesLater([visit], place, now) != null
+                          ? s.visitEstimateLater(visitClock(liveFrom(visit.leave)))
+                          : onToday
+                              ? s.visitEstimateToday
+                              : s.visitEstimateOnToday,
                   style: t.bodySmall?.copyWith(color: DL.muted(context))),
             ] else if (time != null && (home == null || !home.hasPosition))
               Text(s.visitNoHome, style: t.bodyMedium),
