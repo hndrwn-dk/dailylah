@@ -14,6 +14,7 @@ import 'day_plan.dart';
 import 'place_sheet.dart';
 import 'stop_picker.dart';
 import 'theme.dart';
+import 'visit_plan.dart';
 import 'trip.dart';
 import 'widgets.dart';
 
@@ -266,6 +267,12 @@ class TodayPage extends ConsumerWidget {
           FullWidth(child: AlertBanner(icon: _alertIcon(a.kind), text: a.text)),
       const FullWidth(child: DayPlanRow()),
       if (stops != null) StopsCard(plan: stops, here: atStop),
+      // Not once the rider has left for it: "Leave now" would be wrong on the way.
+      if (dayVisit(fav, now) != null &&
+          kind == CardKind.morning &&
+          resting == null &&
+          !(habits.tripStart != null && origin != null && dest != null && habits.tripRoute == dayRouteKey(s, origin, dest)))
+        VisitPlanCard(plan: todayPlan(fav, now)!, onToday: true),
       // "No work or school trip today" only while there is none: a plan for today overrides the holiday.
       if (publicHoliday != null && !commute)
         FullWidth(

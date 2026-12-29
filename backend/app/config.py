@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     onemap_email: str | None = None
     onemap_password: str | None = None
     search_ttl: int = 86400
+    # Walking routes (/v1/walk) asked from OneMap when not cached: all clients together per
+    # second, and one client's share per window (seconds). The search uses the same account.
+    walk_per_second: int = 3
+    walk_client_limit: int = 60
+    walk_client_window: int = 600
 
     # Geoapify (place names for Plan a trip, /v1/places). Server only, never in the app.
     geoapify_api_key: str | None = None

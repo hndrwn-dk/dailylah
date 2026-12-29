@@ -302,6 +302,31 @@ test("train alerts are called disruptions, with LTA named as the source", () => 
   assert.match(html, /not an official LTA, SMRT or SBS Transit channel/);
 });
 
+test("the App Zone listing is stated as a fact, never as an endorsement", () => {
+  const APP_ZONE = "https://datamall.lta.gov.sg/content/datamall/en/app-zone.html";
+  const html = read("index.html");
+  const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf("</section>"));
+  const link = hero.match(/<p class="listed"><a href="([^"]+)" rel="noopener">([^<]+)<svg [^>]*aria-hidden="true">/);
+  assert.ok(link, "the hero links to the App Zone in plain HTML");
+  assert.equal(link[1], APP_ZONE);
+  assert.equal(link[2], "Listed in LTA DataMall’s App Zone");
+  for (const [, href] of html.matchAll(/href="(https:\/\/datamall\.lta\.gov\.sg[^"]*)"/g)) assert.equal(href, APP_ZONE);
+  // No sentence that names LTA or DataMall claims more than a listing. The two denials stay.
+  const text = html.replace(/<(style|script)[\s\S]*?<\/\1>/g, "").replace(/<\/(p|li|summary|h[1-6]|div)>/g, "\n").replace(/<[^>]+>/g, "");
+  assert.match(text, /a listing is not an endorsement/);
+  assert.match(text, /not affiliated with the Singapore Government/);
+  const claims = text
+    .replace("a listing is not an endorsement", "")
+    .replace("may lag official announcements", "")
+    .replace("DailyLah is not an official LTA, SMRT or SBS Transit channel", "")
+    .split(/[.!?]\s|\n/)
+    .filter((s) => /\bLTA\b|DataMall|App Zone/.test(s));
+  assert.ok(claims.length >= 3, "sentences about LTA are found");
+  for (const s of claims) {
+    assert.doesNotMatch(s, /approved|certified|partner|official|recommend|endorse|powered by|trusted by|verified|accredited/i, s.trim());
+  }
+});
+
 test("the Arr badge in the hero keeps pulsing, and only when motion is welcome", () => {
   const css = read("index.html").match(/<style>([\s\S]*?)<\/style>/)[1];
   // Outside the media query the badge has no animation: reduced motion holds it still.

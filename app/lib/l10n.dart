@@ -5,6 +5,7 @@ library;
 import 'data.dart';
 import 'logic.dart';
 import 'models.dart';
+import 'walk.dart';
 
 /// NEA health advisory bands for haze (24-hour PSI and 1-hour PM2.5).
 enum AirLevel { good, moderate, unhealthy, veryUnhealthy, hazardous }
@@ -590,6 +591,44 @@ class S {
       '${left == 1 ? '1 stop' : '$left stops'} left · about $eta · ${disruption ?? 'running normally'}';
   String walkIsQuicker(String minutes, String dist) => '$minutes · $dist';
   /// The walk all the way, in the minutes the bus is compared with (`walkMinutesTo`).
+  // The walk after getting off.
+  String walkStart(String name, String? exit) => exit == null ? name : '$name, Exit $exit';
+  String walkGuideOpen(String start) => 'How to walk from $start';
+  String walkGuideStart(String start) => 'Start at $start';
+  String walkGuideFrom(String start) => 'From $start.';
+  String walkGuideTotal(String metres, int minutes) => '$metres, about $minutes min';
+  String walkGuideIn(String metres, String what) => 'In $metres: $what';
+  String walkGuideThen(String metres) => 'Then $metres.';
+  String walkGuideThere(String place) => 'You are at $place';
+  String get walkGuideThereSub => 'Look for the entrance near you.';
+  String get walkGuideLoading => 'Finding the way…';
+  String walkGuideStraight(String metres, String dir) => '$metres to the $dir';
+  String walkGuideFromStart(String metres, String dir, String start) => '$metres to the $dir of $start';
+  String get walkGuideOff => 'You are off the route. This is the straight line to the place.';
+  String get walkGuideOffline => 'No street directions now. This is the straight line to the place.';
+  String get walkGuideNone => 'OneMap has no walking route here. This is the straight line to the place.';
+  String get walkGuideMove => 'Walk a few steps and an arrow will point the way.';
+  String get walkGuideArrow => 'The arrow points there when you hold the phone the way you walk.';
+  String get walkGuideShowMe => 'Show where I am';
+  String get walkGuideNoLocation => 'Location is off for DailyLah. The steps still work without it.';
+  String get walkGuidePrivate => 'Your position stays on your phone.';
+  String get walkGuideNote =>
+      'Your position stays on your phone. The way may differ on the ground: follow the signs and crossings.';
+  String walkGuideMap(String place) => 'Drawing of the walk to $place, north up. The steps are listed below.';
+  String walkTurn(WalkTurn turn, String road) {
+    final onto = road.isEmpty ? '' : ' onto $road';
+    return switch (turn) {
+      WalkTurn.start => road.isEmpty ? 'Follow the path' : 'Walk along $road',
+      WalkTurn.straight => road.isEmpty ? 'Go straight' : 'Go straight on $road',
+      WalkTurn.slightLeft => 'Keep left$onto',
+      WalkTurn.left => 'Turn left$onto',
+      WalkTurn.slightRight => 'Keep right$onto',
+      WalkTurn.right => 'Turn right$onto',
+      WalkTurn.back => road.isEmpty ? 'Turn around' : 'Turn around on $road',
+      WalkTurn.stairs => road.isEmpty ? 'Take the stairs or lift' : 'Take the stairs or lift to $road',
+    };
+  }
+
   String walkMin(int minutes) => '$minutes min walk';
   String get walkingRoute => 'Walking route';
   String suggestedStop(String dist, String place) => 'Has a direct bus · $dist from $place';
@@ -824,12 +863,21 @@ class S {
   String stopDown(String place) => 'Move $place down';
   String stopRemove(String place) => 'Remove $place';
   // A visit time, and a shorter order.
-  String get visitAdd => 'Add a time';
+  String get visitAdd => 'Add a time to be there';
   String visitAt(String time) => 'Be there at $time';
   String visitClear(String place) => 'Remove the time of $place';
   String get visitPick => 'When do you have to be there?';
   String stopWithTime(String name, String time) => '$name · $time';
   String visitLeave(String leave, int minutes) => 'Leave by $leave (about $minutes min).';
+  String visitLeaveHome(String leave) => 'Leave home by $leave';
+  String visitLate(String time) => 'Leave now: there at about $time';
+  String visitTakes(int minutes, int spare) => 'About $minutes min on the way, $spare min to spare.';
+  String visitEstimate(String day) => 'An estimate. On $day, Today shows the live times.';
+  String get visitEstimateToday => 'An estimate. The live times are below.';
+  String get visitResting => 'Most buses and trains do not run at that hour. Check the way before you go.';
+  String get visitNoHome => 'Save your home address in More to see when to leave.';
+  String get visitWorking => 'Working out the way…';
+  String visitPlannedLeave(String place, String time, String leave) => '$place · $time, leave by $leave';
   String visitNoteTitle(String place, String time) => '$place at $time';
   String visitNoteBody(String from, int minutes, String leave, {required bool now}) =>
       now ? 'Leave now: about $minutes min from $from.' : 'Leave by $leave: about $minutes min from $from.';
@@ -1345,7 +1393,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Morning train discount: By MRT now says by when to leave to still get it. Export trip and parking costs from History as a spreadsheet. Several stops: add visit times to be told when to leave, or let DailyLah suggest a shorter order.',
+        'Be somewhere by a set time? Pick the place in your day plan, add the time, and see when to leave home, also for tomorrow, with a reminder. And after you get off: DailyLah now shows how to walk from the bus stop or station exit to the place, step by step, with a small map.',
       ];
 
   // about

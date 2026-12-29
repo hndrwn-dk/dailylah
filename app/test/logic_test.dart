@@ -1187,7 +1187,7 @@ void main() {
         final all = visitsToday(const S(), stops(list), tue);
         expect([for (final v in all) (v.stop, placeShortName(const S(), v.from), v.at.hour)], [(0, 'Home', 10), (2, 'B', 15)]);
         expect(all.first.minutes, greaterThan(transitStartMinutes));
-        expect(all.first.at.difference(all.first.leave).inMinutes, all.first.minutes);
+        expect(all.first.at.difference(all.first.leave).inMinutes, all.first.minutes + visitSpareMinutes);
         expect([for (final v in visitsToday(const S(), stops(list, 1), tue)) v.stop], [2]);
         // The way there took about 25 minutes before: that counts, not the distance.
         final logs = [
@@ -1199,6 +1199,46 @@ void main() {
         expect(visitsToday(const S(), stops(list).copyWith(places: const {}), tue).map((v) => v.stop), [2]);
         expect(visitsToday(const S(), const Favorites(), tue), isEmpty);
         expect(visitsToday(const S(), stops(list), wed), isEmpty);
+      });
+
+      test('a single place with a time: from home, by the best way or the usual time, with minutes to spare', () {
+        Favorites one(TimeOfDayHM? t, [DateTime? day]) => Favorites(places: {PlaceKind.home: home})
+            .copyWith(dayPlan: DayPlan(day: dateOnly(day ?? tue), kind: DayPlanKind.place, place: at('BEA', 103.88, t)));
+        const two = TimeOfDayHM(14, 0);
+        final v = visitsOf(const S(), one(two, wed), planOn(one(two, wed), wed), way: (_, __) => 41).single;
+        expect((v.minutes, v.at, v.leave), (41, DateTime(wed.year, wed.month, wed.day, 14), DateTime(wed.year, wed.month, wed.day, 13, 14)));
+        // The rider's own usual time counts before the way.
+        final logs = [
+          for (var i = 1; i < 6; i++)
+            TripLog(route: 'home>BEA', start: tue.subtract(Duration(days: i)), minutes: 30, mode: 'transit', km: 9),
+        ];
+        expect(visitsOf(const S(), one(two), planOn(one(two), tue), logs: logs, way: (_, __) => 41).single.minutes, 30);
+        expect(visitsToday(const S(), one(two), tue).single.minutes, greaterThan(transitStartMinutes));
+        expect(visitsToday(const S(), one(null), tue), isEmpty);
+        expect(visitsToday(const S(), one(two), wed), isEmpty);
+      });
+
+      test('a planned place with a time: Today shows the way there until well past it, then the way home', () {
+        final fav = Favorites(places: {PlaceKind.home: home})
+            .copyWith(dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.place, place: at('BEA', 103.88, const TimeOfDayHM(14, 0))));
+        DateTime t(int h, int m) => DateTime(tue.year, tue.month, tue.day, h, m);
+        // Without a time the card turns at midday; with one the rider still has to go there at 13:20.
+        expect(cardFor(t(13, 20), fav), CardKind.morning);
+        expect(cardFor(t(14, 29), fav), CardKind.morning);
+        expect(cardFor(t(14, 30), fav), CardKind.evening);
+        expect(dayEnds(cardFor(t(13, 20), fav), fav, t(13, 20)).to?.name, 'BEA');
+        final (go, back) = commuteTimes(fav, t(9, 0));
+        expect(go.minutes, inInclusiveRange(12 * 60 + 30, 13 * 60 + 45));
+        expect(back.format(), '18.00');
+        expect(dueTrip(fav, t(7, 30)), isNull, reason: 'no trip at the usual time to leave');
+        expect(dueTrip(fav, t(go.hour, go.minute))?.kind, CardKind.morning);
+        expect(widgetTrip(const S(), fav, t(9, 0)), 'BEA at 14.00');
+        expect(widgetTrip(const S(), fav, t(17, 0)), const S().headingHome);
+        // A late visit: home no sooner than an hour after it.
+        final late = fav.copyWith(
+            dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.place, place: at('BEA', 103.88, const TimeOfDayHM(20, 0))));
+        expect(commuteTimes(late, t(9, 0)).$2.format(), '21.00');
+        expect(cardFor(t(19, 0), late), CardKind.morning);
       });
 
       test('due from 15 minutes before leaving until the visit; the note says when, or now', () {

@@ -449,11 +449,11 @@ def test_mrt_stations_merge_codes_and_exits():
                 "geometry": {"type": "Point", "coordinates": [103.905, 1.302]},
             },
             {
-                "properties": {"STATION_NA": "PROMENADE MRT STATION"},
+                "properties": {"STATION_NA": "PROMENADE MRT STATION", "EXIT_CODE": "Exit B"},
                 "geometry": {"type": "Point", "coordinates": [103.861, 1.293]},
             },
             {
-                "properties": {"STATION_NA": "PROMENADE MRT STATION"},
+                "properties": {"STATION_NA": "PROMENADE MRT STATION", "EXIT_CODE": "Exit A"},
                 "geometry": {"type": "Point", "coordinates": [103.861, 1.295]},
             },
             {
@@ -469,8 +469,18 @@ def test_mrt_stations_merge_codes_and_exits():
     out = {x["n"]: x for x in b.compact_mrt_stations(exits, rows)}
     assert out["Promenade"]["c"] == ["CC4", "DT15"]
     assert out["Promenade"]["la"] == 1.294
+    assert out["Promenade"]["e"] == [["A", 1.295, 103.861], ["B", 1.293, 103.861]]
     assert out["Marine Parade"]["c"] == ["TE26"]
+    assert "e" not in out["Marine Parade"]  # no exit is named: the app walks from the station
     assert "Nowhere" not in out
+
+
+@pytest.mark.parametrize(
+    ("code", "label"),
+    [("Exit A", "A"), ("EXIT 3", "3"), ("A1", "A1"), ("", None), (None, None), ("Lift & B", None)],
+)
+def test_exit_label(code, label):
+    assert b.exit_label(code) == label
 
 
 def test_school_level_reads_moe_codes():

@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:dailylah/data.dart';
 import 'package:dailylah/logic.dart';
 import 'package:dailylah/models.dart';
+import 'package:dailylah/walk.dart';
 import 'package:flutter_test/flutter_test.dart' hide within;
 
 /// Blk 201 Ang Mo Kio Ave 3, the home in the examples.
@@ -68,6 +69,13 @@ final checks = <String, void Function(Map<String, dynamic>)>{
     expect(live.single.id, 'AMK201');
     final plug = live.single.plugs.single;
     expect((plug.type, plug.kw, plug.total, plug.free), ('Type 2', 7.4, 2, 1));
+  },
+  'walk': (body) {
+    final route = parseWalk(body)!;
+    expect((route.metres, route.minutes), (395, 5));
+    expect([for (final x in route.steps) (x.turn, x.road, x.metres)],
+        [(WalkTurn.start, 'Stamford Road', 210), (WalkTurn.left, 'Canning Rise', 185)]);
+    expect(distanceMeters(route.line.first.$1, route.line.first.$2, 1.29314, 103.85248), lessThan(30));
   },
   'lifts': (body) {
     final lifts = parseLifts(body)!;

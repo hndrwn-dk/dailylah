@@ -15,6 +15,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from . import trip_extras as tx
+from . import walk as wk
 from .cache import Cache
 from .config import Settings, get_settings
 from .geoapify import Geoapify, GeoapifyError
@@ -100,6 +101,7 @@ async def lifespan(app: FastAPI):
     app.state.bicycle_gate = RateGate(s.bicycle_per_second)
     app.state.lta_gate = RateGate(s.lta_per_second)
     app.state.lta_tally = Tally()
+    app.state.walk_gate = RateGate(s.walk_per_second)
     app.state.client_salt = secrets.token_hex(16)  # client counts kept in memory only
     app.state.last_poll: dict[str, float] = {}
     app.state.locks: dict[str, asyncio.Lock] = {}
@@ -395,6 +397,53 @@ async def search(
         log.warning("OneMap search failed: %s", om.why_failed(e))
         raise HTTPException(502, "upstream OneMap error") from e
     data = {"fetched_at": int(time.time()), "data": body}
+    c.set_memory_only(key, data, s.search_ttl)
+    return data
+
+
+@app.get("/v1/walk")
+async def walk(
+    from_lat: float,
+    from_lng: float,
+    to_lat: float,
+    to_lng: float,
+    request: Request,
+    c: Cache = Depends(cache),
+    om: OneMap = Depends(onemap),
+    s: Settings = Depends(get_settings),
+) -> dict:
+    """The walk from a bus stop or station exit to a place, turn by turn, on OneMap's route.
+
+    Both ends are rounded to 4 decimals and never logged; the answer is kept in memory only for
+    a day. The app never sends the phone's own position. `data` is null when OneMap knows no
+    route. A call that is not cached passes one client's share (429) and a per-second cap
+    (503); the app then shows the direction and distance on its own."""
+    start, end = tx.point(from_lat, from_lng), tx.point(to_lat, to_lng)
+    if start is None or end is None:
+        raise HTTPException(422, "both ends must be points in Singapore")
+    if tx.metres(*start, *end) > wk.MAX_METRES:
+        raise HTTPException(422, "too far to walk")
+    if not om.configured:
+        raise HTTPException(503, "walking routes not configured")
+    key = f"onemap:walk:{start[0]},{start[1]}:{end[0]},{end[1]}"
+    hit = c.get_memory(key)
+    if hit is not None:
+        return hit
+    state = request.app.state
+    window = s.walk_client_window
+    client = "walk:" + client_key(state.client_salt, _client_address(request), window)
+    if c.incr_memory(client, window) > s.walk_client_limit:
+        raise HTTPException(429, "too many requests", {"Retry-After": str(window)})
+    if not state.walk_gate.take():
+        raise HTTPException(503, "walking routes busy")
+    try:
+        data = {"fetched_at": int(time.time()), "data": wk.compact_walk(await om.walk(start, end))}
+    except httpx.HTTPError as e:
+        log.warning("OneMap walk failed: %s", om.why_failed(e))
+        raise HTTPException(502, "upstream OneMap error") from None
+    except ValueError:
+        log.warning("OneMap walk failed: not the documented answer")
+        raise HTTPException(502, "upstream OneMap error") from None
     c.set_memory_only(key, data, s.search_ttl)
     return data
 

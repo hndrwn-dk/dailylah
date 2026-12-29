@@ -16,6 +16,7 @@ log = logging.getLogger("dailylah.onemap")
 TOKEN_URL = "https://www.onemap.gov.sg/api/auth/post/getToken"  # noqa: S105 (an endpoint URL, not a secret)
 SEARCH_URL = "https://www.onemap.gov.sg/api/common/elastic/search"
 THEME_URL = "https://www.onemap.gov.sg/api/public/themesvc/retrieveTheme"
+ROUTE_URL = "https://www.onemap.gov.sg/api/public/routingsvc/route"
 
 # Renew this long before the token expires.
 RENEW_MARGIN_S = 6 * 3600
@@ -97,5 +98,20 @@ class OneMap:
 
     async def theme(self, query_name: str) -> dict:
         r = await self.get(THEME_URL, {"queryName": query_name})
+        r.raise_for_status()
+        return r.json()
+
+    async def walk(self, start: tuple[float, float], end: tuple[float, float]) -> object:
+        """OneMap's walking route between two points (lat, lng), as it answers."""
+        r = await self.get(
+            ROUTE_URL,
+            {
+                "start": f"{start[0]},{start[1]}",
+                "end": f"{end[0]},{end[1]}",
+                "routeType": "walk",
+            },
+        )
+        if r.status_code == 404:  # no route between the two
+            return {}
         r.raise_for_status()
         return r.json()

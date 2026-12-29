@@ -11,12 +11,14 @@ import '../models.dart';
 import '../providers.dart';
 import '../transit.dart';
 import '../trip_nav.dart';
+import '../walk.dart';
 import 'address_picker.dart';
 import 'app_frame.dart' show kColumnGap;
 import 'place_sheet.dart';
 import 'stop_picker.dart';
 import 'theme.dart';
 import 'today.dart';
+import 'walk_guide.dart';
 import 'wake.dart';
 import 'bus_sheet.dart';
 import 'ev.dart';
@@ -698,12 +700,12 @@ class _TransitBlock extends ConsumerWidget {
         // bus of the best way as a live card.
         else if (!anyDirect && options.isNotEmpty)
           ...[
-            TransitOptionsCard(key: ValueKey(ends), ends: ends, options: options),
+            TransitOptionsCard(key: ValueKey(ends), ends: ends, options: options, to: to),
             if (_firstBusCard(options.first, all, from, fromName) case final card?) card,
             mrt,
           ]
         else if (anyDirect || bad.lines.isNotEmpty)
-          ...[...buses, mrt, if (otherWays.isNotEmpty) TransitOptionsCard(key: ValueKey(ends), ends: ends, options: otherWays)]
+          ...[...buses, mrt, if (otherWays.isNotEmpty) TransitOptionsCard(key: ValueKey(ends), ends: ends, options: otherWays, to: to)]
         else
           ...[mrt, ...buses],
       ],
@@ -739,7 +741,10 @@ Widget? _firstBusCard(TransitOption o, List<BusStop> all, Place from, String fro
 
 /// Up to three ways to go with changes (bus, MRT and walks), the open one with its legs.
 class TransitOptionsCard extends ConsumerStatefulWidget {
-  const TransitOptionsCard({super.key, required this.ends, required this.options});
+  const TransitOptionsCard({super.key, required this.ends, required this.options, this.to});
+
+  /// The destination, for the walk after the last ride ([WalkGuideButton]); null: not offered.
+  final Place? to;
 
   /// The trip's two ends: which way is open is kept per trip ([openWayProvider]).
   final (double, double, double, double) ends;
@@ -777,7 +782,8 @@ class _TransitOptionsCardState extends ConsumerState<TransitOptionsCard> {
                 onTap: () => ref.read(openWayProvider(widget.ends).notifier).state = o.signature,
               ),
               if (liftsMatter) _LiftLine(stationsUsed(o, out).toList()),
-              if (i == open) _OptionLegs(option: o),
+              if (i == open) OptionLegs(option: o),
+              if (i == open && widget.to != null) _LastWalk(o.rides.last.to, widget.to!),
             ],
           ],
         ),
@@ -865,9 +871,24 @@ class _OptionRow extends ConsumerWidget {
   }
 }
 
-class _OptionLegs extends ConsumerWidget {
-  const _OptionLegs({required this.option});
+/// "How to walk from ..." after the ride that ends at [node] (a stop code or `mrt:<station>`).
+class _LastWalk extends ConsumerWidget {
+  const _LastWalk(this.node, this.to);
+  final String node;
+  final Place to;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => WalkGuideButton(
+      from: walkFromNode(node, to, ref.watch(busStopsByCodeProvider),
+          ref.watch(mrtStationsProvider).value ?? const <MrtStation>[]),
+      to: to);
+}
+
+/// The legs of a way, from door to door; [live]: with the times of the buses coming now.
+class OptionLegs extends ConsumerWidget {
+  const OptionLegs({super.key, required this.option, this.live = true});
   final TransitOption option;
+  final bool live;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -877,8 +898,8 @@ class _OptionLegs extends ConsumerWidget {
     final firstRide = legs.indexWhere((l) => l.isRide);
     // Live times on each bus leg: the first bus as it comes now, a bus after a change as the
     // arrival that fits when the rider gets to that stop (the legs before it are estimates).
-    Widget? live(int i, TransitLeg l) {
-      if (l.kind != LegKind.bus) return null;
+    Widget? liveLine(int i, TransitLeg l) {
+      if (!live || l.kind != LegKind.bus) return null;
       final etas = ref.watch(legArrivalsProvider(l.from)).value;
       final stop = byCode[l.from];
       if (etas == null || stop == null) return null;
@@ -926,7 +947,7 @@ class _OptionLegs extends ConsumerWidget {
                 _ => s.transitTrain(l.service!, l.stops, l.toName),
               },
               under: l.isRide ? s.transitFrom(l.fromName) : null,
-              below: live(i, l) ?? liftsOut(l),
+              below: liveLine(i, l) ?? liftsOut(l),
             ),
         ],
       ),
@@ -1254,6 +1275,7 @@ class _MrtOption extends ConsumerWidget {
               ),
             const SizedBox(height: 12),
             ...steps,
+            if (!endsHere) WalkGuideButton(from: walkFromStation(plan.alight, to), to: to),
             if (ride != null) ...[
               const SizedBox(height: 12),
               if (riding == null)
@@ -1796,6 +1818,16 @@ class TripBusCard extends ConsumerWidget {
     final byCode = ref.watch(busStopsByCodeProvider);
     String? live(BusEta e) => s.busLive(e, busWhere(e, stop.code, routes, byCode));
     final rides = routes.routes.isEmpty ? null : tripRides(routes, stop, to, destinationStops(to, all));
+    // Where to get off for the walk to the place: the bus of the running trip, else the next direct bus, else
+    // the stop nearest to it (also when no bus is listed: the rider may have got off already).
+    BusStop? alight;
+    if (rides != null && rides.isNotEmpty && legService == null) {
+      final running = ref.watch(habitsProvider.select((h) => h.tripStop == stop.code ? h.tripBus : null));
+      final next = (etas.value ?? const <BusEta>[]).map((e) => e.service).where(rides.containsKey).firstOrNull;
+      final ends = [for (final r in rides.values) if (byCode[r.alightAt] case final x?) x]..sort((a, b) =>
+          distanceMeters(a.lat, a.lng, to.lat, to.lng).compareTo(distanceMeters(b.lat, b.lng, to.lat, to.lng)));
+      alight = byCode[rides[running]?.alightAt] ?? byCode[rides[next]?.alightAt] ?? ends.firstOrNull;
+    }
     final startName = fromName ?? (fromKey == null ? s.hereNow : s.placeLabel(fromKey!));
 
     return Panel(
@@ -2094,6 +2126,7 @@ class TripBusCard extends ConsumerWidget {
                 },
               ),
             ),
+            if (alight != null) WalkGuideButton(from: walkFromStop(alight), to: to),
             if (suggestedMetres != null && fromKey != null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -3270,6 +3303,7 @@ class TripStepsCard extends ConsumerWidget {
     final steps = h.tripSteps;
     if (steps.isEmpty) return const SizedBox.shrink();
     final active = h.tripStepIndex.clamp(0, steps.length - 1);
+    final lastRide = steps.where((x) => x.isRide).lastOrNull;
     final calm = MediaQuery.of(context).disableAnimations;
     final move = calm ? Duration.zero : const Duration(milliseconds: 350);
     final action = stepAction(steps, active);
@@ -3343,6 +3377,7 @@ class TripStepsCard extends ConsumerWidget {
                 }),
               ),
             ],
+            if (lastRide != null && h.tripTo != null) _LastWalk(lastRide.to, h.tripTo!),
           ],
         ),
       ),

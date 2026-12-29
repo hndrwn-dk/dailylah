@@ -5,8 +5,10 @@ import '../logic.dart';
 import '../models.dart';
 import '../mrt_ride.dart';
 import '../providers.dart';
+import '../walk.dart';
 import '../trip_nav.dart';
 import 'theme.dart';
+import 'walk_guide.dart';
 import 'toilets.dart';
 import 'widgets.dart';
 
@@ -94,6 +96,12 @@ class MrtRidePage extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
           ],
+          WalkGuideButton(
+              from: switch (ref.watch(habitsProvider.select((h) => h.tripTo))) {
+                final to? => walkFromStation(r.alight, to),
+                _ => null,
+              },
+              to: ref.watch(habitsProvider.select((h) => h.tripTo))),
           if (r.stops >= 2)
             Panel(
               child: SwitchListTile(

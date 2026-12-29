@@ -488,26 +488,69 @@ DayEnds dayEnds(CardKind kind, Favorites fav, DateTime now, [DaysOff off = const
   return kind == CardKind.morning ? (from: home, to: spent, spent: spent) : (from: spent, to: home, spent: spent);
 }
 
-/// The trip to a stop with a visit time today: from the stop before it (home for the first), to be there
-/// [at], leaving at [leave] with [minutes] on the way (the usual time of that trip when it is known,
-/// else a rough one from the distance).
+/// Spare minutes in the time to leave for a place with a time: a wait or a slow walk is not a late arrival.
+const visitSpareMinutes = 5;
+
+/// The trip to a place of a day plan with a time: from the stop before it (home for the first, or for a
+/// single place), to be there [at], leaving at [leave] with [minutes] on the way and [visitSpareMinutes].
 typedef Visit = ({int stop, Place from, Place to, DateTime at, DateTime leave, int minutes});
 
-/// Every stop of today's plan still to come that has a visit time. [logs]: the logged trips.
-List<Visit> visitsToday(S s, Favorites fav, DateTime now, {List<TripLog> logs = const []}) {
-  final plan = dayStops(fav, now);
-  if (plan == null) return const [];
+/// Minutes by bus and MRT between two places, or null when no way is known (see `waysFor`).
+typedef WayMinutes = int? Function(Place from, Place to);
+
+/// Every place of [plan] still to come that has a time: a single place, or stops. The minutes on the way
+/// are the usual ones of that trip ([logs]), else those of the best [way] by bus and MRT, else
+/// rough ones from the distance.
+List<Visit> visitsOf(S s, Favorites fav, DayPlan? plan, {List<TripLog> logs = const [], WayMinutes? way}) {
+  final places = switch (plan?.kind) {
+    DayPlanKind.stops => plan!.stops,
+    DayPlanKind.place => [plan!.place!],
+    _ => const <Place>[],
+  };
   final out = <Visit>[];
-  for (var i = plan.done; i < plan.stops.length; i++) {
-    final to = plan.stops[i], from = i == 0 ? fav.places[PlaceKind.home] : plan.stops[i - 1];
+  for (var i = plan?.done ?? 0; i < places.length; i++) {
+    final to = places[i], from = i == 0 ? fav.places[PlaceKind.home] : places[i - 1];
     final time = to.visitAt;
     if (time == null || from == null || !from.hasPosition) continue;
-    final at = DateTime(plan.day.year, plan.day.month, plan.day.day, time.hour, time.minute);
-    final km = distanceMeters(from.lat, from.lng, to.lat, to.lng) / 1000;
-    final minutes = arrivalUsualMinutes(logs, dayRouteKey(s, from, to), mode: to.mode.name, km: km) ?? 0;
-    out.add((stop: i, from: from, to: to, at: at, leave: at.subtract(Duration(minutes: minutes)), minutes: minutes));
+    final at = _timeOn(plan!.day, time);
+    final route = dayRouteKey(s, from, to);
+    final minutes = arrivalUsualMinutes(logs, route) ??
+        (to.mode == TravelMode.transit ? way?.call(from, to) : null) ??
+        _roughMinutes(from, to);
+    out.add((
+      stop: i,
+      from: from,
+      to: to,
+      at: at,
+      leave: at.subtract(Duration(minutes: minutes + visitSpareMinutes)),
+      minutes: minutes,
+    ));
   }
   return out;
+}
+
+DateTime _timeOn(DateTime day, TimeOfDayHM t) => DateTime(day.year, day.month, day.day, t.hour, t.minute);
+
+/// Minutes from the distance alone. A short trip is a walk, whatever the mode.
+int _roughMinutes(Place from, Place to) {
+  final d = distanceMeters(from.lat, from.lng, to.lat, to.lng);
+  if (to.mode == TravelMode.transit && d < walkInsteadMetres) return walkMinutesTo(d);
+  return arrivalUsualMinutes(const [], '', mode: to.mode.name, km: d / 1000) ?? 0;
+}
+
+/// [visitsOf] today's plan.
+List<Visit> visitsToday(S s, Favorites fav, DateTime now, {List<TripLog> logs = const [], WayMinutes? way}) =>
+    visitsOf(s, fav, todayPlan(fav, now), logs: logs, way: way);
+
+/// After its time, the way to a planned place stays this long (the rider may be late); then Today shows the
+/// way home.
+const visitLateMinutes = 30;
+
+/// The single place planned for today with a time to be there, else null.
+({Place place, DateTime at})? dayVisit(Favorites fav, DateTime now) {
+  final plan = todayPlan(fav, now);
+  final time = plan?.kind == DayPlanKind.place ? plan!.place!.visitAt : null;
+  return time == null ? null : (place: plan!.place!, at: _timeOn(plan.day, time));
 }
 
 /// The reminder for [v] goes out from 15 minutes before it is time to leave (the background check runs
@@ -588,7 +631,15 @@ const orderMinMetres = 300.0;
 bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.school;
 
 /// Usual (go, back) times for today's commute, falling back to the global defaults.
+/// For a planned place with a time ([dayVisit]): roughly when to leave for it, and home no sooner than
+/// an hour after it.
 (TimeOfDayHM, TimeOfDayHM) commuteTimes(Favorites fav, DateTime now) {
+  if (dayVisit(fav, now) case final v?) {
+    final home = fav.places[PlaceKind.home], at = v.place.visitAt!.minutes;
+    final way = home == null || !home.hasPosition ? 0 : _roughMinutes(home, v.place) + visitSpareMinutes;
+    TimeOfDayHM hm(int m) => TimeOfDayHM(m.clamp(0, 24 * 60 - 1) ~/ 60, m.clamp(0, 24 * 60 - 1) % 60);
+    return (hm(at - way), hm(math.max(fav.leaveWork.minutes, at + 60)));
+  }
   final p = _timesPlace(fav, now);
   return p == null ? (fav.leaveHome, fav.leaveWork) : timesOn(fav, p, shiftDay(fav, p, now));
 }
@@ -596,11 +647,14 @@ bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.sch
 /// Morning card until halfway between the usual go and back times (14:00 without
 /// settings), evening card after. For a shift over midnight "morning" is the way there and
 /// "evening" the way home, whatever the clock says; it turns halfway through the shift. With several
-/// stops it is "evening" once all are done.
+/// stops it is "evening" once all are done; with a place to be at by a time, once that is well past.
 CardKind cardFor(DateTime now, [Favorites? fav]) {
   final m = now.hour * 60 + now.minute;
   if (fav == null) return m < 14 * 60 ? CardKind.morning : CardKind.evening;
   if (dayStops(fav, now) case final p?) return p.done < p.stops.length ? CardKind.morning : CardKind.evening;
+  if (dayVisit(fav, now) case final v?) {
+    return now.isBefore(v.at.add(const Duration(minutes: visitLateMinutes))) ? CardKind.morning : CardKind.evening;
+  }
   if (_nightShift(fav, now) case (final go, final back)?) {
     // Minutes since the date the shift starts on.
     final since = shiftDay(fav, _timesPlace(fav, now)!, now) == dateOnly(now) ? m : m + 24 * 60;
@@ -4708,6 +4762,11 @@ String widgetTrip(S s, Favorites fav, DateTime now, {DaysOff off = const DaysOff
   if (dayStops(fav, now) case final d?) {
     return d.done < d.stops.length ? s.widgetNextStop(placeShortName(s, p)) : s.headingHome;
   }
+  if (dayVisit(fav, now) case final v?) {
+    return cardFor(now, fav) == CardKind.morning
+        ? s.visitNoteTitle(placeShortName(s, p), v.place.visitAt!.format())
+        : s.headingHome;
+  }
   final (go, back) = commuteTimes(fav, now);
   return cardFor(now, fav) == CardKind.morning
       ? s.widgetTripTo(placeShortName(s, p), go.format())
@@ -5455,7 +5514,7 @@ RichNote leaveNote(S s, LeaveBy lb, {int id = 9, String? placeName, int? usualMi
   );
 }
 
-/// Time to leave for a stop with a visit time ([visitsToday]).
+/// Time to leave for a planned place with a time ([visitsToday]).
 RichNote visitNote(S s, Visit v, DateTime now) {
   final left = math.max(0, v.leave.difference(now).inMinutes);
   final place = placeShortName(s, v.to), at = v.to.visitAt!.format();

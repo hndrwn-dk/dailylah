@@ -52,6 +52,7 @@ UPSTREAM = {
     "trip_extras_motorcycle": (f"{LTA}/CarParkAvailabilityv2", None),
     "trip_extras_taxi": (f"{LTA}/Taxi-Availability", None),
     "search": (ONEMAP_SEARCH, None),
+    "walk": ("https://www.onemap.gov.sg/api/public/routingsvc/route", None),
     "places": ("https://api.geoapify.com/v1/geocode/autocomplete", None),
     "agent": ("https://data.gov.sg/api/action/datastore_search", None),
 }

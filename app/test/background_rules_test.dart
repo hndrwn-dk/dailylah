@@ -501,7 +501,8 @@ void main() {
           leaveAlerts: alerts,
           dayPlan: DayPlan(
               day: DateTime(2026, 10, 20), kind: DayPlanKind.stops, stops: [work.withVisit(first), customer], done: done));
-      final v = visitsToday(const S(), at(1), DateTime(2026, 10, 20, 12)).single;
+      final way = await wayMinutesFor(FakeApi(), FileBundles(), at(1), null);
+      final v = visitsToday(const S(), at(1), DateTime(2026, 10, 20, 12), way: way).single;
       List<Map> notes() => [for (final n in rich) if (n['id'] == 28) n];
       Future<void> check(Favorites f, DateTime now) async {
         await _withFavorites(f);
@@ -528,7 +529,32 @@ void main() {
       await _withFavorites(at(0, first: const TimeOfDayHM(9, 0)));
       await runChecks(_EveningApi((7, 50)), DateTime(2026, 10, 20, 7, 50), bundles: FileBundles());
       expect(rich.where((n) => n['id'] == 9), isEmpty);
+      final f = visitsToday(const S(), at(0, first: const TimeOfDayHM(9, 0)), DateTime(2026, 10, 20, 7), way: way).first;
+      await runChecks(FakeApi(), f.leave.subtract(const Duration(minutes: 5)), bundles: FileBundles());
       expect(notes().single['title'], 'Work at 09.00');
+    });
+
+    test('a planned place with a time: one note by the best way, and none at the usual time to leave', () async {
+      const bea = Place(
+          kind: PlaceKind.other, name: 'BEA Building', address: 'x', addrLat: 1.2779, addrLng: 103.8482, visitAt: TimeOfDayHM(14, 0));
+      final fav = householdFavorites.copyWith(
+          dayPlan: DayPlan(day: DateTime(2026, 10, 20), kind: DayPlanKind.place, place: bea));
+      List<Map> notes() => [for (final n in rich) if (n['id'] == 28) n];
+      await _withFavorites(fav);
+      await runChecks(_EveningApi((7, 50)), DateTime(2026, 10, 20, 7, 50), bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 9 || n['id'] == 28), isEmpty);
+      // Passes every 15 minutes: one note, early enough for the way worked out from the bus and MRT data.
+      DateTime? told;
+      for (var t = DateTime(2026, 10, 20, 11, 30); t.isBefore(DateTime(2026, 10, 20, 14, 30)); t = t.add(const Duration(minutes: 15))) {
+        await runChecks(FakeApi(), t, bundles: FileBundles());
+        if (notes().isNotEmpty) told ??= t;
+      }
+      expect(notes(), hasLength(1));
+      expect(notes().single['title'], 'BEA Building at 14.00');
+      final way = await wayMinutesFor(FakeApi(), FileBundles(), fav, null);
+      final v = visitsToday(const S(), fav, DateTime(2026, 10, 20, 12), way: way).single;
+      expect(v.minutes, inInclusiveRange(20, 90));
+      expect(v.leave.difference(told!).inMinutes, inInclusiveRange(0, 15));
     });
 
     test('lunch: once at the time set on a work day, only when switched on, never on a day off', () async {

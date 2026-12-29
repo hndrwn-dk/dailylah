@@ -8,7 +8,6 @@ import 'dart:io';
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/providers.dart';
-import 'package:dailylah/ui/widgets.dart';
 import 'package:dailylah/wake_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,7 +209,8 @@ void main() {
         await t.runAsync(() => box.read(habitsProvider.notifier).restore(_week(saturdayMorning)));
         box.read(shellTabProvider.notifier).state = 3;
         await settle(t);
-        await _scrollTo(t, find.byType(BentoTile));
+        // The tiles with the totals at the top.
+        await _scrollTo(t, find.byWidgetPredicate((w) => '${w.runtimeType}' == '_KindTiles'));
       }));
 
   // Home > Weekend: the chip row under the block hero, with places and events near home.
