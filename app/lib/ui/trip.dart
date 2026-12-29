@@ -441,6 +441,8 @@ class _TripTimer extends ConsumerWidget {
           stop: leave?.stop.code,
           bus: leave?.service,
           steps: steps,
+          early: stepsEarlyFare(
+              steps, DateTime.now(), ref.read(mrtStationsProvider).value ?? const <MrtStation>[], ref.read(daysOffProvider)),
         );
     // The planned trip has been left for: Today no longer offers it as a trip to plan (the planner
     // keeps its ends; a new pick there offers it again).
@@ -1098,7 +1100,12 @@ class _MrtOption extends ConsumerWidget {
     final disrupted = alerts == null
         ? const <String>[]
         : [for (final l in lineStatuses(alerts, lines)) if (l.disrupted) l.line];
-    final resting = transitResting(ref.watch(clockProvider).value ?? DateTime.now());
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final resting = transitResting(now);
+    // What leaving early still saves, until it is too late or the trip has started.
+    final tip = feeder != null || ref.watch(habitsProvider.select((h) => h.tripStart != null))
+        ? null
+        : earlyFareTip(plan.board.codes, walkMinutesTo(plan.walkToBoard), now, ref.watch(daysOffProvider));
     final lifts = ref.watch(liftsProvider) ?? const <LiftNotice>[];
     List<String> liftsOut(MrtStation st) => [for (final l in liftsAt(lifts, st.codes)) s.liftOut(l.where)];
     final ride = choice?.ride ?? mrtRide(stations, plan);
@@ -1225,6 +1232,26 @@ class _MrtOption extends ConsumerWidget {
               Text(s.mrtDoor(minutes, stops), style: t.displaySmall?.copyWith(fontSize: 28)),
               Text(s.mrtDoorNote, style: t.bodySmall),
             ],
+            if (tip != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.savings_outlined, size: 20, color: DL.goText(context)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                          s.earlyTip(
+                              free: tip.fare == EarlyFare.free,
+                              leaveBy: tip.leaveBy.format(),
+                              from: tip.from?.format(),
+                              before: tip.before.format()),
+                          style: t.bodyMedium),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 12),
             ...steps,
             if (ride != null) ...[
@@ -1237,10 +1264,18 @@ class _MrtOption extends ConsumerWidget {
                   onPressed: () async {
                     final nav = Navigator.of(context);
                     final fav = ref.read(favoritesProvider);
-                    if (fav.learnHabits && ref.read(habitsProvider).tripStart == null) {
+                    // Only when the station is walked to: after a bus the saving is not known.
+                    final early =
+                        feeder != null ? null : earlyFare(plan.board.codes, DateTime.now(), ref.read(daysOffProvider));
+                    final running = ref.read(habitsProvider);
+                    if (early != null && running.tripRoute == route && running.tripSteps.isEmpty) {
+                      await ref.read(habitsProvider.notifier).setTripEarly(early);
+                    }
+                    if (fav.learnHabits && running.tripStart == null) {
                       await ref.read(habitsProvider.notifier).startTrip(
                             route,
                             DateTime.now(),
+                            early: early,
                             mode: TravelMode.transit.name,
                             km: distanceMeters(from.lat, from.lng, to.lat, to.lng) / 1000,
                             // So it ends by itself when the app is next opened there (never "Here").

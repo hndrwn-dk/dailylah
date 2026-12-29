@@ -237,6 +237,7 @@ class HabitsNotifier extends Notifier<Habits> {
     String? stop,
     String? bus,
     bool train = false,
+    EarlyFare? early,
     List<TripStep> steps = const [],
   }) =>
       // A trip started over another one must not keep the earlier trip's destination or bus.
@@ -249,15 +250,23 @@ class HabitsNotifier extends Notifier<Habits> {
           tripTo: to,
           tripStop: stop,
           tripTrain: train,
+          tripEarly: early,
           tripSteps: steps,
           tripStepIndex: 0,
           tripStepAt: steps.isEmpty ? null : now,
           tripBus: bus == null || bus.isEmpty ? null : bus));
 
+  /// "I'm on the train" on a trip already running: the early fare its train gets.
+  Future<void> setTripEarly(EarlyFare early) async {
+    if (state.tripStart != null) await _set(state.copyWith(tripEarly: early));
+  }
+
   /// The rest of the running trip goes another way: [steps] from its first step, since [at].
   Future<void> replaceTripSteps(List<TripStep> steps, int index, DateTime at) async {
     if (state.tripStart == null || steps.isEmpty) return;
-    await _set(state.copyWith(tripSteps: steps, tripStepIndex: index.clamp(0, steps.length - 1), tripStepAt: at));
+    await _set(state.copyWith(tripSteps: steps, tripStepIndex: index.clamp(0, steps.length - 1), tripStepAt: at,
+        // Another way may not start with the train the early fare was for.
+        clearTripEarly: steps.where((x) => x.isRide).firstOrNull?.kind != StepKind.mrt));
   }
 
   /// The rider is on step [i] of the running trip since [at].
@@ -356,6 +365,7 @@ class HabitsNotifier extends Notifier<Habits> {
           rainy: state.tripRainy,
           mode: state.tripMode,
           km: state.tripKm,
+          early: state.tripEarly,
         ),
     ];
     await _set(state.copyWith(

@@ -861,7 +861,7 @@ class _CostSheetState extends ConsumerState<_CostSheet> {
       _ => null,
     };
     final note = switch (e.source) {
-      TripLog() => estimate == null ? s.costNoFareEstimate : s.costFareNote(card),
+      final TripLog x => estimate == null ? s.costNoFareEstimate : [if (x.early case final early?) s.costEarlyNote(early == EarlyFare.free), s.costFareNote(card)].join(' '),
       ParkLog() => estimate == null ? s.costNoParkingEstimate : s.costParkingNote,
       _ => '',
     };

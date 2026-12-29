@@ -2,6 +2,7 @@
 // LRT card, the door to door minutes, the route drawn as a line, and each disrupted line of the
 // trip in its own red box.
 import 'package:dailylah/l10n.dart';
+import 'package:dailylah/providers.dart';
 import 'package:dailylah/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,16 @@ void main() {
     expect(_inCard(find.text(s.imOnTrain)), findsOneWidget);
     expect(_inCard(find.text(s.changeLine)), findsOneWidget);
     expect(_inCard(find.text(s.mrtRouteInMaps)), findsOneWidget);
+  });
+
+  testWidgets('before the peak: when to leave for the early fare, gone once the trip has started', (tester) async {
+    await _open(tester);
+    final tip = _inCard(find.textContaining(RegExp(r'^Leave by 07\.\d\d and tap in before 07\.45: 50¢ off the train\.$')));
+    expect(tip, findsOneWidget);
+    await expectAccessible(tester);
+    await tester.runAsync(() => containerOf(tester).read(habitsProvider.notifier).startTrip('home>work', tuesdayMorning));
+    await settle(tester);
+    expect(find.textContaining('tap in before'), findsNothing);
   });
 
   testWidgets('a disruption on the trip\'s line: red pill and its own box', (tester) async {

@@ -2478,6 +2478,86 @@ void main() {
     expect(parseCents(''), isNull);
   });
 
+  group('early MRT fares (PTC morning pre-peak fares)', () {
+    final off = DaysOff(holidays: [Holiday(DateTime(2027, 1, 1), 'New Year’s Day')]);
+    DateTime tue(int h, int m) => DateTime(2026, 12, 29, h, m);
+    const bishan = ['NS17', 'CC15'], kovan = ['NE13'], punggol = ['NE17', 'PTC'];
+
+    test('50 cents before 7.45 on a weekday, free in the north-east before 7.30 and from 9.00 to 9.45', () {
+      expect(earlyFare(bishan, tue(7, 44), off), EarlyFare.discount);
+      expect(earlyFare(bishan, tue(7, 45), off), isNull);
+      expect(earlyFare(bishan, tue(9, 10), off), isNull);
+      expect(earlyFare(kovan, tue(7, 29), off), EarlyFare.free);
+      expect(earlyFare(kovan, tue(7, 30), off), EarlyFare.discount);
+      expect(earlyFare(punggol, tue(9, 0), off), EarlyFare.free);
+      expect(earlyFare(punggol, tue(9, 44), off), EarlyFare.free);
+      expect(earlyFare(punggol, tue(9, 45), off), isNull);
+      for (final c in ['NE18', 'STC', 'SE3', 'SW8', 'PE1', 'PW7']) {
+        expect(earlyFare([c], tue(7, 0), off), EarlyFare.free, reason: c);
+      }
+      expect(earlyFare(['NE12', 'CC13'], tue(7, 0), off), EarlyFare.discount, reason: 'Serangoon is not one of the six');
+      expect(earlyFare(bishan, DateTime(2027, 1, 1, 7), off), isNull, reason: 'a public holiday');
+      expect(earlyFare(bishan, DateTime(2027, 1, 2, 7), off), isNull, reason: 'a Saturday');
+      expect(earlyFare(bishan, tue(7, 0), const DaysOff()), isNull, reason: 'holidays not loaded: not known');
+      expect(earlyFare(kovan, DateTime(2027, 12, 24, 7), off), EarlyFare.free);
+      expect(earlyFare(kovan, DateTime(2027, 12, 27, 7), off), EarlyFare.discount, reason: 'the free rides have ended');
+    });
+
+    test('the estimate: PTC examples of 2.9 km and 16.6 km for each card', () {
+      for (final (card, km, want) in const [
+        (FareCard.adult, 2.9, 90), (FareCard.senior, 2.9, 24), (FareCard.student, 2.9, 7),
+        (FareCard.adult, 16.6, 178), (FareCard.senior, 16.6, 62), (FareCard.student, 16.6, 33),
+      ]) {
+        TripLog log(EarlyFare? e) =>
+            TripLog(route: 'home>work', start: tue(7, 20), minutes: 30, mode: 'transit', km: km / 1.3, early: e);
+        expect(tripFareEstimate(log(EarlyFare.discount), card), want, reason: '$card $km');
+        expect(tripFareEstimate(log(null), card), want + 50);
+        expect(tripFareEstimate(log(EarlyFare.free), card), 0);
+        final back = TripLog.fromJson(log(EarlyFare.discount).withCost(null).toJson());
+        expect(back.early, EarlyFare.discount);
+      }
+      expect(TripLog.fromJson(const {'r': 'a>b', 's': '2026-12-29T07:00:00', 'm': 3, 'ea': 'other'}).early, isNull);
+    });
+
+    test('a trip with steps: only when the train comes first', () {
+      const stations = [
+        MrtStation(name: 'Bishan', codes: bishan, lat: 1.35, lng: 103.85),
+        MrtStation(name: 'Kovan', codes: kovan, lat: 1.36, lng: 103.88),
+      ];
+      TripStep step(StepKind k, String from, [int minutes = 5]) =>
+          TripStep(kind: k, from: from, to: '', fromName: '', toName: '', minutes: minutes);
+      final walk = step(StepKind.walk, ''), bus = step(StepKind.bus, '53009');
+      final bishanTrain = step(StepKind.mrt, 'mrt:Bishan', 20), kovanTrain = step(StepKind.mrt, 'mrt:Kovan', 20);
+      EarlyFare? at(List<TripStep> steps, int h, int m) => stepsEarlyFare(steps, tue(h, m), stations, off);
+      expect(at([walk, bishanTrain, walk], 7, 39), EarlyFare.discount);
+      expect(at([walk, bishanTrain, walk], 7, 40), isNull, reason: 'at the gate at 7.45');
+      expect(at([walk, bus, bishanTrain], 7, 0), isNull, reason: 'the train part is not known');
+      expect(at([walk, kovanTrain, walk], 7, 0), EarlyFare.free);
+      expect(at([walk, kovanTrain, walk, bus], 7, 0), EarlyFare.discount, reason: 'the bus after it is paid');
+      expect(at([walk, kovanTrain, walk, bus], 9, 0), isNull);
+      expect(at([walk, bus], 7, 0), isNull);
+      expect(at(const [], 7, 0), isNull);
+      expect(at([walk, step(StepKind.mrt, 'mrt:Nowhere')], 7, 0), isNull);
+    });
+
+    test('the tip: until it is too late to walk there', () {
+      String? tip(List<String> codes, int h, int m, [int walk = 8]) {
+        final t = earlyFareTip(codes, walk, tue(h, m), off);
+        return t == null ? null : '${t.fare.name} ${t.leaveBy.format()} ${t.from?.format()} ${t.before.format()}';
+      }
+
+      expect(tip(bishan, 3, 59), isNull);
+      expect(tip(bishan, 6, 0), 'discount 07.36 null 07.45');
+      expect(tip(bishan, 7, 36), 'discount 07.36 null 07.45');
+      expect(tip(bishan, 7, 37), isNull);
+      expect(tip(kovan, 6, 0), 'free 07.21 null 07.30');
+      expect(tip(kovan, 7, 22), 'discount 07.36 null 07.45');
+      expect(tip(kovan, 7, 37), 'free 09.36 09.00 09.45');
+      expect(tip(kovan, 9, 37), isNull);
+      expect(earlyFareTip(bishan, 8, DateTime(2027, 1, 2, 6), off), isNull);
+    });
+  });
+
   test('Ate here: two places are two meals, twice at one place within 30 minutes is one', () {
     final t = DateTime(2026, 10, 25, 12);
     MealLog meal(String id, int minutes, {String? name, int? cents}) =>

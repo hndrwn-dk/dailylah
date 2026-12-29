@@ -3755,8 +3755,8 @@ const _studentCardFares = [52, 60, 66, 71, 74, 78];
 const _seniorCardFares = [69, 79, 87, 94, 100, 107];
 
 /// Fare in cents paid with [card] for a journey of [km] on [day]. Concession fares went up by
-/// 5 c in every band on 26 Dec 2026. The morning pre-peak MRT discount is not counted: a logged
-/// trip does not say whether it was by bus or train.
+/// 5 c in every band on 26 Dec 2026. The full fare: what an early train saves is taken off in
+/// [tripFareEstimate].
 int cardFare(FareCard card, double km, DateTime day) {
   final fares = switch (card) {
     FareCard.adult => null,
@@ -3769,10 +3769,82 @@ int cardFare(FareCard card, double km, DateTime day) {
 }
 
 /// Bus/MRT fare estimate for a logged trip: the route is longer than the straight line, so
-/// the straight-line km is scaled by 1.3. Null for other modes or trips without a distance.
+/// the straight-line km is scaled by 1.3, less what an early train saved ([TripLog.early]). Null
+/// for other modes or trips without a distance.
 int? tripFareEstimate(TripLog t, [FareCard card = FareCard.adult]) {
   if ((t.mode ?? TravelMode.transit.name) != TravelMode.transit.name || t.km == null) return null;
-  return cardFare(card, t.km! * 1.3, t.start);
+  final fare = cardFare(card, t.km! * 1.3, t.start);
+  return switch (t.early) {
+    null => fare,
+    EarlyFare.discount => math.max(0, fare - earlyDiscountCents),
+    EarlyFare.free => 0,
+  };
+}
+
+/// Morning pre-peak fares (PTC, "Morning pre-peak fares", read December 2026): on a weekday that is
+/// not a public holiday, a tap in at any MRT or LRT station before 7.45 am takes 50 cents off the
+/// train part of the fare. In the north-east (Punggol Coast to Kovan and the Sengkang-Punggol LRT)
+/// the first train ride is free before 7.30 am and from 9.00 to 9.45 am.
+const earlyDiscountCents = 50;
+const earlyDiscountBefore = TimeOfDayHM(7, 45);
+const freeRideBefore = TimeOfDayHM(7, 30);
+const freeRideFrom = TimeOfDayHM(9, 0);
+const freeRideTo = TimeOfDayHM(9, 45);
+
+/// Last day of the free rides as reported in the news in October 2026 (LTA gives no date on its page).
+/// After it the app only counts the discount.
+final freeRideLastDay = DateTime(2027, 12, 26);
+
+/// NEL Kovan (NE13) to Punggol Coast (NE18), or any Sengkang-Punggol LRT station.
+bool _freeRideStation(List<String> codes) =>
+    codes.any((c) => RegExp(r'^(NE1[3-8]|S[EW]\d+|P[EW]\d+|STC|PTC)$').hasMatch(c));
+
+bool _earlyFareDay(DateTime day, DaysOff off) =>
+    // Holidays not loaded yet: not known to be a normal weekday, so nothing is promised.
+    off.holidays.isNotEmpty && day.weekday <= DateTime.friday && off.publicOn(day) == null;
+
+/// What a tap in at a station with [codes] at [tapIn] saves on the train, or null.
+EarlyFare? earlyFare(List<String> codes, DateTime tapIn, DaysOff off) {
+  if (!_earlyFareDay(tapIn, off)) return null;
+  final m = tapIn.hour * 60 + tapIn.minute;
+  final free = _freeRideStation(codes) && !dateOnly(tapIn).isAfter(freeRideLastDay);
+  if (free && (m < freeRideBefore.minutes || (m >= freeRideFrom.minutes && m < freeRideTo.minutes))) return EarlyFare.free;
+  return m < earlyDiscountBefore.minutes ? EarlyFare.discount : null;
+}
+
+/// The early fare of a trip with [steps] that starts at [start]: only when its first ride is a
+/// train, at the time the walk to the station ends. After a bus only part of the train fare can be
+/// saved, and how much is not known: null, so the estimate never promises too much. When a bus
+/// follows a free train, that bus is still paid: the 50 cents off is the least it saves.
+EarlyFare? stepsEarlyFare(List<TripStep> steps, DateTime start, List<MrtStation> stations, DaysOff off) {
+  final i = steps.indexWhere((x) => x.isRide);
+  if (i < 0 || steps[i].kind != StepKind.mrt) return null;
+  final board = [for (final st in stations) if ('mrt:${st.name}' == steps[i].from) st].firstOrNull;
+  if (board == null) return null;
+  final tapIn = start.add(Duration(minutes: steps.take(i).fold(0, (m, x) => m + x.minutes)));
+  final early = earlyFare(board.codes, tapIn, off);
+  if (early != EarlyFare.free || !steps.any((x) => x.kind == StepKind.bus)) return early;
+  return tapIn.hour * 60 + tapIn.minute < earlyDiscountBefore.minutes ? EarlyFare.discount : null;
+}
+
+/// The early fare the rider can still get on the train today: [leaveBy] with [walk] minutes to the
+/// station, and a tap in [before] that time ([from]: not earlier than this, the free rides after the
+/// peak). From 4 am, and null once it is too late.
+typedef EarlyTip = ({EarlyFare fare, TimeOfDayHM leaveBy, TimeOfDayHM? from, TimeOfDayHM before});
+
+EarlyTip? earlyFareTip(List<String> codes, int walk, DateTime now, DaysOff off) {
+  final m = now.hour * 60 + now.minute;
+  if (m < 4 * 60) return null;
+  for (final (before, from) in const [(freeRideBefore, null), (earlyDiscountBefore, null), (freeRideTo, freeRideFrom)]) {
+    // A minute to spare: "before 7.45" is 7.44 at the gate.
+    final last = before.minutes - 1;
+    final leave = last - walk;
+    if (m > leave) continue;
+    final fare = earlyFare(codes, DateTime(now.year, now.month, now.day, last ~/ 60, last % 60), off);
+    if (fare == null || (fare == EarlyFare.discount && before != earlyDiscountBefore)) continue;
+    return (fare: fare, leaveBy: TimeOfDayHM(leave ~/ 60, leave % 60), from: from, before: before);
+  }
+  return null;
 }
 
 /// HDB car parks in the Central Area ($1.20 per half hour, Mon–Sat 7 am–5 pm).

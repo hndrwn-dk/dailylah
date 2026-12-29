@@ -81,6 +81,16 @@ class S {
   String historyRemoveShown(int n) => n == 1 ? 'Remove this entry' : 'Remove these $n entries';
   String historyRemoveAsk(int n) => n == 1 ? 'Remove this entry from History?' : 'Remove these $n entries from History?';
   String costEstimate(String amount) => 'Estimate: $amount';
+  /// By MRT: what an early start still saves today.
+  String earlyTip({required bool free, required String leaveBy, String? from, required String before}) {
+    final saves = free ? 'this train ride is free' : '50¢ off the train';
+    return from == null
+        ? 'Leave by $leaveBy and tap in before $before: $saves.'
+        : 'Leave by $leaveBy and tap in between $from and $before: $saves.';
+  }
+
+  String costEarlyNote(bool free) =>
+      free ? 'You left early enough for the free train ride.' : 'You left early: 50¢ off for tapping in before 07.45.';
   String costFareNote(FareCard card) => switch (card) {
         FareCard.adult => 'Adult card fare for about this distance by bus or MRT. '
             'Student or senior? Set your card in More > Extras.',
