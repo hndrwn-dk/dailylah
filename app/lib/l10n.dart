@@ -616,6 +616,31 @@ class S {
   String liftOut(String where) => where.isEmpty ? 'Lift under maintenance' : 'Lift under maintenance: $where';
   String liftOutAt(String station, String where) =>
       where.isEmpty ? '$station: lift under maintenance' : '$station: lift under maintenance, $where';
+  // I need lifts
+  String get needsLifts => 'I need lifts';
+  String get needsLiftsSub =>
+      'Tells you before you leave when a lift is out on your MRT way, and shows ways around it first.';
+  String _and(List<String> names) =>
+      names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  String liftNoteTitle(List<String> stations) =>
+      stations.length == 1 ? 'Lift out at ${stations.first}' : 'Lifts out at ${_and(stations)}';
+  String liftNoteWay(String rides, String start, int? extra) => 'Another way: $rides from $start${switch (extra) {
+        null => '',
+        > 1 => ', about $extra min longer',
+        _ => ', about as quick',
+      }}.';
+  String get liftNoWay => 'No other way found. Ask station staff before you go.';
+  String get liftAskStaff => 'Ask station staff before you go.';
+  String get liftPill => 'Lift out';
+  String get sampleLift => 'Exit B, street level to concourse';
+
+  /// On the trip: [other] is whether a way around is shown; null while it is not known.
+  String liftBanner(List<String> stations, {required bool? other}) => '${liftNoteTitle(stations)}. ${switch (other) {
+        true => 'Ways that avoid it come first.',
+        false => liftNoWay,
+        null => liftAskStaff,
+      }}';
+  String get liftNoneOut => 'No lift reported out';
   String get liftWhereUnknown => 'Place not given';
   String get liftsNote => 'This list can be late or incomplete. If you need a lift, check with station staff.';
   String liftsAsOf(String time) => 'As of $time';
@@ -1269,7 +1294,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Shifts that repeat? Add your pattern once under Work in Setup and every day is filled in. After a night shift, alerts stay quiet for 8 hours while you sleep.',
+        'Need lifts? Turn on "I need lifts" under More. Before you leave, DailyLah tells you when a lift is out at a station on your way and shows ways around it.',
       ];
 
   // about

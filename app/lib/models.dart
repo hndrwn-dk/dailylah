@@ -449,6 +449,7 @@ class Favorites {
     this.shifts = const [],
     this.pattern = const ShiftPattern(),
     this.restQuiet = true,
+    this.needsLifts = false,
     this.wtlArea = '',
     this.wtlMode = '',
     this.wtlFlat = '',
@@ -545,6 +546,10 @@ class Favorites {
 
   /// No alerts while the rider sleeps after a shift over midnight (`restsAfterShift`).
   final bool restQuiet;
+
+  /// The rider needs lifts: told before a trip when one is out on its MRT way, and shown the ways
+  /// around it first (`liftTrip`). On the phone only; not in the family share code.
+  final bool needsLifts;
   static const maxShifts = 6;
   static const maxMrtLines = 20;
 
@@ -594,6 +599,7 @@ class Favorites {
     List<Shift>? shifts,
     ShiftPattern? pattern,
     bool? restQuiet,
+    bool? needsLifts,
 
     /// Takes the place of the plan of its own day; the other days keep theirs.
     DayPlan? dayPlan,
@@ -641,6 +647,7 @@ class Favorites {
         shifts: shifts ?? this.shifts,
         pattern: pattern ?? this.pattern,
         restQuiet: restQuiet ?? this.restQuiet,
+        needsLifts: needsLifts ?? this.needsLifts,
         wtlArea: wtlArea ?? this.wtlArea,
         wtlMode: wtlMode ?? this.wtlMode,
         wtlFlat: wtlFlat ?? this.wtlFlat,
@@ -682,6 +689,7 @@ class Favorites {
         if (shifts.isNotEmpty) 'sh': [for (final x in shifts) x.toJson()],
         if (pattern.days.isNotEmpty) 'pt': pattern.toJson(),
         'restQuiet': restQuiet,
+        if (needsLifts) 'lift': true,
         if (dayPlans.isNotEmpty) 'dp': [for (final p in dayPlans) p.toJson()],
         if (wtlArea.isNotEmpty) 'wtlArea': wtlArea,
         if (wtlMode.isNotEmpty) 'wtlMode': wtlMode,
@@ -746,6 +754,7 @@ class Favorites {
       shifts: shifts,
       pattern: ShiftPattern.fromJson(j['pt'], shifts),
       restQuiet: j['restQuiet'] != false,
+      needsLifts: j['lift'] == true,
       wtlArea: '${j['wtlArea'] ?? ''}',
       wtlMode: '${j['wtlMode'] ?? ''}',
       wtlFlat: '${j['wtlFlat'] ?? ''}',

@@ -2359,6 +2359,37 @@ void main() {
     expect((none.meals, none.mealsPriced, none.mealCents, none.costCents), (1, 0, 0, 0));
   });
 
+  group('I need lifts', () {
+    const s = S();
+    test('off until switched on, and kept', () {
+      expect(const Favorites().needsLifts, isFalse);
+      expect(const Favorites().toJson().containsKey('lift'), isFalse);
+      expect(Favorites.fromJson(const Favorites(needsLifts: true).toJson()).needsLifts, isTrue);
+      expect(Favorites.fromJson(const {'lift': 'yes'}).needsLifts, isFalse);
+      expect(encodeShareCode(householdFavorites.copyWith(needsLifts: true)),
+          encodeShareCode(householdFavorites));
+    });
+
+    test('the note says where, the way around and how much longer', () {
+      final n = liftNote(s, stations: ['Potong Pasir'], where: 'Exit B', rides: ['107', 'EWL'], start: 'Sant Ritz', extra: 13);
+      expect((n.id, n.title), (27, 'Lift out at Potong Pasir'));
+      expect(n.body, 'Exit B. Another way: 107 > EWL from Sant Ritz, about 13 min longer.');
+      expect(n.pills.map((p) => p.text), ['Lift out', '107']);
+      String way(int? extra) => liftNote(s, stations: ['A'], rides: ['10'], start: 'X', extra: extra).body;
+      expect(way(null), 'Another way: 10 from X.');
+      expect(way(-4), 'Another way: 10 from X, about as quick.');
+    });
+
+    test('two stations, no way found, and none looked for', () {
+      final n = liftNote(s, stations: ['A', 'B'], where: 'Exit B');
+      expect(n.title, 'Lifts out at A and B');
+      expect(n.body, s.liftNoWay, reason: 'one place would not fit both');
+      expect(s.liftNoteTitle(['A', 'B', 'C']), 'Lifts out at A, B and C');
+      expect(liftNote(s, stations: ['A'], searched: false).body, s.liftAskStaff);
+      expect(s.liftBanner(['A'], other: true), 'Lift out at A. Ways that avoid it come first.');
+    });
+  });
+
   test('lifts under maintenance: by station, each once, and not known is never none', () {
     expect(parseLifts(const {'data': {}}), isNull);
     expect(parseLifts(const {}), isNull);
@@ -3946,7 +3977,7 @@ void main() {
     test('sampleNotes has every alert under its own id', () {
       final notes = sampleNotes(s);
       // Their own ids (the alert's id + 100), so a sample never replaces a real alert in the shade.
-      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126]);
+      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126, 127]);
       expect(notes.every((n) => n.pills.isNotEmpty && n.pills.length <= 3), isTrue);
       // A sample must not read like a real disruption or haze warning.
       expect(notes.every((n) => n.title.startsWith('Example: ')), isTrue);

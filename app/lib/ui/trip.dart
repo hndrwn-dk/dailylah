@@ -625,6 +625,18 @@ class _TransitBlock extends ConsumerWidget {
     final stations = ref.watch(mrtStationsProvider).value ?? const <MrtStation>[];
     final plan = stations.isEmpty ? null : mrtPlan(stations, from, to);
     final bad = planDisruption(plan, ref.watch(trainAlertsProvider).value);
+    // For a rider who needs lifts: the stations with a lift out on the MRT way By MRT shows.
+    final out = ref.watch(liftStationsProvider);
+    final picked = ref.watch(favoritesProvider.select((f) => f.mrtLines[mrtRouteKey(s, from, to)]));
+    final liftsOut = out.isEmpty || straight < walkInsteadMetres
+        ? const <String>[]
+        : liftsInTheWay(pickedMrtChoice(stations, from, to, picked, routes: routes, stops: all)?.plan,
+            ref.watch(transitOptionsProvider(ends)), out);
+    final wayAround = anyDirect || options.any((o) => stationsUsed(o, out).isEmpty)
+        ? true
+        : ref.watch(transitNetProvider).hasValue
+            ? false
+            : null;
 
     // Already there (e.g. "Here" after the ride): no walk or buses to suggest.
     if (startsHere && straight < arrivedMetres) {
@@ -676,6 +688,8 @@ class _TransitBlock extends ConsumerWidget {
               ),
             ),
         ],
+        if (liftsOut.isNotEmpty)
+          AlertBanner(icon: Icons.elevator_outlined, text: s.liftBanner(liftsOut, other: wayAround)),
         if (straight < walkInsteadMetres)
           ...buses
         // No direct bus: the ways with changes replace the dead-end stop cards, with the first
@@ -739,6 +753,9 @@ class _TransitOptionsCardState extends ConsumerState<TransitOptionsCard> {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
     final open = openWayIndex(widget.options, ref.watch(openWayProvider(widget.ends)));
+    // For a rider who needs lifts, once one of these ways has a lift out: said on each of them.
+    final out = ref.watch(liftStationsProvider);
+    final liftsMatter = widget.options.any((o) => stationsUsed(o, out).isNotEmpty);
     return Panel(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -757,10 +774,34 @@ class _TransitOptionsCardState extends ConsumerState<TransitOptionsCard> {
                 selected: i == open,
                 onTap: () => ref.read(openWayProvider(widget.ends).notifier).state = o.signature,
               ),
+              if (liftsMatter) _LiftLine(stationsUsed(o, out).toList()),
               if (i == open) _OptionLegs(option: o),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Under a way: the lifts out at its stations, or that none is reported out.
+class _LiftLine extends ConsumerWidget {
+  const _LiftLine(this.stations);
+  final List<String> stations;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    if (stations.isNotEmpty) return LiftOutLine(s.liftNoteTitle(stations));
+    final color = DL.muted(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(Icons.elevator_outlined, size: 18, color: color),
+          const SizedBox(width: 6),
+          Expanded(child: Text(s.liftNoneOut, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color))),
+        ],
       ),
     );
   }
@@ -1425,17 +1466,6 @@ class _DotsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DotsPainter old) => old.color != color;
-}
-
-/// The key a picked line is saved under ([Favorites.mrtLines]). An end at the phone's position
-/// keeps the key "Here" it had before that chip was renamed, so saved picks still apply.
-String mrtRouteKey(S s, Place from, Place to) {
-  String end(Place p) => p.kind != PlaceKind.other
-      ? p.kind.name
-      : p.name == s.hereNow
-          ? 'Here'
-          : placeTitle(s.placeLabel, p);
-  return tripRouteKey(end(from), end(to));
 }
 
 /// "How do you want to go today?": the usual route or a line to start on.

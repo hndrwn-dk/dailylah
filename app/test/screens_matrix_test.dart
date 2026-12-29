@@ -29,6 +29,8 @@ import 'package:dailylah/ui/toilets.dart';
 import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/ui/trip.dart';
 import 'package:dailylah/ui/wake.dart';
+import 'package:dailylah/ui/theme.dart' show buildTheme;
+import 'package:dailylah/ui/widgets.dart' show AlertBanner;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -504,6 +506,46 @@ void main() {
         await settle(tester);
         expect(find.byType(LiftsSheet), findsOneWidget);
         await expectAccessible(tester);
+        await scrollThrough(tester, times: 2, accessible: true);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('A trip with a lift out, for a rider who needs lifts', skip: c.offline || !c.cachedBundles, (tester) async {
+        TransitOption way(String service, String from) => TransitOption([
+              TransitLeg(
+                  kind: LegKind.mrt,
+                  from: 'mrt:$from',
+                  to: 'mrt:City Hall',
+                  fromName: from,
+                  toName: 'City Hall',
+                  minutes: 24,
+                  service: service,
+                  stops: 9),
+            ]);
+        await applyCondition(tester, c);
+        await tester.pumpWidget(ProviderScope(
+          retry: noRetry,
+          overrides:
+              overridesFor(c, householdFavorites.copyWith(needsLifts: true), tuesdayMorning, liftsOut: sampleLiftsOut),
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            darkTheme: buildTheme(Brightness.dark),
+            home: Scaffold(
+              body: ListView(children: [
+                AlertBanner(
+                    icon: Icons.elevator_outlined,
+                    text: const S().liftBanner(const ['Ang Mo Kio', 'Raffles Place'], other: false)),
+                TransitOptionsCard(
+                    ends: const (1.35, 103.94, 1.28, 103.85),
+                    options: [way('EWL', 'Tampines'), way('NSL', 'Ang Mo Kio')]),
+              ]),
+            ),
+          ),
+        ));
+        await settle(tester);
+        await expectAccessible(tester);
+        expect(find.text(const S().liftNoneOut, skipOffstage: false), findsOneWidget);
+        expect(find.text(const S().liftNoteTitle(['Ang Mo Kio']), skipOffstage: false), findsOneWidget);
         await scrollThrough(tester, times: 2, accessible: true);
         expect(tester.takeException(), isNull);
       });

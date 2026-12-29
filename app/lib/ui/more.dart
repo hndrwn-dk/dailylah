@@ -182,6 +182,11 @@ class MorePage extends ConsumerWidget {
                       ),
                     ),
                     Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: toggle(Icons.elevator_outlined, s.needsLifts, fav.needsLifts,
+                          (f, v) => f.copyWith(needsLifts: v), sub: s.needsLiftsSub),
+                    ),
+                    Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: SettingTile(
                         icon: Icons.bolt_outlined,

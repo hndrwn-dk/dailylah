@@ -224,20 +224,25 @@ const _startBusMetres = 500.0, _endBusMetres = 400.0, _stationMetres = 1200.0;
 const _never = 1 << 30;
 
 /// Up to [max] door-to-door options from [from] to [to], fastest first, each with a different
-/// sequence of services. Empty when the two are the same place or the bundles are missing.
-List<TransitOption> transitOptions(TransitNet net, Place from, Place to, {int max = 3}) =>
-    net._options(from, to, max);
+/// sequence of services. Empty when the two are the same place or the bundles are missing. No
+/// option boards, changes or gets off at a station named in [avoid]; a train may pass it.
+List<TransitOption> transitOptions(TransitNet net, Place from, Place to,
+        {int max = 3, Set<String> avoid = const {}}) =>
+    net._options(from, to, max, {
+      for (final name in avoid)
+        if (net._index['mrt:$name'] case final x?) x,
+    });
 
 extension on TransitNet {
   bool _isStation(int n) => _ids[n].startsWith('mrt:');
 
-  List<TransitOption> _options(Place from, Place to, int max) {
+  List<TransitOption> _options(Place from, Place to, int max, Set<int> avoid) {
     if (isEmpty || distanceMeters(from.lat, from.lng, to.lat, to.lng) <= samePlaceMetres) return const [];
     // Three searches, so the answers differ: everything, buses only, and starting by train.
     final all = [
-      ..._search(from, to, max * 4),
-      ..._search(from, to, max * 4, mrt: false),
-      ..._search(from, to, max * 4, startByTrain: true),
+      ..._search(from, to, max * 4, avoid),
+      ..._search(from, to, max * 4, avoid, mrt: false),
+      ..._search(from, to, max * 4, avoid, startByTrain: true),
     ]..sort((a, b) {
         final m = a.minutes.compareTo(b.minutes);
         if (m != 0) return m;
@@ -291,7 +296,8 @@ extension on TransitNet {
     return false;
   }
 
-  List<TransitOption> _search(Place from, Place to, int max, {bool mrt = true, bool startByTrain = false}) {
+  List<TransitOption> _search(Place from, Place to, int max, Set<int> avoid,
+      {bool mrt = true, bool startByTrain = false}) {
     final n = nodeCount;
     // arr[k][x]: best minutes at x after k rides (a walk after the last ride allowed);
     // ride[k][x]: the same, ending on the ride itself.
@@ -335,6 +341,7 @@ extension on TransitNet {
         var boardAt = 0;
         for (var j = 0; j < pat.nodes.length; j++) {
           final x = pat.nodes[j];
+          if (avoid.contains(x)) continue;
           if (board != null) {
             final t = boardAt + per * (j - board);
             if (t < ride[k][x]) {
@@ -520,4 +527,62 @@ List<TransitOption> withoutDisrupted(List<TransitOption> ways, Map<String, dynam
     for (final o in ways)
       if (!o.rides.any((r) => r.kind == LegKind.mrt && down.contains(r.service))) o,
   ];
+}
+
+// ---------------------------------------------------------------- lifts ([Favorites.needsLifts])
+
+/// The stations of [names] where [o] boards, changes or leaves a train.
+Set<String> stationsUsed(TransitOption o, Set<String> names) => {
+      for (final r in o.rides)
+        if (r.kind == LegKind.mrt)
+          for (final name in [r.fromName, r.toName])
+            if (names.contains(name)) name,
+    };
+
+/// The ways for a rider who needs lifts: [free] (without the stations with a lift out) first, then
+/// the best of the [usual] ones, which may need such a station. One way per signature. The usual ones
+/// as they are when there is no way without.
+List<TransitOption> liftFirst(List<TransitOption> free, List<TransitOption> usual) {
+  if (free.isEmpty) return usual;
+  final seen = {for (final o in free) o.signature};
+  return [...free, ...usual.where((o) => !seen.contains(o.signature)).take(1)];
+}
+
+/// The stations with a lift out ([out], names) on the MRT way of a trip: its [plan], or without one
+/// (no station near enough) the first of the [usual] ways.
+List<String> liftsInTheWay(MrtPlan? plan, List<TransitOption> usual, Set<String> out) => plan != null
+    ? [
+        for (final st in {plan.board.name, if (plan.via case final via?) via.name, plan.alight.name})
+          if (out.contains(st)) st,
+      ]
+    : usual.isEmpty
+        ? const []
+        : stationsUsed(usual.first, out).toList();
+
+/// A lift out on a trip: the [stations], the quickest way without any station that has one ([way],
+/// null when none is found), and how many minutes longer it takes ([extra], null when not known).
+typedef LiftTrip = ({List<String> stations, TransitOption? way, int? extra});
+
+/// Null when no lift is out on the way from [from] to [to], or the trip is short enough to walk.
+/// [line]: the MRT line the rider picked for this trip, if any. [alerts]: a line LTA reports as
+/// disrupted is no way around.
+LiftTrip? liftTrip(Place from, Place to,
+    {required Set<String> out,
+    required List<MrtStation> stations,
+    required List<BusStop> stops,
+    required BusRoutes routes,
+    String? line,
+    Map<String, dynamic>? alerts}) {
+  if (out.isEmpty || distanceMeters(from.lat, from.lng, to.lat, to.lng) < walkInsteadMetres) return null;
+  final choice = pickedMrtChoice(stations, from, to, line, routes: routes, stops: stops);
+  // The net takes a moment to build, so only when it is needed.
+  if (choice != null && liftsInTheWay(choice.plan, const [], out).isEmpty) return null;
+  final net = TransitNet.build(stops, routes, stations);
+  final usual = choice != null ? const <TransitOption>[] : transitOptions(net, from, to);
+  final names = liftsInTheWay(choice?.plan, usual, out);
+  if (names.isEmpty) return null;
+  final way = withoutDisrupted(transitOptions(net, from, to, avoid: out), alerts).firstOrNull;
+  // An option counts the wait for the first train; the minutes of the MRT card do not.
+  final minutes = choice == null ? usual.first.minutes : choice.minutes == null ? null : choice.minutes! + mrtWaitMinutes;
+  return (stations: names, way: way, extra: way == null || minutes == null ? null : way.minutes - minutes);
 }

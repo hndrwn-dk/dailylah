@@ -354,7 +354,7 @@ The tests are also read by who uses the app. Eight kinds of people, and where ea
 | Student | school as a saved place, found by name, early start, MOE school holidays, a phone shared with family | `persona_test.dart` "Student" (school day and school holiday on Today, a family code imported on screen, the student card picked in More and its fare in History) and "Family" (the parent picks what to share and copies the code; the child's own home is replaced only when ticked), `integration_test/app_test.dart` (a code copied to the real clipboard, imported and kept on disk, on API 29/35/36), Maestro 11, 15 (the Share with family page and Copy code on the release build) |
 | University student | several places, Plan a trip to shop and restaurant names, Share from Google Maps, patchy network | `features_test.dart` (place search, shared places and routes), `persona_test.dart` "University student" (a server slow to wake up), the shared-place step of `scripts/emulator_release.sh`, Maestro 09 |
 | Homemaker | only a home saved, off-peak errands, two errands in a row, Nearby, Need a toilet?, Home and block prices | `persona_test.dart` "Homemaker", "Homemaker, tidying up" (Learn my habits switched off in More, then Delete all my history at the end of History) and "Homemaker, at home" (My home > Recycling on its own page, a drop-off with its distance and sheet; no commute, every tab and section on a phone, at 130% text and on a foldable; Ate here > Another day), the History meal sheet in the screen matrix, Maestro 04, 05, 08, 10 |
-| Senior | text at 130% to 200%, TalkBack, permissions denied, large tap targets | the 130% and 200% rows of the screen matrix with `expectAccessible`, `persona_test.dart` "Senior" (every tab, the senior card picked in More and its fare in History, and a lift out at the station where she gets off), Maestro 12 (largest font size, every permission denied) |
+| Senior | text at 130% to 200%, TalkBack, permissions denied, large tap targets | the 130% and 200% rows of the screen matrix with `expectAccessible`, `persona_test.dart` "Senior" (every tab, the senior card picked in More and its fare in History, a lift out at the station where she gets off, and **I need lifts** switched on: Today names the station and puts ways around it first), `background_rules_test.dart` "a lift out on the way", Maestro 12 (largest font size, every permission denied) |
 
 - `expectAccessible` (`app/test/support/harness.dart`) checks what is on screen against Android's
   tap target guideline (48 dp in both directions) and for a label on everything that can be
@@ -388,7 +388,6 @@ row, adds its case to that persona, and updates `docs/legal/` when it stores or 
 | --- | --- | --- | --- |
 | GAP-10 | Sales person, Homemaker | several stops a day (`dayStops`) have no visit times: no "leave now" note per stop, and the order is the rider's own, not the shortest | P2 |
 | GAP-07 | Sales person | trip and parking costs in History cannot be exported for a claim | P2 |
-| GAP-09 | Senior | lifts out are shown on the trip and on Today only: no alert before leaving, and no way around a station without a working lift | P2 |
 | GAP-08 | Student, Senior | the morning pre-peak MRT discount is not in the fare estimate (`cardFare`): a logged trip does not say whether it was by bus or train | P2 |
 
 ### Fixed in 2.26.3 (found by the persona review)

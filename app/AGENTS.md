@@ -245,6 +245,13 @@ feature, screen, provider or rule moves, appears or goes away.
   `LiftOutLine` (widgets.dart) under the boarding, change and last station of By MRT and under the train legs of a way
   with changes; on Today's MRT card as a row that opens `LiftsSheet` (`liftsByStation`, ui/today.dart), only while a
   lift is out. With no answer nothing is shown: never say that all lifts work. LTA gives no end date.
+  **I need lifts** (More; `Favorites.needsLifts`, off by default, on the phone only, not in the share code): `liftTrip` in
+  transit.dart gives the stations with a lift out where the trip boards, changes or gets off (the line picked under By
+  MRT counts) and the quickest way without one (`transitOptions(avoid:)`: trains may still pass the station).
+  `liftTripsDue` tells it once a trip, in the hour before (`liftNote`, id 27): the day's trip and custom places with a
+  time, by bus or MRT only. On the trip a banner (`S.liftBanner`) and, through `liftStationsProvider` and
+  `liftFreeWaysProvider`, `tripWaysProvider` puts those ways first with the best usual one last (`liftFirst`), each with
+  "No lift reported out" or its station. Never say "step-free": LTA lists only lifts that are out.
 - Several stops a day (`DayPlanKind.stops`: `DayPlan.stops` in order, at most `DayPlan.maxStops`, and `DayPlan.done`; `dayStops`
   in logic.dart, `StopsCard` and `StopsPage` in ui/day_plan.dart). `dayEnds` gives the current leg: the last finished stop (home
   before the first) to the next one, home after the last; `cardFor` is the morning card until the last stop is done, so the
@@ -284,7 +291,7 @@ feature, screen, provider or rule moves, appears or goes away.
   and Extras switch tiles; Alerts shows "9 of 10 on" beside its title (`alertsOn`, `alertKinds`). Lunch is the ninth
   alert tile, and while it is on the tile beside it is the link "Lunch time: 12.00" (the time picker); Bus arriving
   (`Favorites.busAlerts`, on by default) is the tenth and last, so Lunch keeps its time beside it. Extras is two tiles
-  side by side, then Learn my habits, My fare card (`showFareCardPicker`, a link tile) and My car is electric at full width (three would leave a hole); while the car
+  side by side, then Learn my habits, My fare card (`showFareCardPicker`, a link tile), I need lifts and My car is electric at full width; while the car
   is electric that tile holds its plug as a row of its own under a line (`SettingTile.below`, with `holdsRow` so the tile is the same widgets on and off, `_PlugRow`: "Charger
   plug · Type 2" and a chevron, its own button for TalkBack, 48 dp), which opens `showEvPlugPicker`. "Show me an example" is a text link under the alerts. "Delete all my history"
   is not on More: it is at the end of the History tab (`S.deleteHistory`, shown while anything is logged or a car is parked).
@@ -361,7 +368,7 @@ feature, screen, provider or rule moves, appears or goes away.
   Halal places are not suggested in the note (no room for `S.halalDisclaimer`); Nearby > Eat lists them.
   The note always has its picture (`NoteArt.lunch`, a bowl) and a pill: with no hawker centre to name, "Where to eat".
   A new alert is a new `...Note` builder; no two alerts share an ID (a test checks the samples). More > Alerts > "Show me an
-  example" (`showExampleAlerts`, `sampleNotes`) posts every alert (19) with sample values, titled "Example: ..." and
+  example" (`showExampleAlerts`, `sampleNotes`) posts every alert (20) with sample values, titled "Example: ..." and
   under their own IDs (the alert's + 100), so a sample never replaces a real alert, and never touches
   `AlertLog`. The MRT note's line pill is the trip's line the plan B bus goes around (`planBBus`), not just the
   first disrupted one. The body gives way to the pills: 9 lines with none (a long digest), two fewer per row. Tests: "rich notes" in `test/logic_test.dart`, "alerts with pills" in

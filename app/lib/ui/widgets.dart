@@ -876,10 +876,6 @@ class _ModeRailState extends State<ModeRail> with SingleTickerProviderStateMixin
   }
 }
 
-/// Display name of a place: its own name for custom places, else the kind label.
-String placeTitle(String Function(String) placeLabel, Place p) =>
-    p.kind == PlaceKind.other && (p.name?.isNotEmpty ?? false) ? p.name! : placeLabel(p.kind.name);
-
 /// A horizontally scrolling row of chunky pills: (key, icon, label).
 class PillRow extends StatelessWidget {
   const PillRow({

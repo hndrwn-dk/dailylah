@@ -250,7 +250,9 @@ class TripNavigator extends Notifier<int?> {
     final planned = [...steps.sublist(j)];
     if (_waysKey != key) {
       _waysKey = key;
-      _ways = transitOptions(net, Place(kind: PlaceKind.other, addrLat: lat, addrLng: lng), to);
+      // Never a way with a lift out for a rider who needs lifts.
+      _ways = transitOptions(net, Place(kind: PlaceKind.other, addrLat: lat, addrLng: lng), to,
+          avoid: ref.read(liftStationsProvider));
     }
     // Like with like: the plan's ride counts its own wait (longer at a change), an option's first
     // ride the wait of a first bus or train.
