@@ -759,10 +759,15 @@ void main() {
       expect(find.text(_s.dayPlanTomorrow(_s.visitPlannedLeave('BEA Building', '10.00', by))), findsOneWidget);
 
       // The day itself: the time to leave above the live trip.
-      await open(tester, box.read(favoritesProvider), DateTime(2026, 10, 21, 7));
+      final day = await open(tester, box.read(favoritesProvider), DateTime(2026, 10, 21, 7));
       expect(find.text('BEA Building · 10.00'), findsOneWidget);
       expect(find.text(_s.visitLeaveHome(by)), findsOneWidget);
       expect(tester.widget<TripSection>(find.byType(TripSection)).to.name, 'BEA Building');
+      // On the way there is nothing left to say about leaving.
+      final to = tester.widget<TripSection>(find.byType(TripSection)).to;
+      await day.read(habitsProvider.notifier).startTrip('home>BEA Building', DateTime.now(), to: to);
+      await settle(tester);
+      expect(find.text(_s.visitLeaveHome(by)), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
