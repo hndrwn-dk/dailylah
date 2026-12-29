@@ -50,7 +50,8 @@ built from data.gov.sg (NEA, HDB, CEA) and LTA DataMall. Tourist mode is out of 
   respects reduced motion (`web/tests` checks each), vendored Leaflet (`web/vendor/`), static data bundles in `web/data/`, tests in `web/tests/`.
 - `contracts/v1/` — one example per `/v1/*` endpoint, checked by the backend and app tests
   (docs/QA.md "Contract tests").
-- `docs/` — public docs: QA and release process (`QA.md`), setup (`DEPLOY.md`), code index
+- `docs/` — public docs: QA and release process (`QA.md`), setup (`DEPLOY.md`), incident response
+  (`INCIDENTS.md`: signs, key rotation, switching LTA calls off, who to tell), code index
   (`REPO_MAP.md`), legal text, store assets.
 - `scripts/` — one-off ops scripts (QStash schedule).
 - Free-tier hard rules for the backend and data (Redis, QStash, Neon, Render, Vercel) are in
