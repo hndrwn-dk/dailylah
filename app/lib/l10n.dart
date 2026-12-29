@@ -1294,7 +1294,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Need lifts? Turn on "I need lifts" under More. Before you leave, DailyLah tells you when a lift is out at a station on your way and shows ways around it.',
+        'You can log lunch and then a coffee next door: "Ate here" at a second place now adds a new meal instead of replacing the one you just logged.',
       ];
 
   // about

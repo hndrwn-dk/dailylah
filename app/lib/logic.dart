@@ -3668,23 +3668,28 @@ DateTime mealFirstDay(DateTime at, DateTime now) {
   return at.isBefore(back) ? dateOnly(at) : back;
 }
 
-/// "Ate here" twice within 30 minutes is one meal: the newer tap replaces the older one.
+/// "Ate here" twice at one place within 30 minutes is one meal: the newer tap replaces the older one.
+/// Another place is always another meal (lunch, then a coffee next door).
 List<MealLog> addMeal(List<MealLog> meals, MealLog m) => [
       for (final x in meals)
-        if (m.at.difference(x.at).abs() >= const Duration(minutes: 30)) x,
+        if (!_sameMeal(x, m.hawkerId, m.name, m.at)) x,
       m,
     ];
 
-/// The price "Ate here" starts with at [placeId]: the price of a meal logged in the last 30
-/// minutes, which this tap would replace (a tap at the wrong place, corrected), else the last
-/// price paid there ([lastMealPrice]). The user sees it picked and can clear it.
+/// Shops of one mall can share a position, and so an id: the [name] tells them apart.
+bool _sameMeal(MealLog x, String placeId, String? name, DateTime at) =>
+    x.hawkerId == placeId && x.name == name && at.difference(x.at).abs() < const Duration(minutes: 30);
+
+/// The price "Ate here" starts with at [placeId]: the price of a meal logged there in the last 30
+/// minutes, which this tap would replace, else the last price paid there ([lastMealPrice]). The
+/// user sees it picked and can clear it.
 int? mealPriceToOffer(List<MealLog> meals, String placeId, DateTime now, {String? name}) {
   MealLog? recent;
   for (final m in meals) {
-    if (now.difference(m.at).abs() >= const Duration(minutes: 30)) continue;
+    if (!_sameMeal(m, placeId, name, now)) continue;
     if (recent == null || !m.at.isBefore(recent.at)) recent = m;
   }
-  return recent?.priceCents ?? lastMealPrice(meals, placeId, name: name);
+  return recent != null ? recent.priceCents : lastMealPrice(meals, placeId, name: name);
 }
 
 /// Quick price chips for "Ate here" and History, in cents (SGD).

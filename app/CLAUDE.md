@@ -480,13 +480,13 @@ feature, screen, provider or rule moves, appears or goes away.
   live fares stay adult) on straight-line km × 1.3 (`tripFareEstimate`), and HDB EPS rates for
   parkings at HDB car parks (`hdbParkingCost`, Central Area list `hdbCentralCarparks`). Tap a trip
   or parking to enter what it cost. "Ate here" is on the hawker and halal place sheets (not the list
-  row), with Undo; taps within 30 min count as one meal (`addMeal`). Halal places have no id, so their
+  row), with Undo; two taps at one place (id and name) within 30 min count as one meal, another place is always another meal (`addMeal`). Halal places have no id, so their
   meals use `mealPlaceId` (position) and keep the name in `MealLog.name`; `mealNudge` counts hawkers only.
   Meals have an optional price (`MealLog.priceCents`, JSON key `c`, absent on older meals): "Ate here"
   and the History meal sheet (`_MealSheet`: price, day (`mealOnDay`, up to `mealBackDays` back via
   `mealFirstDay`) and `mealTimeOn` time, never in the future, saved with `editMeal`) share `MealPricePicker` in widgets.dart (chips `mealPriceChips` $4/$6/$8, Other
   through `askMealPrice`/`parseMealCents`, max `mealPriceMaxCents` $200); "Ate here" preselects the price
-  of a meal it corrects (logged in the last 30 min) or else the last price at that place, by name
+  of a meal just logged at that place (last 30 min, also when it has none) or else the last price there, by name
   for halal places (`mealPriceToOffer`, `lastMealPrice`), and still logs with one tap. `historySummary` adds priced meals
   to `costCents` and counts them (`mealsPriced`, `mealCents`); the Meals tile says what the priced meals cost,
   and each meal row shows its price.
