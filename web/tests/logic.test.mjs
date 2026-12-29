@@ -561,10 +561,12 @@ test("home: one real screenshot per tab with size and alt, the day timeline and 
   assert.ok(faq.includes(`<summary>${q}</summary>`));
   const sees = faq.slice(faq.indexOf(q), faq.indexOf("</details>", faq.indexOf(q)));
   assert.doesNotMatch(faq, /server/);
-  for (const what of [/bus stop code/, /MRT line code/, /address you search \(not logged\)/, /postal code of an EV charging location/, /registration number of a property agent/, /trip’s destination \(for a taxi, its start\) as a rounded point, not logged/, /Never where you are/]) {
+  for (const what of [/bus stop code/, /MRT line code/, /address or place name you search \(not logged; place names are looked up with Geoapify\)/, /postal code of an EV charging location/, /registration number of a property agent/, /trip’s destination \(for a taxi, its start\) as a rounded point, not logged/, /Never where you are/, /A saved place is sent only as a rounded point/]) {
     assert.match(sees, what);
   }
   assert.match(faq, /Android backup/);
+  // A saved place can be the end of a trip that is sent (section 5), so the page never says it is not.
+  assert.doesNotMatch(html, /not sent to us or backed up/);
   assert.match(faq, /No contacts, photos, microphone or camera/);
   // The privacy card links to the privacy questions.
   assert.match(html, /<a href="#privacy">/);
