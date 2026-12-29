@@ -119,7 +119,7 @@ class Place {
     this.visitAt,
   });
 
-  /// Only on a stop of a day plan ([DayPlan.stops]): when the rider has to be there.
+  /// Only on a place of a day plan ([DayPlan.place], [DayPlan.stops]): when the rider has to be there.
   final TimeOfDayHM? visitAt;
 
   /// Work/school days for this place (1 = Monday … 7 = Sunday).

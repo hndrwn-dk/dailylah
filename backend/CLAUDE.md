@@ -74,6 +74,11 @@ relative to `backend/` when they start with `app/`. Endpoint index: `docs/REPO_M
   is rounded to 4 decimals, must be in Singapore (422), and is never logged or used as a cache
   key; the httpx request log masks `Lat`/`Long` (`_RedactArea`). The app never sends the phone's
   own position here (app `tripExtrasProvider`).
+- `/v1/walk?from_lat=&from_lng=&to_lat=&to_lng=` (`app/walk.py`, `OneMap.walk`): the walk from a bus stop or station exit to a
+  place on OneMap's route (`routingsvc/route`, `routeType=walk`), cut to length, line and turns (`compact_walk`). Both ends
+  are rounded to 4 decimals, in Singapore and at most 3 km apart (422), never logged (the httpx request log masks them) and only
+  in the memory cache key; the app never sends the phone's own position. `data` is null when there is no route. Not cached:
+  one client's share (`walk_client_limit`, 429) and a cap for all (`walk_per_second`, 503). No Redis.
 - `/v1/lifts`: lifts under maintenance at all MRT stations (LTA `v2/FacilitiesMaintenance`, ad hoc updates),
   on demand, in memory for `LIFTS_TTL` (10 min), no Redis. A body that is not the documented shape is a 502
   (`compact_lifts` raises), so the app never reads a changed feed as "no lift is out".

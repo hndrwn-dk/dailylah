@@ -97,6 +97,28 @@ class FakeApi extends DailyLahApi {
   /// Rows of /v1/lifts: none out unless a test says so.
   final List<Map<String, String>> liftsOut;
 
+  /// What was asked of /v1/walk (from, to).
+  final walks = <(double, double, double, double)>[];
+
+  /// The answer of /v1/walk: the contract's example, down Stamford Road and up Canning Rise.
+  Map<String, dynamic> walkAnswer = {
+    'fetched_at': 1793850000,
+    'data': {
+      'metres': 395,
+      'line': 'cq{F_uzxRw@pB{@nBy@fBUlCOnC',
+      'steps': [
+        {'t': 'Right', 'r': 'STAMFORD ROAD', 'm': 210, 'la': 1.29314, 'lo': 103.85248},
+        {'t': 'Left', 'r': 'CANNING RISE', 'm': 185, 'la': 1.29401, 'lo': 103.85083},
+      ],
+    },
+  };
+
+  @override
+  Future<Map<String, dynamic>> walk(double fromLat, double fromLng, double toLat, double toLng) async {
+    walks.add((fromLat, fromLng, toLat, toLng));
+    return walkAnswer;
+  }
+
   @override
   Future<Map<String, dynamic>> lifts() async => {'fetched_at': 1793850000, 'data': liftsOut};
 
@@ -256,6 +278,8 @@ class FakeApi extends DailyLahApi {
 
 /// No network at all: every call fails the way dio fails without a connection.
 class OfflineApi extends FakeApi {
+  @override
+  Future<Map<String, dynamic>> walk(double fromLat, double fromLng, double toLat, double toLng) async => _down('/v1/walk');
   Never _down(String path) => throw DioException(
         requestOptions: RequestOptions(path: path),
         type: DioExceptionType.connectionError,

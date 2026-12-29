@@ -518,20 +518,30 @@ class EmergencySet {
 /// MRT/LRT station with its line codes, e.g. Promenade [CC4, DT15].
 /// {"n","c":[codes],"la","lo"}
 class MrtStation {
-  const MrtStation({required this.name, required this.codes, required this.lat, required this.lng});
+  const MrtStation({required this.name, required this.codes, required this.lat, required this.lng, this.exits = const []});
   final String name;
   final List<String> codes;
   final double lat;
   final double lng;
+
+  /// Empty with a bundle made before exits were in it.
+  final List<StationExit> exits;
 
   factory MrtStation.fromBundle(Map<String, dynamic> j) => MrtStation(
         name: '${j['n']}',
         codes: [for (final c in (j['c'] as List? ?? const [])) '$c'],
         lat: _d(j['la']),
         lng: _d(j['lo']),
+        exits: [
+          for (final e in j['e'] is List ? j['e'] as List : const <Object?>[])
+            if (e is List && e.length >= 3 && e[1] is num && e[2] is num)
+              (label: '${e[0]}', lat: (e[1] as num).toDouble(), lng: (e[2] as num).toDouble()),
+        ],
       );
 }
 
+/// A station's exit by its letter or number ("B").
+typedef StationExit = ({String label, double lat, double lng});
 
 /// Upgrading or construction work from the "around" bundle.
 /// {"k","n","s","from","to","by","t","la","lo","r"}

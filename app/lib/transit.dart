@@ -1,5 +1,7 @@
 // Bus, MRT and walking options between two places, worked out on the phone from the bundles
 // (bus stops, bus routes, MRT stations). Pure Dart: no Flutter, no I/O, nothing sent anywhere.
+import 'dart:math' show max;
+
 import 'data.dart';
 import 'logic.dart';
 import 'models.dart';
@@ -9,9 +11,9 @@ const transferWalkMetres = 250.0;
 
 enum LegKind { walk, bus, mrt }
 
-/// Services that run only at peak hours or at night (express "e", City Direct 650-699,
+/// Services that run only at peak hours or at night (express "e", City Direct 640-699,
 /// NightRider, Nite): the routes bundle has no hours, so options never rely on them.
-bool peakOnlyService(String service) => RegExp(r'^(6[5-9]\d|\d+e|NR\d+|\d+N)$').hasMatch(service);
+bool peakOnlyService(String service) => RegExp(r'^(6[4-9]\d[A-Z]?|\d+e|NR\d+|\d+N)$').hasMatch(service);
 
 /// One part of an option: a walk, a bus ride or an MRT ride.
 class TransitLeg {
@@ -67,12 +69,22 @@ class TransitOption {
 }
 
 class _Pattern {
-  _Pattern(this.kind, this.service, this.routeKey, this.nodes);
+  _Pattern(this.kind, this.service, this.routeKey, this.nodes, [List<int>? at])
+      : at = at ?? [for (var i = 0; i < nodes.length; i++) i * rideMinutesPerStop];
   final LegKind kind;
   final String service;
   final String routeKey;
   final List<int> nodes;
+
+  /// Minutes from the first node to each node.
+  final List<int> at;
 }
+
+/// Minutes a kilometre between two bus stops far apart (an expressway, about 40 km/h).
+const busMinutesPerKm = 1.5;
+
+/// Minutes from one bus stop to the next, [km] further: [feederMinutesPerStop], or more on a long hop.
+int _busHopMinutes(double km) => max(feederMinutesPerStop, (km * busMinutesPerKm).round());
 
 /// The network the search runs on: bus stops and MRT stations as nodes, bus routes and MRT
 /// lines as patterns (ordered nodes), and short walks between nodes.
@@ -115,8 +127,18 @@ class TransitNet {
 
     final patterns = <_Pattern>[];
     routes.routes.forEach((key, list) {
-      final nodes = [for (final (code, _) in list) if (index[code] case final i?) i];
-      if (nodes.length >= 2 && !peakOnlyService(key.split('|').first)) patterns.add(_Pattern(LegKind.bus, key.split('|').first, key, nodes));
+      final service = key.split('|').first;
+      if (peakOnlyService(service)) return;
+      final nodes = <int>[], at = <int>[];
+      var lastKm = 0.0;
+      for (final (code, km) in list) {
+        final i = index[code];
+        if (i == null) continue;
+        at.add(nodes.isEmpty ? 0 : at.last + _busHopMinutes(km - lastKm));
+        nodes.add(i);
+        lastKm = km;
+      }
+      if (nodes.length >= 2) patterns.add(_Pattern(LegKind.bus, service, key, nodes, at));
     });
     for (final (prefix, line) in _mrtLines(stations)) {
       final nodes = [for (final s in line) index['mrt:${s.name}']!];
@@ -336,14 +358,13 @@ extension on TransitNet {
 
       for (final p in touched) {
         final pat = _patterns[p];
-        final per = pat.kind == LegKind.bus ? feederMinutesPerStop : rideMinutesPerStop;
         int? board;
         var boardAt = 0;
         for (var j = 0; j < pat.nodes.length; j++) {
           final x = pat.nodes[j];
           if (avoid.contains(x)) continue;
           if (board != null) {
-            final t = boardAt + per * (j - board);
+            final t = boardAt + pat.at[j] - pat.at[board];
             if (t < ride[k][x]) {
               ride[k][x] = t;
               rideFrom[k][x] = (p, board, j);
@@ -351,7 +372,7 @@ extension on TransitNet {
           }
           if (prev[x] < _never) {
             final t = prev[x] + wait(p, x);
-            if (board == null || t <= boardAt + per * (j - board)) {
+            if (board == null || t <= boardAt + pat.at[j] - pat.at[board]) {
               board = j;
               boardAt = t;
             }
@@ -546,6 +567,19 @@ List<TransitOption> liftFirst(List<TransitOption> free, List<TransitOption> usua
   if (free.isEmpty) return usual;
   final seen = {for (final o in free) o.signature};
   return [...free, ...usual.where((o) => !seen.contains(o.signature)).take(1)];
+}
+
+/// The ways to show: [usual], or with a lift [out] on one of them, those that need no such station first
+/// ([free], only asked for then).
+List<TransitOption> waysFor(List<TransitOption> usual, Set<String> out, List<TransitOption> Function() free) =>
+    usual.any((o) => stationsUsed(o, out).isNotEmpty) ? liftFirst(free(), usual) : usual;
+
+/// Whether some of the time from [leave] to [at] falls in the hours without buses and trains.
+bool ridesResting(DateTime leave, DateTime at) {
+  for (var t = leave; t.isBefore(at); t = t.add(const Duration(minutes: 10))) {
+    if (transitResting(t)) return true;
+  }
+  return transitResting(at);
 }
 
 /// The stations with a lift out ([out], names) on the MRT way of a trip: its [plan], or without one

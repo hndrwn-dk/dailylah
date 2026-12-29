@@ -12,6 +12,7 @@ import 'logic.dart';
 import 'models.dart';
 import 'store.dart';
 import 'transit.dart';
+import 'walk.dart';
 
 /// Riverpod 3 retries failed providers on its own (up to 10 times). The app keeps its own retry
 /// rules instead (`_live`: once at once, then every `liveRetryEvery`), so every ProviderScope and
@@ -515,11 +516,32 @@ final transitOptionsProvider =
 /// For a rider who needs lifts, with a lift out on one of them: the ways without such a station first.
 final tripWaysProvider =
     Provider.autoDispose.family<List<TransitOption>, (double, double, double, double)>((ref, ends) {
-  final usual = ref.watch(transitOptionsProvider(ends)), out = ref.watch(liftStationsProvider);
-  final ways = usual.any((o) => stationsUsed(o, out).isNotEmpty)
-      ? liftFirst(ref.watch(liftFreeWaysProvider(ends)), usual)
-      : usual;
-  return withoutDisrupted(ways, ref.watch(trainAlertsProvider).value);
+  return withoutDisrupted(ref.watch(plannedWaysProvider(ends)), ref.watch(trainAlertsProvider).value);
+});
+
+/// The same ways for another day: a disruption now says nothing about then.
+final plannedWaysProvider =
+    Provider.autoDispose.family<List<TransitOption>, (double, double, double, double)>((ref, ends) => waysFor(
+        ref.watch(transitOptionsProvider(ends)),
+        ref.watch(liftStationsProvider),
+        () => ref.watch(liftFreeWaysProvider(ends))));
+
+/// Minutes on the way by the best of the ways shown for a trip, for `visitsOf`; [today]: without the lines
+/// disrupted now. Null for a short trip (a walk), and while the bus and MRT data loads. The ways are
+/// watched with [watch], so what asks is built again when they change.
+WayMinutes wayMinutesWith(T Function<T>(ProviderListenable<T>) watch, {required bool today}) => (from, to) {
+      if (distanceMeters(from.lat, from.lng, to.lat, to.lng) < walkInsteadMetres) return null;
+      final ends = (from.lat, from.lng, to.lat, to.lng);
+      return watch(today ? tripWaysProvider(ends) : plannedWaysProvider(ends)).firstOrNull?.minutes;
+    };
+
+/// OneMap's walking route between two points ([WalkStart] to the place), null when it knows none. Asked
+/// only while the walk guide is open; both points are rounded, and neither is the phone's position.
+final walkRouteProvider =
+    FutureProvider.autoDispose.family<WalkRoute?, (double, double, double, double)>((ref, ends) async {
+  final (fromLat, fromLng, toLat, toLng) = ends;
+  return parseWalk(await ref.watch(apiProvider)
+      .walk(extrasCoord(fromLat), extrasCoord(fromLng), extrasCoord(toLat), extrasCoord(toLng)));
 });
 
 /// The stations (names) with a lift out, for a rider who needs lifts; empty for others, and while the

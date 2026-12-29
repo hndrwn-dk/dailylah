@@ -320,8 +320,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       }
     }
 
-    // A first stop with a visit time has its own reminder (below), for that time.
-    final timed = dayStops(fav, tripAt)?.stops.first.visitAt != null;
+    // A place or first stop with a time has its own reminder (below), for that time.
+    final timed = dayStops(fav, tripAt)?.stops.first.visitAt != null || dayVisit(fav, tripAt) != null;
     final remind = fav.leaveAlerts && !timed && !await log.alreadySent(id) && !await left();
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
@@ -398,17 +398,26 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     }
   });
 
-  // Several stops: time to leave for one with a visit time, once for each time, from the stop before
-  // it and never from a position. Also at night: the rider set the time.
+  // Time to leave for a planned place or stop with a time, once for each time, from home or the stop
+  // before it and never from a position. Also at night: the rider set the time. Tomorrow's plan too, for
+  // one just after midnight.
   await guard(() async {
-    if (!fav.leaveAlerts || dayStops(fav, now) == null) return;
+    if (!fav.leaveAlerts) return;
+    final today = planDay(fav, now);
+    final plans = [todayPlan(fav, now), planOn(fav, DateTime(today.year, today.month, today.day + 1))];
+    // Only worth the work when one is near.
+    final near = plans.expand((p) => visitsOf(s, fav, p)).any((v) =>
+        now.isBefore(v.at) && now.isAfter(v.leave.subtract(const Duration(hours: 2))));
+    if (!near) return;
     Habits habits;
     try {
       habits = await HabitsStore().load(fresh: true);
     } on Object {
       habits = Habits.empty;
     }
-    for (final v in visitsToday(s, fav, now, logs: fav.learnHabits ? habits.trips : const [])) {
+    final way = await wayMinutesFor(api, repo, fav, trainBody);
+    final logs = fav.learnHabits ? habits.trips : const <TripLog>[];
+    for (final v in plans.expand((p) => visitsOf(s, fav, p, logs: logs, way: way))) {
       if (!visitDue(v, now)) continue;
       final id = 'visit:${dayKey(v.at)}:${v.to.visitAt}';
       if (await log.alreadySent(id)) continue;
@@ -637,6 +646,36 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       off: off,
     ));
   });
+}
+
+/// Minutes by the best way with bus and MRT, worked out on the phone the way Today does it (`tripWaysProvider`):
+/// null for a walk, or without the bundles. Only a rider who needs lifts has them asked for.
+Future<WayMinutes?> wayMinutesFor(DailyLahApi api, BundleRepository repo, Favorites fav, Map<String, dynamic>? trains) async {
+  try {
+    final stopsRaw = await repo.load('bus_stops');
+    final routesRaw = await repo.load('bus_routes');
+    final stationsRaw = await repo.load('mrt_stations');
+    if (stopsRaw is! List || routesRaw is! Map<String, dynamic> || stationsRaw is! List) return null;
+    final stations = [for (final r in stationsRaw) MrtStation.fromBundle(r as Map<String, dynamic>)];
+    final net = TransitNet.build(
+        [for (final r in stopsRaw) BusStop.fromBundle(r as Map<String, dynamic>)], BusRoutes.fromBundle(routesRaw), stations);
+    var out = const <String>{};
+    if (fav.needsLifts) {
+      try {
+        out = liftStations(parseLifts(await api.lifts()) ?? const [], stations);
+      } on Object catch (e) {
+        debugPrint('lifts not loaded: $e');
+      }
+    }
+    return (from, to) {
+      if (distanceMeters(from.lat, from.lng, to.lat, to.lng) < walkInsteadMetres) return null;
+      final ways = waysFor(transitOptions(net, from, to), out, () => transitOptions(net, from, to, avoid: out));
+      return withoutDisrupted(ways, trains).firstOrNull?.minutes;
+    };
+  } on Object catch (e) {
+    debugPrint('ways not worked out: $e');
+    return null;
+  }
 }
 
 /// The first direct bus of today's trip when a disrupted line is on its MRT route

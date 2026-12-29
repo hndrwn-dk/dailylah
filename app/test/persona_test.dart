@@ -30,6 +30,7 @@ import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/transit.dart';
 import 'package:dailylah/ui/theme.dart';
 import 'package:dailylah/ui/trip.dart';
+import 'package:dailylah/ui/walk_guide.dart';
 import 'package:dailylah/ui/wake.dart';
 import 'package:dailylah/ui/widgets.dart';
 import 'package:dailylah/wake_session.dart';
@@ -724,6 +725,84 @@ void main() {
       await settle(tester);
       await tapOn(tester, find.byTooltip(_s.visitClear('Customer A')));
       expect(stops().first.visitAt, isNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A customer tomorrow at a set time: the sheet says when to leave home and the way, Today repeats it',
+        (tester) async {
+      const bea = Place(kind: PlaceKind.other, name: 'BEA Building', address: '60 Robinson Road', addrLat: 1.2779, addrLng: 103.8482);
+      final tomorrow = DateTime(2026, 10, 21);
+      final box = await open(tester, fav.copyWith(extraPlaces: [bea]), tuesdayMorning);
+      Place? planned() => pickedOn(box.read(favoritesProvider), tomorrow)?.place;
+      final sheet = find.byType(DayPlanSheet);
+      await tapOn(tester, find.byType(DayPlanRow));
+      await tapOn(tester, find.descendant(of: sheet, matching: find.widgetWithText(ChoiceChip, _s.dayShort[2])));
+      await tapOn(tester, find.descendant(of: sheet, matching: find.text('BEA Building')));
+      expect(sheet, findsOneWidget, reason: 'another day keeps the sheet open');
+
+      // The place takes a time (the picker opens at 10).
+      await tapOn(tester, find.text(_s.visitAdd));
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+      expect(planned()?.visitAt?.format(), '10.00');
+      final leave = find.descendant(of: sheet, matching: find.textContaining(RegExp(r'^Leave home by \d\d\.\d\d$')));
+      expect(leave, findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.byType(OptionLegs)), findsOneWidget);
+      expect(find.text(_s.visitEstimate('Wednesday')), findsOneWidget);
+      await expectAccessible(tester);
+      final by = tester.widget<Text>(leave).data!.split(' ').last;
+      // A second tap on the place is no reason to lose the time.
+      await tapOn(tester, find.descendant(of: sheet, matching: find.text('BEA Building')));
+      expect(planned()?.visitAt?.format(), '10.00');
+      Navigator.of(tester.element(sheet)).pop();
+      await settle(tester);
+      expect(find.text(_s.dayPlanTomorrow(_s.visitPlannedLeave('BEA Building', '10.00', by))), findsOneWidget);
+
+      // The day itself: the time to leave above the live trip.
+      await open(tester, box.read(favoritesProvider), DateTime(2026, 10, 21, 7));
+      expect(find.text('BEA Building · 10.00'), findsOneWidget);
+      expect(find.text(_s.visitLeaveHome(by)), findsOneWidget);
+      expect(tester.widget<TripSection>(find.byType(TripSection)).to.name, 'BEA Building');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Got off at City Hall: the steps to the archives, what to do next, and an arrow without them', (tester) async {
+      const archives = Place(kind: PlaceKind.other, name: 'National Archives', addrLat: 1.2942, addrLng: 103.8494);
+      const from = (name: 'City Hall', exit: 'B', lat: 1.29314, lng: 103.85248);
+      final api = FakeApi();
+      Future<void> show(({double lat, double lng}) at, {FakeApi? using}) async {
+        await applyCondition(tester, _normal);
+        GeolocatorPlatform.instance = FakeGeolocator(_normal.location, at: at);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(ProviderScope(
+          retry: noRetry,
+          overrides: [apiProvider.overrideWithValue(using ?? api), initialFavoritesProvider.overrideWithValue(fav)],
+          child: MaterialApp(theme: buildTheme(Brightness.light), home: const WalkGuidePage(from: from, to: archives)),
+        ));
+        await settle(tester);
+      }
+
+      // Along Stamford Road: the turn that comes next.
+      await show((lat: 1.29342, lng: 103.85191));
+      expect(find.textContaining(RegExp(r'^In \d+ m: Turn left onto Canning Rise$')), findsOneWidget);
+      expect(find.text(_s.walkGuideStart('City Hall, Exit B')), findsOneWidget);
+      await expectAccessible(tester);
+      // At the door.
+      await show((lat: 1.2941, lng: 103.8495));
+      expect(find.text(_s.walkGuideThere('National Archives')), findsOneWidget);
+      // On another road: the straight line. Still on the bus: the plan.
+      await show((lat: 1.2915, lng: 103.8510));
+      expect(find.text(_s.walkGuideOff), findsOneWidget);
+      await show((lat: 1.3521, lng: 103.9448));
+      expect(find.text(_s.walkGuideTotal('395 m', 5)), findsOneWidget);
+      // Wherever the phone was, only the exit and the place were sent, rounded.
+      expect(api.walks.toSet(), {(1.2931, 103.8525, 1.2942, 103.8494)});
+      // Nothing from the server: the arrow, with what is known on the phone.
+      await show((lat: 1.29314, lng: 103.85248), using: OfflineApi());
+      expect(find.text(_s.walkGuideOffline), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d+ m to the (north-)?west$')), findsOneWidget);
+      expect(find.text(_s.retry), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
       expect(tester.takeException(), isNull);
     });
 

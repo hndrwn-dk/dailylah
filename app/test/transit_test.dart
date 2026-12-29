@@ -78,12 +78,29 @@ void main() {
       expect(peakOnlyService('196e'), isTrue);
       expect(peakOnlyService('670'), isTrue);
       expect(peakOnlyService('NR6'), isTrue);
+      // City Direct starts below 650 (646 Tampines to Robinson Road), and has letters too.
+      expect(peakOnlyService('646'), isTrue);
+      expect(peakOnlyService('660M'), isTrue);
+      expect(peakOnlyService('63M'), isFalse);
       expect(peakOnlyService('966'), isFalse);
       expect(peakOnlyService('857B'), isFalse);
       expect(peakOnlyService('70M'), isFalse);
       for (final o in options) {
         expect(o.rides.where((r) => peakOnlyService(r.service!)), isEmpty, reason: o.signature);
       }
+    });
+
+    test('a long hop on the expressway takes the time of its distance, not of one stop', () {
+      BusStop stop(String code, double lng) => BusStop(code: code, name: code, road: '', lat: 1.35, lng: lng);
+      const routes = BusRoutes({
+        '161|1': [('A', 0), ('B', 0.4), ('C', 16.4), ('D', 16.8)],
+      });
+      final tiny = TransitNet.build([stop('A', 103.70), stop('B', 103.7036), stop('C', 103.84), stop('D', 103.8436)], routes, const []);
+      const from = Place(kind: PlaceKind.other, addrLat: 1.35, addrLng: 103.70);
+      const to = Place(kind: PlaceKind.other, addrLat: 1.35, addrLng: 103.8436);
+      final ride = transitOptions(tiny, from, to).single.rides.single;
+      expect(ride.stops, 3);
+      expect(ride.minutes, firstBusWaitMinutes + 2 + 24 + 2);
     });
 
     test('no option rides back to where the start could walk to', () {

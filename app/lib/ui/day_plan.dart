@@ -10,6 +10,7 @@ import '../models.dart';
 import '../providers.dart';
 import 'address_picker.dart';
 import 'theme.dart';
+import 'visit_plan.dart';
 import 'widgets.dart';
 
 /// "Today: Office" with a down arrow; a tap opens [DayPlanSheet].
@@ -24,13 +25,16 @@ class DayPlanRow extends ConsumerWidget {
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final spent = dayPlace(fav, now, ref.watch(daysOffProvider));
     final stops = dayStops(fav, now);
+    String name(DayPlan p) => _planName(s, fav, p, watchVisits(ref, p).firstOrNull);
     final what = workingFromHome(fav, now)
         ? s.dayPlanHome
         : spent == null
             ? s.dayPlanDayOff
             : stops != null
                 ? s.stopsCount(stops.stops.length)
-                : _officeName(s, placeTitle(s.placeLabel, spent), shiftOf(fav, todayPlan(fav, now)?.shift));
+                : dayVisit(fav, now) != null
+                    ? s.stopWithTime(placeTitle(s.placeLabel, spent), spent.visitAt!.format())
+                    : _officeName(s, placeTitle(s.placeLabel, spent), shiftOf(fav, todayPlan(fav, now)?.shift));
     final row = s.dayPlanRow(what);
     final day = planDay(fav, now);
     // A day the pattern fills in is a usual one.
@@ -41,8 +45,8 @@ class DayPlanRow extends ConsumerWidget {
     // During a shift over midnight the next day has already begun: it goes by its own name.
     final tomorrow = switch (next) {
       null => null,
-      final p when nextDay == dateOnly(now) => s.dayPlanOn(s.dayLong[nextDay.weekday - 1], _planName(s, fav, p)),
-      final p => s.dayPlanTomorrow(_planName(s, fav, p)),
+      final p when nextDay == dateOnly(now) => s.dayPlanOn(s.dayLong[nextDay.weekday - 1], name(p)),
+      final p => s.dayPlanTomorrow(name(p)),
     };
     final label = [row, if (tomorrow != null) tomorrow].join('. ');
     return Padding(
@@ -91,10 +95,14 @@ class DayPlanRow extends ConsumerWidget {
   }
 }
 
-/// What a plan says in a few words: "Working from home", "4 stops", or its place.
-String _planName(S s, Favorites fav, DayPlan p) => switch (p.kind) {
+/// What a plan says in a few words: "Working from home", "4 stops", or its place, with the time to be there and to
+/// leave ([visit]) when it has one.
+String _planName(S s, Favorites fav, DayPlan p, [Visit? visit]) => switch (p.kind) {
       DayPlanKind.home => s.dayPlanHome,
       DayPlanKind.stops => s.stopsCount(p.stops.length),
+      DayPlanKind.place when p.place!.visitAt != null => visit == null
+          ? s.stopWithTime(placeTitle(s.placeLabel, p.place!), p.place!.visitAt!.format())
+          : s.visitPlannedLeave(placeTitle(s.placeLabel, p.place!), p.place!.visitAt!.format(), visitClock(visit.leave)),
       DayPlanKind.place => placeTitle(s.placeLabel, p.place!),
       DayPlanKind.office => _officeName(
           s, placeTitle(s.placeLabel, (fav.places[PlaceKind.work] ?? fav.places[PlaceKind.school])!), shiftOf(fav, p.shift)),
@@ -266,16 +274,23 @@ class _DayPlanSheetState extends ConsumerState<DayPlanSheet> {
             title: s.dayPlanHome,
             onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.home)),
           ),
-          for (final p in fav.extraPlaces)
+          for (final p in fav.extraPlaces) ...[
             option(
               on: plan?.kind == DayPlanKind.place && _same(p, plan?.place),
               icon: Icons.star_outline,
               title: placeTitle(s.placeLabel, p),
-              onTap: () => pick(DayPlan(day: day, kind: DayPlanKind.place, place: p)),
+              // Tapped again, the picked place keeps its time.
+              onTap: () => pick(plan?.kind == DayPlanKind.place && _same(p, plan?.place)
+                  ? plan
+                  : DayPlan(day: day, kind: DayPlanKind.place, place: p)),
             ),
+            if (plan?.kind == DayPlanKind.place && _same(p, plan?.place)) VisitPlanCard(plan: plan!),
+          ],
           // A searched place that is the day's plan stays listed, so the sheet shows what is picked.
-          if (plan?.kind == DayPlanKind.place && !fav.extraPlaces.any((p) => _same(p, plan?.place)))
+          if (plan?.kind == DayPlanKind.place && !fav.extraPlaces.any((p) => _same(p, plan?.place))) ...[
             option(on: true, icon: Icons.place_outlined, title: placeTitle(s.placeLabel, plan!.place!), onTap: () => pick(plan)),
+            VisitPlanCard(plan: plan),
+          ],
           option(
             on: plan?.kind == DayPlanKind.stops,
             icon: Icons.route_outlined,
@@ -354,14 +369,10 @@ class StopsCard extends ConsumerWidget {
     final n = plan.stops.length;
     final muted = DL.muted(context);
     final home = ref.watch(favoritesProvider.select((f) => f.places[PlaceKind.home]));
-    final learn = ref.watch(favoritesProvider.select((f) => f.learnHabits));
     // When to leave for the next stop, when it has a time.
     final visit = here
         ? null
-        : visitsToday(s, ref.watch(favoritesProvider), ref.watch(clockProvider).value ?? DateTime.now(),
-                logs: learn ? ref.watch(habitsProvider.select((h) => h.trips)) : const [])
-            .where((v) => v.stop == plan.done)
-            .firstOrNull;
+        : watchVisits(ref, plan).where((v) => v.stop == plan.done).firstOrNull;
 
     Future<void> go(int done) async {
       final now = DateTime.now();
@@ -497,6 +508,9 @@ class StopsPage extends ConsumerWidget {
 
     final (stops, done) = current();
     final full = stops.length >= DayPlan.maxStops;
+    final visits = {
+      for (final v in watchVisits(ref, planOn(fav, day))) v.stop: v,
+    };
 
     Future<void> save(List<Place> next) {
       final (_, done) = current();
@@ -521,14 +535,12 @@ class StopsPage extends ConsumerWidget {
 
     Future<void> pickTime(int i) async {
       final p = current().$1[i];
-      final cur = p.visitAt ?? const TimeOfDayHM(10, 0);
-      final picked = await showTimePicker(
-          context: context, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute), helpText: s.visitPick);
+      final picked = await pickVisitTime(context, s.visitPick, p.visitAt);
       if (picked == null) return;
       final next = [...current().$1];
       // The list may have changed behind the picker (midnight): only the stop it was opened for.
       if (i >= next.length || !identical(next[i], p)) return;
-      next[i] = p.withVisit(TimeOfDayHM(picked.hour, picked.minute));
+      next[i] = p.withVisit(picked);
       await save(next);
     }
 
@@ -600,6 +612,8 @@ class StopsPage extends ConsumerWidget {
                               ),
                           ],
                         ),
+                        if (visits[i] case final v?)
+                          Text(s.visitLeave(visitClock(v.leave), v.minutes), style: t.bodyMedium),
                         Row(
                           children: [
                             IconButton(

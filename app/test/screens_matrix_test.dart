@@ -29,6 +29,8 @@ import 'package:dailylah/ui/toilets.dart';
 import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/ui/trip.dart';
 import 'package:dailylah/ui/wake.dart';
+import 'package:dailylah/ui/walk_guide.dart';
+import 'package:dailylah/walk.dart';
 import 'package:dailylah/ui/theme.dart' show buildTheme;
 import 'package:dailylah/ui/widgets.dart' show AlertBanner;
 import 'package:flutter/material.dart';
@@ -63,6 +65,19 @@ const _blockWoodlands = HdbBlock(
   lng: 103.77573,
   postal: '730001',
 );
+
+const _archives = Place(kind: PlaceKind.other, name: 'National Archives of Singapore', addrLat: 1.2942, addrLng: 103.8494);
+const WalkStart _capitol = (name: 'City Hall', exit: 'B', lat: 1.29314, lng: 103.85248);
+
+/// OneMap knows no way: the arrow.
+class _NoRoute extends StatelessWidget {
+  const _NoRoute({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      ProviderScope(overrides: [walkRouteProvider.overrideWith((ref, _) async => null)], child: child);
+}
 
 /// Woodlands is the office area itself: "In this area", no fare estimate, no best in its lines.
 const _shifts = [
@@ -177,6 +192,9 @@ final Map<String, Widget Function()> _pages = {
         ),
       ),
   'Day plan': () => const Scaffold(body: DayPlanSheet()),
+  'Day plan (be there by a time)': () => const Scaffold(body: DayPlanSheet()),
+  'Walk guide': () => const WalkGuidePage(from: _capitol, to: _archives),
+  'Walk guide (no route)': () => const _NoRoute(child: WalkGuidePage(from: _capitol, to: _archives)),
   'Day plan (shifts)': () => const Scaffold(body: DayPlanSheet()),
   'Setup (shifts)': () => const SetupPage(),
   'Pattern (shifts)': () => const Scaffold(body: PatternSheet()),
@@ -595,6 +613,12 @@ void main() {
                   ? householdFavorites.copyWith(dayPlans: [
                       for (var d = 20; d <= 26; d++) DayPlan(day: DateTime(2026, 10, d), kind: DayPlanKind.home),
                     ])
+              : entry.key == 'Day plan (be there by a time)'
+                  ? householdFavorites.copyWith(
+                      dayPlan: DayPlan(
+                          day: dateOnly(tuesdayMorning),
+                          kind: DayPlanKind.place,
+                          place: _archives.withVisit(const TimeOfDayHM(14, 0))))
               : entry.key == 'Several stops'
                   ? householdFavorites.copyWith(dayPlan: _stops)
                   : entry.key.contains('office area')

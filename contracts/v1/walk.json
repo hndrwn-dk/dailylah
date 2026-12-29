@@ -1,0 +1,67 @@
+{
+  "request": "/v1/walk?from_lat=1.2931&from_lng=103.8525&to_lat=1.2942&to_lng=103.8494",
+  "upstream": {
+    "status_message": "Found route between points",
+    "route_geometry": "cq{F_uzxRw@pB{@nBy@fBUlCOnC",
+    "status": 0,
+    "route_instructions": [
+      [
+        "Right",
+        "STAMFORD ROAD",
+        210,
+        "1.293140,103.852480",
+        151,
+        "210m",
+        "West",
+        "North",
+        "walking",
+        "Turn Right Onto Stamford Road"
+      ],
+      [
+        "Left",
+        "CANNING RISE",
+        185,
+        "1.294010,103.850830",
+        133,
+        "185m",
+        "North",
+        "West",
+        "walking",
+        "Turn Left Onto Canning Rise"
+      ]
+    ],
+    "route_name": [
+      "STAMFORD ROAD",
+      "CANNING RISE"
+    ],
+    "route_summary": {
+      "start_point": "STAMFORD ROAD",
+      "end_point": "CANNING RISE",
+      "total_time": 284,
+      "total_distance": 395
+    }
+  },
+  "response": {
+    "fetched_at": 1793850000,
+    "data": {
+      "metres": 395,
+      "line": "cq{F_uzxRw@pB{@nBy@fBUlCOnC",
+      "steps": [
+        {
+          "t": "Right",
+          "r": "STAMFORD ROAD",
+          "m": 210,
+          "la": 1.29314,
+          "lo": 103.85248
+        },
+        {
+          "t": "Left",
+          "r": "CANNING RISE",
+          "m": 185,
+          "la": 1.29401,
+          "lo": 103.85083
+        }
+      ]
+    }
+  }
+}

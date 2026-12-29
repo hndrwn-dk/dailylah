@@ -145,7 +145,7 @@ feature, screen, provider or rule moves, appears or goes away.
   station, walks up to `transferWalkMetres`), and `transitOptions` finds up to 3 door-to-door options (bus, MRT and
   walks, at most 3 rides) on estimated minutes: three searches (all, buses only, starting by train), options that
   board the same first ride or go the long way round (`_roundabout`) dropped, peak-only and night services left
-  out (`peakOnlyService`). `transitNetProvider` builds the net once per run, `transitOptionsProvider` (family on
+  out (`peakOnlyService`); a bus takes `feederMinutesPerStop` a stop, or `busMinutesPerKm` on a long hop. `transitNetProvider` builds the net once per run, `transitOptionsProvider` (family on
   the two ends) runs the search; `TransitOptionsCard` (ui/trip.dart: one 48 dp row per option, walk minutes, bus plates
   and line chips, "~N min"; the open one draws its legs as a route line like By MRT, `_LegStep`: walks dotted, a bus teal, a train in its line's colour, a dot at the start, each change and the end; "Times after the first bus or train are estimates"; under each bus leg of the open way its live times, `_LegLive`
   from `legLive`: the first bus as it comes now, a bus after a change as the arrival that fits when the rider gets to
@@ -264,6 +264,17 @@ feature, screen, provider or rule moves, appears or goes away.
   time (`visitDue`), not once the rider has left; a first stop with a time has this note instead of the usual one. **Suggest a
   shorter order** (`shorterOrder`, `StopOrderSheet`): straight lines on the phone, stops with a time in the order of their
   times, nothing changes until the tap.
+- Be there by a time (a planned single place with a `Place.visitAt`): `visitsOf(plan)` for any day gives when to leave home, the
+  way's minutes plus `visitSpareMinutes`: the rider's usual minutes, else the best way with bus and MRT (`WayMinutes`:
+  `wayMinutesWith` on screen, `wayMinutesFor` in the background check, both on `waysFor`), else the distance. `VisitPlanCard`
+  (ui/visit_plan.dart) under the picked place in the sheet, with the legs, and on Today (`dayVisit`); the tomorrow line repeats
+  the time to leave. `cardFor` keeps the way there until `visitLateMinutes` after the time, and `visitNote` replaces the usual leave note.
+- The last walk (`lib/walk.dart`, pure Dart, and `ui/walk_guide.dart`): `WalkGuideButton` where a trip gets off (the direct bus
+  card, By MRT, an open way with changes, the running trip's steps, the train ride), only when `walkGuideFor` says so: never to
+  Home, Work, School or "Current location", whose points must not go to the server. `WalkGuidePage` asks `/v1/walk`
+  (`walkRouteProvider`) from the stop or the nearest station exit (`MrtStation.exits`, bundle key `e`) to the place, draws the
+  route (`WalkMapPainter`) and names the next turn from one-off position fixes while it is open (`walkProgress`); off the route,
+  or without an answer, it shows the direction and distance alone. The position never leaves the phone; no compass plugin.
 - EV charging (opt-in, `Favorites.evPlug`: '' none, 'any', 'Type 2', 'CCS2', 'CHAdeMO'; More > Extras
   "My car is electric", a full-width tile that holds its "Charger plug" row, which opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
   (`ui/ev.dart`) in Nearby > Park, Home > Parking and car trips (`_DriveBlock`). Locations, plugs, kW and

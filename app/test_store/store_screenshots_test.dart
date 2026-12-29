@@ -5,10 +5,10 @@
 // which writes test_store/goldens/*.png; scripts/frame_screenshots.py then adds the captions.
 import 'dart:io';
 
+import 'package:dailylah/l10n.dart';
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/providers.dart';
-import 'package:dailylah/ui/widgets.dart';
 import 'package:dailylah/wake_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,7 +210,8 @@ void main() {
         await t.runAsync(() => box.read(habitsProvider.notifier).restore(_week(saturdayMorning)));
         box.read(shellTabProvider.notifier).state = 3;
         await settle(t);
-        await _scrollTo(t, find.byType(BentoTile));
+        // The tiles with the totals at the top.
+        await _scrollTo(t, find.text(const S().historyParking));
       }));
 
   // Home > Weekend: the chip row under the block hero, with places and events near home.

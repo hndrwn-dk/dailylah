@@ -1117,9 +1117,16 @@ def _base_station(name: str) -> str:
     return re.sub(r"\s+(MRT|LRT)\s+STATION$", "", name.strip().upper())
 
 
+def exit_label(code: object) -> str | None:
+    """ "A" from "Exit A" (LTA's EXIT_CODE); None when it is no letter or number."""
+    text = re.sub(r"^\s*EXIT\s*", "", str(code or "").upper()).strip()
+    return text if re.fullmatch(r"[A-Z0-9]{1,3}", text) else None
+
+
 def compact_mrt_stations(exits: dict, code_rows: list[dict]) -> list[dict]:
-    """[{"n": "Marine Parade", "c": ["TE26"], "la", "lo"}] — one point per station (exit
-    average), with line codes from LTA plus EXTRA_STATION_CODES."""
+    """[{"n": "Marine Parade", "c": ["TE26"], "la", "lo", "e": [["A", la, lo], …]}] — one point
+    per station (exit average), with line codes from LTA plus EXTRA_STATION_CODES, and its exits
+    by letter or number."""
     codes: dict[str, set[str]] = defaultdict(set)
     for r in code_rows:
         name = str(r.get("mrt_station_english", "")).strip().upper()
@@ -1129,11 +1136,15 @@ def compact_mrt_stations(exits: dict, code_rows: list[dict]) -> list[dict]:
     for name, extra in EXTRA_STATION_CODES.items():
         codes[name].update(extra)
     pts: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    doors: dict[str, dict[str, list]] = defaultdict(dict)
     for f in exits.get("features", []):
-        name = str((f.get("properties") or {}).get("STATION_NA", ""))
+        props = f.get("properties") or {}
+        name = str(props.get("STATION_NA", ""))
         c = centroid(f.get("geometry"))
         if name and c:
             pts[_base_station(name)].append((c[0], c[1]))
+            if label := exit_label(props.get("EXIT_CODE")):
+                doors[_base_station(name)].setdefault(label, [label, _r(c[0]), _r(c[1])])
     out = []
     for name, p in sorted(pts.items()):
         if not codes.get(name):
@@ -1144,6 +1155,7 @@ def compact_mrt_stations(exits: dict, code_rows: list[dict]) -> list[dict]:
                 "c": sorted(codes[name]),
                 "la": _r(sum(x[0] for x in p) / len(p)),
                 "lo": _r(sum(x[1] for x in p) / len(p)),
+                **({"e": [doors[name][k] for k in sorted(doors[name])]} if doors[name] else {}),
             }
         )
     return out

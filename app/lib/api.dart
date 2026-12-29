@@ -76,6 +76,11 @@ class DailyLahApi {
   Future<Map<String, dynamic>> tripExtras(String mode, double lat, double lng) =>
       _get('/v1/trip-extras', {'mode': mode, 'lat': lat, 'lng': lng});
 
+  /// The walking route from a bus stop or station exit to a planned place (never from the phone's own
+  /// position): {"data": {"metres", "line", "steps": [{"t", "r", "m", "la", "lo"}]}}, data null without one.
+  Future<Map<String, dynamic>> walk(double fromLat, double fromLng, double toLat, double toLng) =>
+      _get('/v1/walk', {'from_lat': fromLat, 'from_lng': fromLng, 'to_lat': toLat, 'to_lng': toLng});
+
   /// CEA register lookup by registration number.
   Future<Map<String, dynamic>> agent(String regNo) => _get('/v1/agent/${Uri.encodeComponent(regNo)}');
 }
