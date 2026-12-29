@@ -13,6 +13,7 @@
 //
 // A new feature adds its case to the persona it matters to.
 import 'package:dailylah/bus_watch.dart';
+import 'package:dailylah/export.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/logic.dart';
 import 'package:dailylah/main.dart';
@@ -536,6 +537,70 @@ void main() {
       // Tomorrow is the office again.
       await open(tester, box.read(favoritesProvider), DateTime(2026, 10, 21, 7));
       expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Sales person, a claim', () {
+    testWidgets('Exports the trips and parking of the month; meals only when picked', (tester) async {
+      await applyCondition(tester, _normal);
+      final shared = <(String, String)>[];
+      var fails = false;
+      await tester.pumpWidget(ProviderScope(
+        retry: noRetry,
+        overrides: [
+          ...overridesFor(_normal, householdFavorites, tuesdayMorning),
+          shareCsvProvider.overrideWithValue((name, csv) async {
+            if (fails) throw StateError('no space');
+            shared.add((name, csv));
+          }),
+        ],
+        child: const DailyLahApp(),
+      ));
+      await settle(tester);
+      final box = containerOf(tester);
+      box.read(shellTabProvider.notifier).state = 3;
+      await settle(tester);
+      expect(find.text(_s.exportTitle), findsNothing, reason: 'nothing logged yet');
+      await box.read(habitsProvider.notifier).restore(sampleHabits(tuesdayMorning));
+      await settle(tester);
+
+      Future<void> open() async {
+        final button = find.widgetWithText(TextButton, _s.exportTitle);
+        await tester.ensureVisible(button);
+        await tester.pump();
+        await tester.tap(button);
+        await settle(tester);
+      }
+
+      Future<void> share(int n) async {
+        await tester.ensureVisible(find.text(_s.exportShare(n)));
+        await tester.pump();
+        await tester.tap(find.text(_s.exportShare(n)));
+        await settle(tester);
+      }
+
+      await open();
+      expect(find.text(_s.exportEstimates), findsOneWidget);
+      await expectAccessible(tester);
+      await share(4);
+      expect(find.byType(ExportSheet), findsNothing);
+      expect(shared.single.$1, 'dailylah-costs-2026-10-20.csv');
+      expect(shared.single.$2, contains('Tampines Mall Car Park With A Very Long Name'));
+      expect(shared.single.$2, isNot(contains(_s.exportMeal)));
+
+      await open();
+      await tester.tap(find.widgetWithText(CheckboxListTile, _s.historyMeals));
+      await settle(tester);
+      await share(5);
+      expect(shared.last.$2, contains(_s.exportMeal));
+
+      // The file could not be made: said, nothing lost.
+      fails = true;
+      await open();
+      await share(4);
+      expect(find.text(_s.exportFailed), findsOneWidget);
+      expect(box.read(habitsProvider).trips, hasLength(3));
       expect(tester.takeException(), isNull);
     });
   });

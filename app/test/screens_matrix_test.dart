@@ -440,6 +440,18 @@ void main() {
       }
 
       // ---------------------------------------------------------------- History
+      testWidgets('History: export costs', (tester) async {
+        await applyCondition(tester, c);
+        await tester.pumpWidget(pageUnder(c, householdFavorites, tuesdayMorning, const Scaffold(body: ExportSheet())));
+        await settle(tester);
+        await expectAccessible(tester);
+        await containerOf(tester).read(habitsProvider.notifier).restore(sampleHabits(tuesdayMorning));
+        await settle(tester);
+        await expectAccessible(tester);
+        await scrollThrough(tester, accessible: true);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('History', (tester) async {
         await applyCondition(tester, c);
         await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning));

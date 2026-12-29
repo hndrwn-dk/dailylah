@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart';
 
 import 'api.dart';
 import 'data.dart';
+import 'export.dart';
 import 'l10n.dart';
 import 'logic.dart';
 import 'models.dart';
@@ -390,6 +391,7 @@ class HabitsNotifier extends Notifier<Habits> {
   Future<void> clearAll() async {
     state = Habits.empty;
     await _store.clear();
+    await clearExports();
   }
 }
 

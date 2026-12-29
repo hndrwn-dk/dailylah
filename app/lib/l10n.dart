@@ -71,6 +71,30 @@ class S {
   String get historyAddPrice => 'Add price';
   String get historyAddCost => 'Add cost';
   String historyEntriesCount(int n) => n == 1 ? '1 entry' : '$n entries';
+  // Export
+  String get exportTitle => 'Export costs';
+  String get exportSub => 'Makes a spreadsheet file (CSV). You choose who gets it; DailyLah sends nothing by itself.';
+  String exportRange(String r) => switch (r) {
+        'week' => 'This week',
+        'month' => 'This month',
+        'lastMonth' => 'Last month',
+        _ => 'All time',
+      };
+  String get exportEstimates => 'Amounts marked "estimate" are worked out by DailyLah. For a claim, check them and enter what you paid.';
+  String get exportNothing => 'Nothing logged in this time.';
+  String exportShare(int n) => n == 1 ? 'Share 1 entry' : 'Share $n entries';
+  String get exportFailed => 'The file could not be made. Try again.';
+  List<String> get exportHeader => const ['Date', 'Time', 'Type', 'From', 'To', 'Minutes', 'Amount (SGD)', 'Amount is'];
+  String get exportEntered => 'entered';
+  String get exportMeal => 'Meal';
+  String exportTrip(String? mode) => switch (mode) {
+        'car' => 'Trip by car',
+        'motorcycle' => 'Trip by motorbike',
+        'bicycle' => 'Trip by bicycle',
+        'taxi' => 'Trip by taxi',
+        'walk' => 'Trip on foot',
+        _ => 'Trip by bus or MRT',
+      };
   String get historySwipeHint => 'Swipe a row left to remove it.';
   String spentIn(String period) => switch (period) {
         'week' => 'spent this week',

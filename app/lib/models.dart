@@ -1159,9 +1159,10 @@ class Habits {
   final DateTime? tripStepAt;
 
   static const empty = Habits();
-  static const maxTrips = 120;
+  /// Enough for a month of several trips a day, so a claim for last month is whole.
+  static const maxTrips = 400;
   static const maxMeals = 200;
-  static const maxParkings = 200;
+  static const maxParkings = 400;
 
   Habits copyWith({
     ParkedCar? parked,

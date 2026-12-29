@@ -3948,6 +3948,66 @@ List<HistoryEntry> historyEntries(Habits h, {DateTime? since, FareCard card = Fa
   ]..sort((a, b) => b.at.compareTo(a.at));
 }
 
+/// The time an export of History covers.
+enum ExportRange { month, lastMonth, week, all }
+
+/// What an export has: entries of [kinds] in [range], oldest first. Trips without an entered cost are
+/// estimated for [card].
+List<HistoryEntry> exportEntries(Habits h, ExportRange range, Set<HistoryKind> kinds, DateTime now,
+    {FareCard card = FareCard.adult}) {
+  final month = DateTime(now.year, now.month);
+  final (DateTime? since, DateTime? before) = switch (range) {
+    ExportRange.week => (historySince(HistoryPeriod.week, now), null),
+    ExportRange.month => (month, null),
+    ExportRange.lastMonth => (DateTime(now.year, now.month - 1), month),
+    ExportRange.all => (null, null),
+  };
+  return [
+    for (final e in historyEntries(h, since: since, card: card).reversed)
+      if (kinds.contains(e.kind) && (before == null || e.at.isBefore(before))) e,
+  ];
+}
+
+/// One field of a CSV file. Text that a spreadsheet would run as a formula (a place name that starts
+/// with "=", "+", "-" or "@") gets an apostrophe in front, so it stays text.
+String csvField(String text) {
+  final t = RegExp(r'^\s*[=+\-@]|^[\t\r]').hasMatch(text) ? "'$text" : text;
+  return RegExp(r'[",\r\n]').hasMatch(t) ? '"${t.replaceAll('"', '""')}"' : t;
+}
+
+/// [entries] as a CSV table: date, time, what, from (or where), to, minutes, amount in dollars and
+/// whether that is an estimate or entered. [hawkers] names the hawker centres of meals by their id.
+String historyCsv(S s, List<HistoryEntry> entries, {Map<String, String> hawkers = const {}}) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final rows = <List<String>>[
+    s.exportHeader,
+    for (final e in entries)
+      () {
+        final (what, from, to) = switch (e.source) {
+          final TripLog t => switch (tripRouteEnds(t.route)) {
+              (final a, final b) => (s.exportTrip(t.mode), s.routeEnd(a), s.routeEnd(b)),
+              null => (s.exportTrip(t.mode), t.route, ''),
+            },
+          final ParkLog p => (s.historyParking, p.name, ''),
+          final MealLog m => (s.exportMeal, hawkers[m.hawkerId] ?? m.name ?? '', ''),
+          _ => ('', '', ''),
+        };
+        final cents = e.costCents;
+        return [
+          dayKey(e.at),
+          '${two(e.at.hour)}:${two(e.at.minute)}',
+          what,
+          from,
+          to,
+          e.minutes == null ? '' : '${e.minutes}',
+          cents == null ? '' : '${cents ~/ 100}.${two(cents % 100)}',
+          cents == null ? '' : (e.estimated ? s.historyEstimate : s.exportEntered),
+        ];
+      }(),
+  ];
+  return [for (final r in rows) '${r.map(csvField).join(',')}\r\n'].join();
+}
+
 /// Totals for the History header.
 class HistorySummary {
   const HistorySummary({

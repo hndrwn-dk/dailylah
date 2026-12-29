@@ -2478,6 +2478,50 @@ void main() {
     expect(parseCents(''), isNull);
   });
 
+  group('export of History', () {
+    final now = DateTime(2027, 1, 2, 9);
+    final h = Habits(
+      trips: [
+        TripLog(route: 'home>Client "A", Jurong', start: DateTime(2026, 11, 30, 23, 59), minutes: 30, mode: 'car'),
+        TripLog(route: 'home>Client "A", Jurong', start: DateTime(2026, 12, 1), minutes: 30, mode: 'taxi', costCents: 1205),
+        TripLog(route: 'work>home', start: DateTime(2026, 12, 31, 18, 5), minutes: 0, timed: false, mode: 'transit', km: 2),
+        TripLog(route: 'home>work', start: DateTime(2027, 1, 1), minutes: 41, mode: 'car'),
+      ],
+      parkings: [ParkLog(name: '=HYPERLINK("http://x")', start: DateTime(2026, 12, 3, 9), minutes: 61, costCents: 80)],
+      meals: [MealLog(hawkerId: 'h1', at: DateTime(2026, 12, 3, 12), priceCents: 450)],
+    );
+    const claim = {HistoryKind.trip, HistoryKind.parking};
+
+    test('the range and the kinds picked, oldest first', () {
+      List<int> days(ExportRange r, [Set<HistoryKind> k = claim]) =>
+          [for (final e in exportEntries(h, r, k, now)) e.at.day];
+      expect(days(ExportRange.lastMonth), [1, 3, 31]);
+      expect(days(ExportRange.lastMonth, {HistoryKind.meal}), [3]);
+      expect(days(ExportRange.month), [1]);
+      expect(days(ExportRange.week), [31, 1]);
+      expect(days(ExportRange.all), [30, 1, 3, 31, 1]);
+      expect(days(ExportRange.all, {}), isEmpty);
+    });
+
+    test('the table: quoted text, no formulas, estimates marked', () {
+      final csv = historyCsv(const S(), exportEntries(h, ExportRange.lastMonth, HistoryKind.values.toSet(), now),
+          hawkers: {'h1': 'Tekka Centre'});
+      expect(csv.split('\r\n'), [
+        'Date,Time,Type,From,To,Minutes,Amount (SGD),Amount is',
+        '2026-12-01,00:00,Trip by taxi,Home,"Client ""A"", Jurong",30,12.05,entered',
+        '2026-12-03,09:00,Parking,"\'=HYPERLINK(""http://x"")",,61,0.80,entered',
+        '2026-12-03,12:00,Meal,Tekka Centre,,,4.50,entered',
+        '2026-12-31,18:05,Trip by bus or MRT,Work,Home,,1.40,estimate',
+        '',
+      ]);
+      for (final bad in ['=1', '+1', '-1', '@x', ' =1', '\t=1']) {
+        expect(csvField(bad), startsWith("'"), reason: bad);
+      }
+      expect(csvField('Blk 5 - Lobby'), 'Blk 5 - Lobby');
+      expect(csvField('a\nb'), '"a\nb"');
+    });
+  });
+
   group('early MRT fares (PTC morning pre-peak fares)', () {
     final off = DaysOff(holidays: [Holiday(DateTime(2027, 1, 1), 'New Year’s Day')]);
     DateTime tue(int h, int m) => DateTime(2026, 12, 29, h, m);
