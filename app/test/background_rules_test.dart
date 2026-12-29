@@ -6,7 +6,8 @@
 import 'dart:convert';
 
 import 'package:dailylah/background.dart';
-import 'package:dailylah/logic.dart' show liftNoteId;
+import 'package:dailylah/l10n.dart';
+import 'package:dailylah/logic.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/store.dart' show HabitsStore;
 import 'package:flutter/services.dart';
@@ -490,6 +491,44 @@ void main() {
       await runChecks(_EveningApi(), eve, bundles: FileBundles());
       expect(rich.where((n) => n['id'] == 26), isEmpty);
       expect(widgetSaved['dl_trip'], 'Heading home');
+    });
+
+    test('a stop with a visit time: one note when it is time to leave, from the stop before it', () async {
+      const customer = Place(
+          kind: PlaceKind.other, name: 'Customer', address: 'x', addrLat: 1.325011, addrLng: 103.95232, visitAt: TimeOfDayHM(15, 0));
+      final work = householdFavorites.places[PlaceKind.work]!;
+      Favorites at(int done, {bool alerts = true, TimeOfDayHM? first}) => householdFavorites.copyWith(
+          leaveAlerts: alerts,
+          dayPlan: DayPlan(
+              day: DateTime(2026, 10, 20), kind: DayPlanKind.stops, stops: [work.withVisit(first), customer], done: done));
+      final v = visitsToday(const S(), at(1), DateTime(2026, 10, 20, 12)).single;
+      List<Map> notes() => [for (final n in rich) if (n['id'] == 28) n];
+      Future<void> check(Favorites f, DateTime now) async {
+        await _withFavorites(f);
+        await runChecks(FakeApi(), now, bundles: FileBundles());
+      }
+
+      await check(at(1), v.leave.subtract(const Duration(minutes: 20)));
+      expect(notes(), isEmpty, reason: 'too early');
+      await check(at(1, alerts: false), v.leave.subtract(const Duration(minutes: 5)));
+      expect(notes(), isEmpty, reason: 'leave reminders are off');
+      // On the way already.
+      await _withFavorites(at(1));
+      await HabitsStore().save(Habits(tripStart: v.leave.subtract(const Duration(minutes: 10)), tripRoute: 'work>Customer'));
+      await runChecks(FakeApi(), v.leave.subtract(const Duration(minutes: 5)), bundles: FileBundles());
+      expect(notes(), isEmpty, reason: 'the rider has left');
+      await _withFavorites(at(1));
+      await runChecks(FakeApi(), v.leave.subtract(const Duration(minutes: 5)), bundles: FileBundles());
+      await runChecks(FakeApi(), v.leave.add(const Duration(minutes: 5)), bundles: FileBundles());
+      expect(notes().single['title'], 'Customer at 15.00');
+      expect(notes().single['body'], contains('min from Work'));
+
+      // A first stop with a time: its own note, not the one for the usual time to leave.
+      rich.clear();
+      await _withFavorites(at(0, first: const TimeOfDayHM(9, 0)));
+      await runChecks(_EveningApi((7, 50)), DateTime(2026, 10, 20, 7, 50), bundles: FileBundles());
+      expect(rich.where((n) => n['id'] == 9), isEmpty);
+      expect(notes().single['title'], 'Work at 09.00');
     });
 
     test('lunch: once at the time set on a work day, only when switched on, never on a day off', () async {

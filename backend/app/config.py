@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,7 +9,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    env: str = "dev"
+    # "dev" (backend/.env.example) lets /internal/poll be called by hand; not set = prod.
+    env: str = "prod"
 
     # data.gov.sg — optional key, raises rate limits (header: x-api-key)
     datagov_api_key: str | None = None
@@ -22,6 +24,12 @@ class Settings(BaseSettings):
     # LTA DataMall — required for bus/train endpoints (header: AccountKey)
     lta_account_key: str | None = None
     lta_base_url: str = "https://datamall2.mytransport.sg/ltaodataservice"
+    # Calls to DataMall made for a request (not the poller's), when the answer is not cached:
+    # all clients together per second, and one client's share per window (seconds). Many phones
+    # can share one address on a mobile network, so the share is generous.
+    lta_per_second: int = 20
+    lta_client_limit: int = 300
+    lta_client_window: int = 60
 
     # OneMap account (Singapore Land Authority); the token is requested at runtime.
     onemap_email: str | None = None
@@ -67,6 +75,20 @@ class Settings(BaseSettings):
     bicycle_per_second: int = 4
     agent_ttl: int = 86400
     http_timeout: float = 10.0
+
+    @field_validator(
+        "lta_account_key",
+        "datagov_api_key",
+        "ura_access_key",
+        "geoapify_api_key",
+        "qstash_current_signing_key",
+        "qstash_next_signing_key",
+    )
+    @classmethod
+    def _clean_key(cls, v: str | None) -> str | None:
+        """A key pasted into a dashboard may carry a space, a line break or an invisible
+        character. No key holds one, and an HTTP header cannot carry it."""
+        return None if v is None else "".join(c for c in v if "!" <= c <= "~")
 
 
 @lru_cache

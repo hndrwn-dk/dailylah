@@ -71,6 +71,30 @@ class S {
   String get historyAddPrice => 'Add price';
   String get historyAddCost => 'Add cost';
   String historyEntriesCount(int n) => n == 1 ? '1 entry' : '$n entries';
+  // Export
+  String get exportTitle => 'Export costs';
+  String get exportSub => 'Makes a spreadsheet file (CSV). You choose who gets it; DailyLah sends nothing by itself.';
+  String exportRange(String r) => switch (r) {
+        'week' => 'This week',
+        'month' => 'This month',
+        'lastMonth' => 'Last month',
+        _ => 'All time',
+      };
+  String get exportEstimates => 'Amounts marked "estimate" are worked out by DailyLah. For a claim, check them and enter what you paid.';
+  String get exportNothing => 'Nothing logged in this time.';
+  String exportShare(int n) => n == 1 ? 'Share 1 entry' : 'Share $n entries';
+  String get exportFailed => 'The file could not be made. Try again.';
+  List<String> get exportHeader => const ['Date', 'Time', 'Type', 'From', 'To', 'Minutes', 'Amount (SGD)', 'Amount is'];
+  String get exportEntered => 'entered';
+  String get exportMeal => 'Meal';
+  String exportTrip(String? mode) => switch (mode) {
+        'car' => 'Trip by car',
+        'motorcycle' => 'Trip by motorbike',
+        'bicycle' => 'Trip by bicycle',
+        'taxi' => 'Trip by taxi',
+        'walk' => 'Trip on foot',
+        _ => 'Trip by bus or MRT',
+      };
   String get historySwipeHint => 'Swipe a row left to remove it.';
   String spentIn(String period) => switch (period) {
         'week' => 'spent this week',
@@ -81,6 +105,16 @@ class S {
   String historyRemoveShown(int n) => n == 1 ? 'Remove this entry' : 'Remove these $n entries';
   String historyRemoveAsk(int n) => n == 1 ? 'Remove this entry from History?' : 'Remove these $n entries from History?';
   String costEstimate(String amount) => 'Estimate: $amount';
+  /// By MRT: what an early start still saves today.
+  String earlyTip({required bool free, required String leaveBy, String? from, required String before}) {
+    final saves = free ? 'this train ride is free' : '50¢ off the train';
+    return from == null
+        ? 'Leave by $leaveBy and tap in before $before: $saves.'
+        : 'Leave by $leaveBy and tap in between $from and $before: $saves.';
+  }
+
+  String costEarlyNote(bool free) =>
+      free ? 'You left early enough for the free train ride.' : 'You left early: 50¢ off for tapping in before 07.45.';
   String costFareNote(FareCard card) => switch (card) {
         FareCard.adult => 'Adult card fare for about this distance by bus or MRT. '
             'Student or senior? Set your card in More > Extras.',
@@ -773,7 +807,7 @@ class S {
   String get stopsTitle => 'Several stops';
   String stopsTitleOn(String day) => 'Several stops on $day';
   String stopsCount(int n) => n == 1 ? '1 stop' : '$n stops';
-  String get stopsSub => 'In the order you visit them. Today shows the trip to the next one, then home.';
+  String get stopsSub => 'In the order you visit them. Today shows the trip to the next one, then home. Add a time to be reminded when to leave.';
   String get stopsEmpty => 'No stops yet. Add the first place you go to.';
   String get stopsAdd => 'Add a stop';
   String stopsFull(int n) => 'That is the most: $n stops.';
@@ -789,6 +823,23 @@ class S {
   String stopUp(String place) => 'Move $place up';
   String stopDown(String place) => 'Move $place down';
   String stopRemove(String place) => 'Remove $place';
+  // A visit time, and a shorter order.
+  String get visitAdd => 'Add a time';
+  String visitAt(String time) => 'Be there at $time';
+  String visitClear(String place) => 'Remove the time of $place';
+  String get visitPick => 'When do you have to be there?';
+  String stopWithTime(String name, String time) => '$name · $time';
+  String visitLeave(String leave, int minutes) => 'Leave by $leave (about $minutes min).';
+  String visitNoteTitle(String place, String time) => '$place at $time';
+  String visitNoteBody(String from, int minutes, String leave, {required bool now}) =>
+      now ? 'Leave now: about $minutes min from $from.' : 'Leave by $leave: about $minutes min from $from.';
+  String get orderSuggest => 'Suggest a shorter order';
+  String get orderFine => 'This order is fine: no shorter one found.';
+  String get orderTitle => 'A shorter order';
+  String get orderTimesTitle => 'In the order of your times';
+  String orderSaves(String distance) => 'About $distance less, measured in straight lines. Traffic and routes are not counted.';
+  String get orderTimesSub => 'Stops with a time come in the order of their times.';
+  String get orderUse => 'Use this order';
   String widgetNextStop(String place) => 'Next: $place';
   String get dayPlanSearch => 'Search for a place';
   String get dayPlanUsual => 'Back to my usual day';
@@ -1294,7 +1345,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'You can log lunch and then a coffee next door: "Ate here" at a second place now adds a new meal instead of replacing the one you just logged.',
+        'Morning train discount: By MRT now says by when to leave to still get it. Export trip and parking costs from History as a spreadsheet. Several stops: add visit times to be told when to leave, or let DailyLah suggest a shorter order.',
       ];
 
   // about

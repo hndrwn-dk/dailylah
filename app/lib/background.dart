@@ -320,7 +320,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       }
     }
 
-    final remind = fav.leaveAlerts && !await log.alreadySent(id) && !await left();
+    // A first stop with a visit time has its own reminder (below), for that time.
+    final timed = dayStops(fav, tripAt)?.stops.first.visitAt != null;
+    final remind = fav.leaveAlerts && !timed && !await log.alreadySent(id) && !await left();
     final routesRaw = await repo.load('bus_routes');
     final stopsRaw = await repo.load('bus_stops');
     if (routesRaw is! Map<String, dynamic> || stopsRaw is! List) return;
@@ -393,6 +395,27 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       await showNote(homeNote(s, lb, placeName: placeShortName(s, from)), s: s);
       await log.markSent(id);
       return;
+    }
+  });
+
+  // Several stops: time to leave for one with a visit time, once for each time, from the stop before
+  // it and never from a position. Also at night: the rider set the time.
+  await guard(() async {
+    if (!fav.leaveAlerts || dayStops(fav, now) == null) return;
+    Habits habits;
+    try {
+      habits = await HabitsStore().load(fresh: true);
+    } on Object {
+      habits = Habits.empty;
+    }
+    for (final v in visitsToday(s, fav, now, logs: fav.learnHabits ? habits.trips : const [])) {
+      if (!visitDue(v, now)) continue;
+      final id = 'visit:${dayKey(v.at)}:${v.to.visitAt}';
+      if (await log.alreadySent(id)) continue;
+      if (alreadyLeft(habits, now, TimeOfDayHM(v.leave.hour, v.leave.minute), route: dayRouteKey(s, v.from, v.to))) continue;
+      await showNote(visitNote(s, v, now), s: s);
+      await log.markSent(id);
+      return; // One note at a time: the next is told on the next pass.
     }
   });
 

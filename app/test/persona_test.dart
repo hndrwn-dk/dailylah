@@ -13,6 +13,7 @@
 //
 // A new feature adds its case to the persona it matters to.
 import 'package:dailylah/bus_watch.dart';
+import 'package:dailylah/export.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/logic.dart';
 import 'package:dailylah/main.dart';
@@ -540,6 +541,70 @@ void main() {
     });
   });
 
+  group('Sales person, a claim', () {
+    testWidgets('Exports the trips and parking of the month; meals only when picked', (tester) async {
+      await applyCondition(tester, _normal);
+      final shared = <(String, String)>[];
+      var fails = false;
+      await tester.pumpWidget(ProviderScope(
+        retry: noRetry,
+        overrides: [
+          ...overridesFor(_normal, householdFavorites, tuesdayMorning),
+          shareCsvProvider.overrideWithValue((name, csv) async {
+            if (fails) throw StateError('no space');
+            shared.add((name, csv));
+          }),
+        ],
+        child: const DailyLahApp(),
+      ));
+      await settle(tester);
+      final box = containerOf(tester);
+      box.read(shellTabProvider.notifier).state = 3;
+      await settle(tester);
+      expect(find.text(_s.exportTitle), findsNothing, reason: 'nothing logged yet');
+      await box.read(habitsProvider.notifier).restore(sampleHabits(tuesdayMorning));
+      await settle(tester);
+
+      Future<void> open() async {
+        final button = find.widgetWithText(TextButton, _s.exportTitle);
+        await tester.ensureVisible(button);
+        await tester.pump();
+        await tester.tap(button);
+        await settle(tester);
+      }
+
+      Future<void> share(int n) async {
+        await tester.ensureVisible(find.text(_s.exportShare(n)));
+        await tester.pump();
+        await tester.tap(find.text(_s.exportShare(n)));
+        await settle(tester);
+      }
+
+      await open();
+      expect(find.text(_s.exportEstimates), findsOneWidget);
+      await expectAccessible(tester);
+      await share(4);
+      expect(find.byType(ExportSheet), findsNothing);
+      expect(shared.single.$1, 'dailylah-costs-2026-10-20.csv');
+      expect(shared.single.$2, contains('Tampines Mall Car Park With A Very Long Name'));
+      expect(shared.single.$2, isNot(contains(_s.exportMeal)));
+
+      await open();
+      await tester.tap(find.widgetWithText(CheckboxListTile, _s.historyMeals));
+      await settle(tester);
+      await share(5);
+      expect(shared.last.$2, contains(_s.exportMeal));
+
+      // The file could not be made: said, nothing lost.
+      fails = true;
+      await open();
+      await share(4);
+      expect(find.text(_s.exportFailed), findsOneWidget);
+      expect(box.read(habitsProvider).trips, hasLength(3));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('Sales person, several customers', () {
     const a = Place(kind: PlaceKind.other, name: 'Customer A', address: 'x', addrLat: 1.325011, addrLng: 103.95232);
     const b = Place(kind: PlaceKind.other, name: 'Customer B', address: 'y', addrLat: 1.3917, addrLng: 103.8480);
@@ -613,6 +678,52 @@ void main() {
       await open(tester, again.read(favoritesProvider), DateTime(2026, 10, 21, 7));
       expect(tripOf(tester), (PlaceKind.home, PlaceKind.work));
       expect(find.byType(StopsCard), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Sets when to be at a customer, takes the shorter order, and Today says when to leave', (tester) async {
+      final work = householdFavorites.places[PlaceKind.work]!;
+      final day = DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: [work, a, b]);
+      final box = await open(tester, fav.copyWith(dayPlan: day), tuesdayMorning);
+      List<Place> stops() => box.read(favoritesProvider).dayPlans.single.stops;
+      final nav = Navigator.of(tester.element(find.byType(TodayPage)));
+      nav.push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: day.day)));
+      await settle(tester);
+
+      // Customer A at 10 (the picker's first time).
+      await tapOn(tester, find.widgetWithText(TextButton, _s.visitAdd).at(1));
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+      expect(stops()[1].visitAt?.format(), '10.00');
+      expect(find.text(_s.visitAt('10.00')), findsOneWidget);
+      await expectAccessible(tester);
+
+      // Office, Tampines, Yio Chu Kang crosses the island twice: looked at first, then taken.
+      final suggest = find.text(_s.orderSuggest);
+      await tapOn(tester, suggest);
+      expect(find.byType(StopOrderSheet), findsOneWidget);
+      expect(find.text('1. Customer A · 10.00'), findsOneWidget);
+      expect(stops().first.kind, PlaceKind.work, reason: 'nothing changes before the tap');
+      await tester.tap(find.text(_s.orderUse));
+      await settle(tester);
+      expect([for (final p in stops()) p.name ?? p.kind.name], ['Customer A', 'work', 'Customer B']);
+      expect(stops().first.visitAt?.format(), '10.00');
+      await tapOn(tester, suggest);
+      expect(find.text(_s.orderFine), findsOneWidget);
+      nav.pop();
+      await settle(tester);
+
+      final card = find.byType(StopsCard);
+      expect(find.descendant(of: card, matching: find.text('1. Customer A · 10.00')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining(RegExp(r'^Leave by 09\.\d\d \(about \d+ min\)\.$'))),
+          findsOneWidget);
+
+      // The time taken away again.
+      nav.push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: day.day)));
+      await settle(tester);
+      await tapOn(tester, find.byTooltip(_s.visitClear('Customer A')));
+      expect(stops().first.visitAt, isNull);
       expect(tester.takeException(), isNull);
     });
 

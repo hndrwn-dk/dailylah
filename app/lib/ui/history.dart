@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../data.dart';
+import '../export.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
@@ -103,6 +104,22 @@ class HistoryPage extends ConsumerWidget {
                         now: now,
                         insight: historySpendInsight(bars, period, now,
                             previousCents: historyPreviousCents(habits, period, now, {if (kind != null) kind}, card: card)),
+                      ),
+                    ),
+                  ),
+                if (historyEntries(habits).isNotEmpty)
+                  FullWidth(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.ios_share),
+                        label: Text(s.exportTitle),
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          showDragHandle: true,
+                          builder: (_) => const ExportSheet(),
+                        ),
                       ),
                     ),
                   ),
@@ -214,6 +231,92 @@ class HistoryPage extends ConsumerWidget {
     );
   }
 
+}
+
+/// Export costs: the time and the kinds to put in the file, then the phone's share sheet. Meals are
+/// left out until picked: a claim is mostly for trips and parking.
+class ExportSheet extends ConsumerStatefulWidget {
+  const ExportSheet({super.key});
+
+  @override
+  ConsumerState<ExportSheet> createState() => _ExportSheetState();
+}
+
+class _ExportSheetState extends ConsumerState<ExportSheet> {
+  ExportRange _range = ExportRange.month;
+  final _kinds = {HistoryKind.trip, HistoryKind.parking};
+  bool _busy = false;
+
+  Future<void> _share(S s, List<HistoryEntry> entries, DateTime now) async {
+    setState(() => _busy = true);
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final hawkers = {for (final h in ref.read(hawkersProvider).value ?? const <Hawker>[]) h.id: h.name};
+    try {
+      await ref.read(shareCsvProvider)('dailylah-costs-${dayKey(now)}.csv', historyCsv(s, entries, hawkers: hawkers));
+      if (mounted) nav.pop();
+    } on Object catch (e) {
+      debugPrint('export failed: ${e.runtimeType}');
+      if (mounted) nav.pop();
+      messenger.showSnackBar(SnackBar(content: Text(s.exportFailed)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final card = ref.watch(favoritesProvider.select((f) => f.fareCard));
+    final entries = exportEntries(ref.watch(habitsProvider), _range, _kinds, now, card: card);
+    // Scrolls when it is taller than the sheet may be (large text on a small phone).
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(s.exportTitle, style: t.titleMedium),
+          const SizedBox(height: 4),
+          Text(s.exportSub, style: t.bodyMedium),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final r in ExportRange.values)
+                ChoiceChip(
+                  label: Text(s.exportRange(r.name)),
+                  selected: r == _range,
+                  onSelected: (_) => setState(() => _range = r),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          for (final (k, label) in [
+            (HistoryKind.trip, s.historyTrips),
+            (HistoryKind.parking, s.historyParking),
+            (HistoryKind.meal, s.historyMeals),
+          ])
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(label),
+              value: _kinds.contains(k),
+              onChanged: (on) => setState(() => on == true ? _kinds.add(k) : _kinds.remove(k)),
+            ),
+          if (entries.any((e) => e.estimated && e.costCents != null)) Text(s.exportEstimates, style: t.bodySmall),
+          if (entries.isEmpty) Text(s.exportNothing, style: t.bodyMedium),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const Icon(Icons.ios_share),
+            label: Text(s.exportShare(entries.length)),
+            onPressed: entries.isEmpty || _busy ? null : () => _share(s, entries, now),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The period as one rail: this week, this month, all time. The pick is amber.
@@ -861,7 +964,7 @@ class _CostSheetState extends ConsumerState<_CostSheet> {
       _ => null,
     };
     final note = switch (e.source) {
-      TripLog() => estimate == null ? s.costNoFareEstimate : s.costFareNote(card),
+      final TripLog x => estimate == null ? s.costNoFareEstimate : [if (x.early case final early?) s.costEarlyNote(early == EarlyFare.free), s.costFareNote(card)].join(' '),
       ParkLog() => estimate == null ? s.costNoParkingEstimate : s.costParkingNote,
       _ => '',
     };

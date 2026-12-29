@@ -49,6 +49,16 @@ relative to `backend/` when they start with `app/`. Endpoint index: `docs/REPO_M
     `places_client_limit * 86400 / places_client_window` below `places_daily_budget`, and
     `places_daily_budget + places_memory_budget` below the key's cap, with room for the data
     build (about 30 credits a run).
+- LTA DataMall: the key is a header sent by `Sources.lta` only (no redirects followed). An endpoint
+  that asks DataMall for a request reads its cache with `get_memory`, then calls `datamall_turn`
+  before the call: no key 503 (the off switch, docs/INCIDENTS.md), over one client's share
+  (`lta_client_limit` = 300 per `lta_client_window` = 60 s) 429, over `lta_per_second` = 20 for
+  everyone 503. Counts are in memory only, under a keyed hash of the address with a salt made at
+  startup. After five refusals in a row (401/403/429) every DataMall call, the poller's too, pauses
+  for a minute (`RefusalPause`) and answers 502. Both are in the log as one line a minute at most, with
+  counts and no client or input (`Tally`; `tests/test_datamall_guard.py`).
+- `ENV` not set means prod; only `ENV=dev` without signing keys opens `/internal/poll`. Keys are
+  cleaned of spaces and invisible characters in `Settings`: a new key setting joins `_clean_key`.
 - Uvicorn's access log goes through `_RedactAccessLog` (`app/main.py`, installed at import and at
   startup): it keeps client, method, endpoint and status, drops every query string and shows
   `/v1/bus-arrival/*`, `/v1/ev/*` and `/v1/agent/*` without the code. A new endpoint that takes

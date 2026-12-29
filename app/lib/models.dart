@@ -116,7 +116,11 @@ class Place {
     this.days = const {1, 2, 3, 4, 5},
     this.go,
     this.back,
+    this.visitAt,
   });
+
+  /// Only on a stop of a day plan ([DayPlan.stops]): when the rider has to be there.
+  final TimeOfDayHM? visitAt;
 
   /// Work/school days for this place (1 = Monday … 7 = Sunday).
   final Set<int> days;
@@ -201,6 +205,24 @@ class Place {
         postal: postal,
         addrLat: addrLat,
         addrLng: addrLng,
+        visitAt: visitAt,
+      );
+
+  /// The same stop, to be there at [t]; null: no time.
+  Place withVisit(TimeOfDayHM? t) => Place(
+        kind: kind,
+        days: days,
+        go: go,
+        back: back,
+        name: name,
+        modes: modes,
+        when: when,
+        stops: stops,
+        address: address,
+        postal: postal,
+        addrLat: addrLat,
+        addrLng: addrLng,
+        visitAt: t,
       );
 
   Map<String, dynamic> toJson() => {
@@ -216,6 +238,7 @@ class Place {
         'days': days.toList()..sort(),
         if (go != null) 'go': go.toString(),
         if (back != null) 'back': back.toString(),
+        if (visitAt != null) 'at': visitAt.toString(),
       };
 
   factory Place.fromJson(Map<String, dynamic> j) => Place(
@@ -235,6 +258,7 @@ class Place {
         days: j['days'] is List ? {for (final d in j['days'] as List) (d as num).toInt()} : const {1, 2, 3, 4, 5},
         go: j['go'] == null ? null : TimeOfDayHM.parse('${j['go']}'),
         back: j['back'] == null ? null : TimeOfDayHM.parse('${j['back']}'),
+        visitAt: j['at'] == null ? null : TimeOfDayHM.parse('${j['at']}'),
       );
 }
 
@@ -872,6 +896,10 @@ class ParkedCar {
       );
 }
 
+/// What an early start saved on the first train of a trip (Public Transport Council): up to 50 cents
+/// [discount]ed before 7.45 am, or a [free] ride from the north-east. Worked out when the trip starts.
+enum EarlyFare { discount, free }
+
 /// One logged trip ("I'm leaving" to "Arrived"), e.g. route "home>work".
 class TripLog {
   const TripLog({
@@ -883,6 +911,7 @@ class TripLog {
     this.km,
     this.costCents,
     this.timed = true,
+    this.early,
   });
   final String route;
   final DateTime start;
@@ -904,6 +933,9 @@ class TripLog {
   /// Cost the user entered or accepted, in cents. Null until there is one.
   final int? costCents;
 
+  /// The early fare the first train of this trip got, for the estimate; null: none, or not known.
+  final EarlyFare? early;
+
   Map<String, dynamic> toJson() => {
         'r': route,
         's': start.toIso8601String(),
@@ -913,6 +945,7 @@ class TripLog {
         if (km != null) 'km': km,
         if (costCents != null) 'c': costCents,
         if (!timed) 'nt': true,
+        if (early != null) 'ea': early!.name,
       };
 
   factory TripLog.fromJson(Map<String, dynamic> j) => TripLog(
@@ -924,11 +957,12 @@ class TripLog {
         km: (j['km'] as num?)?.toDouble(),
         costCents: (j['c'] as num?)?.toInt(),
         timed: j['nt'] != true,
+        early: EarlyFare.values.asNameMap()['${j['ea']}'],
       );
 
   /// Same trip with the cost the user set (null clears it, back to the estimate).
   TripLog withCost(int? cents) => TripLog(
-      route: route, start: start, minutes: minutes, rainy: rainy, mode: mode, km: km, costCents: cents, timed: timed);
+      route: route, start: start, minutes: minutes, rainy: rainy, mode: mode, km: km, costCents: cents, timed: timed, early: early);
 }
 
 /// One finished parking: from "I parked here" to "Picked up".
@@ -1102,6 +1136,7 @@ class Habits {
     this.tripStop,
     this.tripBus,
     this.tripTrain = false,
+    this.tripEarly,
     this.tripSteps = const [],
     this.tripStepIndex = 0,
     this.tripStepAt,
@@ -1136,6 +1171,9 @@ class Habits {
   /// after the ride itself has stopped or the app was reopened.
   final bool tripTrain;
 
+  /// The early fare the first train of the trip in progress gets ([TripLog.early]).
+  final EarlyFare? tripEarly;
+
   /// The steps of the trip in progress when it goes with changes, and the one the rider is on;
   /// empty for a trip with a direct bus or none.
   final List<TripStep> tripSteps;
@@ -1145,9 +1183,10 @@ class Habits {
   final DateTime? tripStepAt;
 
   static const empty = Habits();
-  static const maxTrips = 120;
+  /// Enough for a month of several trips a day, so a claim for last month is whole.
+  static const maxTrips = 400;
   static const maxMeals = 200;
-  static const maxParkings = 200;
+  static const maxParkings = 400;
 
   Habits copyWith({
     ParkedCar? parked,
@@ -1164,6 +1203,8 @@ class Habits {
     String? tripBus,
     bool clearTripBus = false,
     bool? tripTrain,
+    EarlyFare? tripEarly,
+    bool clearTripEarly = false,
     List<TripStep>? tripSteps,
     int? tripStepIndex,
     DateTime? tripStepAt,
@@ -1183,6 +1224,7 @@ class Habits {
         tripStop: clearTrip ? null : (tripStop ?? this.tripStop),
         tripBus: clearTrip || clearTripBus ? null : (tripBus ?? this.tripBus),
         tripTrain: clearTrip ? false : (tripTrain ?? this.tripTrain),
+        tripEarly: clearTrip || clearTripEarly ? null : (tripEarly ?? this.tripEarly),
         tripSteps: clearTrip ? const [] : (tripSteps ?? this.tripSteps),
         tripStepIndex: clearTrip ? 0 : (tripStepIndex ?? this.tripStepIndex),
         tripStepAt: clearTrip ? null : (tripStepAt ?? this.tripStepAt),
@@ -1202,6 +1244,7 @@ class Habits {
         if (tripStop != null) 'tp': tripStop,
         if (tripBus != null) 'tb': tripBus,
         if (tripTrain) 'tn': true,
+        if (tripEarly != null) 'te': tripEarly!.name,
         if (tripSteps.isNotEmpty) 'st': [for (final st in tripSteps) st.toJson()],
         if (tripStepIndex != 0) 'si': tripStepIndex,
         if (tripStepAt != null) 'sa': tripStepAt!.toIso8601String(),
@@ -1221,6 +1264,7 @@ class Habits {
         tripStop: j['tp'] as String?,
         tripBus: j['tb'] as String?,
         tripTrain: j['tn'] == true,
+        tripEarly: EarlyFare.values.asNameMap()['${j['te']}'],
         tripSteps: [
           for (final st in (j['st'] as List? ?? const []))
             if (st is Map)

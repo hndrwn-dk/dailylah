@@ -258,7 +258,12 @@ feature, screen, provider or rule moves, appears or goes away.
   weather, MRT plan B, the widget ("Next: ...", "Stop 2 of 4") and Today follow by themselves. Only the rider's tap moves on
   (`setStopsDone` takes the number, so a double tap skips nothing; it also ends a trip still timed to that stop and keeps the
   picked mode, except Walk); a position only says "You're here" and hides the trip. The usual leave note is for the first stop
-  only, and there is no "leave for home" note on such a day.
+  only, and there is no "leave for home" note on such a day. A stop can have a time to be there (`Place.visitAt`, JSON `at`, only
+  on a plan's own copies): `visitsToday` works out when to leave from the stop before it (the usual minutes of that trip, else
+  from the distance, `arrivalUsualMinutes`), the Stops card says it, and the background check sends `visitNote` (id 28) once a
+  time (`visitDue`), not once the rider has left; a first stop with a time has this note instead of the usual one. **Suggest a
+  shorter order** (`shorterOrder`, `StopOrderSheet`): straight lines on the phone, stops with a time in the order of their
+  times, nothing changes until the tap.
 - EV charging (opt-in, `Favorites.evPlug`: '' none, 'any', 'Type 2', 'CCS2', 'CHAdeMO'; More > Extras
   "My car is electric", a full-width tile that holds its "Charger plug" row, which opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
   (`ui/ev.dart`) in Nearby > Park, Home > Parking and car trips (`_DriveBlock`). Locations, plugs, kW and
@@ -368,7 +373,7 @@ feature, screen, provider or rule moves, appears or goes away.
   Halal places are not suggested in the note (no room for `S.halalDisclaimer`); Nearby > Eat lists them.
   The note always has its picture (`NoteArt.lunch`, a bowl) and a pill: with no hawker centre to name, "Where to eat".
   A new alert is a new `...Note` builder; no two alerts share an ID (a test checks the samples). More > Alerts > "Show me an
-  example" (`showExampleAlerts`, `sampleNotes`) posts every alert (20) with sample values, titled "Example: ..." and
+  example" (`showExampleAlerts`, `sampleNotes`) posts every alert (21) with sample values, titled "Example: ..." and
   under their own IDs (the alert's + 100), so a sample never replaces a real alert, and never touches
   `AlertLog`. The MRT note's line pill is the trip's line the plan B bus goes around (`planBBus`), not just the
   first disrupted one. The body gives way to the pills: 9 lines with none (a long digest), two fewer per row. Tests: "rich notes" in `test/logic_test.dart`, "alerts with pills" in
@@ -477,7 +482,12 @@ feature, screen, provider or rule moves, appears or goes away.
   entered `costCents` wins, else an estimate — bus/MRT `cardFare` for the card in
   `Favorites.fareCard` (`FareCard`: adult, student, senior; adults `adultCardFare`; PTC tables, incl. the
   26 Dec 2026 change; passed as `card` to `historyEntries`, `historyPreviousCents` and `weekHabits`; Where to
-  live fares stay adult) on straight-line km × 1.3 (`tripFareEstimate`), and HDB EPS rates for
+  live fares stay adult) on straight-line km × 1.3 (`tripFareEstimate`) less the early fare
+  (`TripLog.early`: `EarlyFare.discount` 50 cents, `EarlyFare.free` nothing; PTC morning pre-peak fares and the free rides in
+  the north-east until `freeRideLastDay`, a date from the news: check it before then). `earlyFare` / `stepsEarlyFare` work it out when the
+  trip starts, only when a train is known to come first, else the full fare stays; By MRT shows `earlyFareTip` while it can
+  still be reached. **Export costs** (`ExportSheet`, `exportEntries`, `historyCsv`; lib/export.dart, `shareCsvProvider`) shares a CSV
+  file through the phone's share sheet; Delete all my history also deletes the last file. HDB EPS rates are for
   parkings at HDB car parks (`hdbParkingCost`, Central Area list `hdbCentralCarparks`). Tap a trip
   or parking to enter what it cost. "Ate here" is on the hawker and halal place sheets (not the list
   row), with Undo; two taps at one place (id and name) within 30 min count as one meal, another place is always another meal (`addMeal`). Halal places have no id, so their

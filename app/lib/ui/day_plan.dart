@@ -354,6 +354,14 @@ class StopsCard extends ConsumerWidget {
     final n = plan.stops.length;
     final muted = DL.muted(context);
     final home = ref.watch(favoritesProvider.select((f) => f.places[PlaceKind.home]));
+    final learn = ref.watch(favoritesProvider.select((f) => f.learnHabits));
+    // When to leave for the next stop, when it has a time.
+    final visit = here
+        ? null
+        : visitsToday(s, ref.watch(favoritesProvider), ref.watch(clockProvider).value ?? DateTime.now(),
+                logs: learn ? ref.watch(habitsProvider.select((h) => h.trips)) : const [])
+            .where((v) => v.stop == plan.done)
+            .firstOrNull;
 
     Future<void> go(int done) async {
       final now = DateTime.now();
@@ -384,7 +392,9 @@ class StopsCard extends ConsumerWidget {
 
     // Home, the end of the list, has no number and is never "done".
     Widget row(int i, Place p) {
-      final name = i < n ? '${i + 1}. ${placeTitle(s.placeLabel, p)}' : placeTitle(s.placeLabel, p);
+      final title = placeTitle(s.placeLabel, p);
+      final timed = i < n && p.visitAt != null ? s.stopWithTime(title, p.visitAt!.format()) : title;
+      final name = i < n ? '${i + 1}. $timed' : title;
       final done = i < plan.done, next = i == plan.done;
       return Semantics(
         label: done ? s.stopRowDone(name) : next ? s.stopRowNext(name) : name,
@@ -420,6 +430,8 @@ class StopsCard extends ConsumerWidget {
           children: [
             Text(plan.done < n ? s.stopOf(plan.done + 1, n) : s.stopsAllDone, style: t.titleMedium),
             if (here) Text(s.stopHere, style: t.bodyMedium),
+            if (visit != null)
+              Text(s.visitLeave(TimeOfDayHM(visit.leave.hour, visit.leave.minute).format(), visit.minutes), style: t.bodyMedium),
             const SizedBox(height: 6),
             for (final (i, p) in plan.stops.indexed) row(i, p),
             if (home != null) row(n, home),
@@ -507,6 +519,38 @@ class StopsPage extends ConsumerWidget {
       save(next);
     }
 
+    Future<void> pickTime(int i) async {
+      final p = current().$1[i];
+      final cur = p.visitAt ?? const TimeOfDayHM(10, 0);
+      final picked = await showTimePicker(
+          context: context, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute), helpText: s.visitPick);
+      if (picked == null) return;
+      final next = [...current().$1];
+      // The list may have changed behind the picker (midnight): only the stop it was opened for.
+      if (i >= next.length || !identical(next[i], p)) return;
+      next[i] = p.withVisit(TimeOfDayHM(picked.hour, picked.minute));
+      await save(next);
+    }
+
+    Future<void> suggest() async {
+      final (stops, done) = current();
+      final hit = shorterOrder(ref.read(favoritesProvider).places[PlaceKind.home], stops, done);
+      if (hit == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(s.orderFine)));
+        return;
+      }
+      final ok = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => StopOrderSheet(stops: stops, order: hit.order, saved: hit.saved),
+      );
+      if (ok != true || !identical(current().$1, stops)) return;
+      await save([...stops.take(done), for (final i in hit.order) stops[i]]);
+    }
+
     final saved = [
       for (final k in const [PlaceKind.work, PlaceKind.school])
         if (fav.places[k] case final p? when p.hasPosition) p,
@@ -537,7 +581,25 @@ class StopsPage extends ConsumerWidget {
                       ),
                       if (i < done)
                         Text(s.done, style: t.bodySmall)
-                      else
+                      else ...[
+                        Row(
+                          children: [
+                            Flexible(
+                              child: TextButton.icon(
+                                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                                icon: const Icon(Icons.schedule),
+                                label: Text(p.visitAt == null ? s.visitAdd : s.visitAt(p.visitAt!.format())),
+                                onPressed: () => pickTime(i),
+                              ),
+                            ),
+                            if (p.visitAt != null)
+                              IconButton(
+                                tooltip: s.visitClear(placeTitle(s.placeLabel, p)),
+                                icon: const Icon(Icons.close),
+                                onPressed: () => save([...current().$1]..[i] = p.withVisit(null)),
+                              ),
+                          ],
+                        ),
                         Row(
                           children: [
                             IconButton(
@@ -558,8 +620,19 @@ class StopsPage extends ConsumerWidget {
                             ),
                           ],
                         ),
+                      ],
                     ],
                   ),
+                ),
+              ),
+            if (stops.length - done >= 2)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  icon: const Icon(Icons.route_outlined),
+                  label: Text(s.orderSuggest),
+                  onPressed: suggest,
                 ),
               ),
             const SizedBox(height: 8),
@@ -590,6 +663,51 @@ class StopsPage extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A shorter order for the stops still to come ([shorterOrder]): shown first, used only on a tap (pops true).
+class StopOrderSheet extends ConsumerWidget {
+  const StopOrderSheet({super.key, required this.stops, required this.order, required this.saved});
+  final List<Place> stops;
+  final List<int> order;
+
+  /// Metres less in straight lines; not positive when only the visit times ask for it.
+  final double saved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final done = stops.length - order.length;
+    final shorter = saved >= orderMinMetres;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(shorter ? s.orderTitle : s.orderTimesTitle, style: t.titleMedium),
+          const SizedBox(height: 4),
+          Text(shorter ? s.orderSaves(s.metres(saved)) : s.orderTimesSub, style: t.bodyMedium),
+          const SizedBox(height: 12),
+          for (final (i, at) in order.indexed)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Text(() {
+                final p = stops[at], title = placeTitle(s.placeLabel, p);
+                return '${done + i + 1}. ${p.visitAt == null ? title : s.stopWithTime(title, p.visitAt!.format())}';
+              }(), style: t.bodyLarge),
+            ),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(s.orderUse),
+          ),
+        ],
       ),
     );
   }

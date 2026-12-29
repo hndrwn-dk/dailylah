@@ -1173,6 +1173,98 @@ void main() {
       expect(withoutStalePlan(at(1), wed).dayPlans, isEmpty);
     });
 
+    group('several stops with visit times', () {
+      Place at(String name, double lng, [TimeOfDayHM? t]) =>
+          Place(kind: PlaceKind.other, name: name, addrLat: 1.35, addrLng: lng, visitAt: t);
+      final home = Place(kind: PlaceKind.home, addrLat: 1.35, addrLng: 103.80);
+      Favorites stops(List<Place> list, [int done = 0]) => Favorites(places: {
+            PlaceKind.home: home
+          }).copyWith(dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.stops, stops: list, done: done));
+      const ten = TimeOfDayHM(10, 0), three = TimeOfDayHM(15, 0);
+
+      test('each stop still to come with a time: from the stop before it, by the usual or a rough time', () {
+        final list = [at('A', 103.84, ten), at('B', 103.88), at('C', 103.92, three)];
+        final all = visitsToday(const S(), stops(list), tue);
+        expect([for (final v in all) (v.stop, placeShortName(const S(), v.from), v.at.hour)], [(0, 'Home', 10), (2, 'B', 15)]);
+        expect(all.first.minutes, greaterThan(transitStartMinutes));
+        expect(all.first.at.difference(all.first.leave).inMinutes, all.first.minutes);
+        expect([for (final v in visitsToday(const S(), stops(list, 1), tue)) v.stop], [2]);
+        // The way there took about 25 minutes before: that counts, not the distance.
+        final logs = [
+          for (var i = 1; i < 6; i++)
+            TripLog(route: 'home>A', start: tue.subtract(Duration(days: i)), minutes: 25, mode: 'transit', km: 4),
+        ];
+        expect(visitsToday(const S(), stops(list), tue, logs: logs).first.minutes, 25);
+        // No home saved, no plan, another day: nothing.
+        expect(visitsToday(const S(), stops(list).copyWith(places: const {}), tue).map((v) => v.stop), [2]);
+        expect(visitsToday(const S(), const Favorites(), tue), isEmpty);
+        expect(visitsToday(const S(), stops(list), wed), isEmpty);
+      });
+
+      test('due from 15 minutes before leaving until the visit; the note says when, or now', () {
+        final v = visitsToday(const S(), stops([at('A', 103.84, ten)]), tue).single;
+        expect(visitDue(v, v.leave.subtract(const Duration(minutes: 16))), isFalse);
+        expect(visitDue(v, v.leave.subtract(const Duration(minutes: 15))), isTrue);
+        expect(visitDue(v, v.at.subtract(const Duration(minutes: 1))), isTrue);
+        expect(visitDue(v, v.at), isFalse);
+        final early = visitNote(const S(), v, v.leave.subtract(const Duration(minutes: 9)));
+        expect((early.id, early.title), (28, 'A at 10.00'));
+        expect(early.body, startsWith('Leave by 0'));
+        expect(early.pills.single.text, 'Leave in 9 min');
+        expect(visitNote(const S(), v, v.leave.add(const Duration(minutes: 5))).body,
+            'Leave now: about ${v.minutes} min from Home.');
+      });
+
+      test('the time is kept with the plan, moves with its stop, and is never in the family code', () {
+        final f = stops([at('A', 103.84, ten), at('B', 103.88)]);
+        final back = Favorites.fromJson(f.toJson()).dayPlans.single.stops;
+        expect([for (final p in back) p.visitAt?.format()], ['10.00', null]);
+        expect(back.first.withVisit(null).toJson(), at('A', 103.84).toJson());
+        expect(back.first.copyWith(name: 'Z').visitAt?.minutes, 600);
+        expect(encodeShareCode(f), encodeShareCode(Favorites(places: {PlaceKind.home: home})));
+      });
+
+      List<String?>? order(List<Place> list, {int done = 0, Place? from}) {
+        final hit = shorterOrder(from ?? home, list, done);
+        return hit == null ? null : [for (final i in hit.order) list[i].name];
+      }
+
+      test('a shorter order: along the way instead of back and forth', () {
+        final a = at('A', 103.84), b = at('B', 103.88), c = at('C', 103.92);
+        expect(order([a, b, c]), isNull, reason: 'out along the way and back');
+        expect(order([b, a, c]), ['B', 'C', 'A'], reason: 'of the orders as long, the one nearest to the one listed');
+        // Two far stops on opposite sides of home, visited to and fro.
+        final w = at('W', 103.70), w2 = at('W2', 103.72);
+        final hit = shorterOrder(home, [w, c, w2, b], 0)!;
+        expect(hit.saved, greaterThan(10000));
+        expect({for (final i in hit.order.take(2)) i}, anyOf({0, 2}, {1, 3}));
+        expect(hit.order.toSet(), {0, 1, 2, 3});
+        // Finished stops stay; the way starts at the last of them.
+        expect(shorterOrder(home, [c, w, b], 1)?.order, [2, 1]);
+        expect(shorterOrder(home, [c, w], 1), isNull);
+        expect(shorterOrder(home, const [], 0), isNull);
+        expect(shorterOrder(null, [b, a, c], 0), isNotNull, reason: 'without a home the ends are free');
+      });
+
+      test('stops with a time stay in the order of their times', () {
+        final w = at('W', 103.70, ten), e = at('E', 103.92, const TimeOfDayHM(12, 0)), w2 = at('W2', 103.72, three);
+        expect(order([w, e, w2]), isNull, reason: 'to and fro, but the times ask for it');
+        final fixed = shorterOrder(home, [w2, w, e], 0)!;
+        expect(fixed.order, [1, 2, 0]);
+        final free = at('W3', 103.71);
+        expect(order([w, e, w2, free]), ['W', 'W3', 'E', 'W2']);
+        final mid = order([w, at('E2', 103.93), free, e])!;
+        expect(mid.where((n) => n == 'W' || n == 'E'), ['W', 'E']);
+      });
+
+      test('the most stops are ordered at once', () {
+        final list = [for (final i in [0, 5, 2, 7, 4, 1, 6, 3]) at('$i', 103.70 + i * 0.02)];
+        final watch = Stopwatch()..start();
+        expect(shorterOrder(null, list, 0)?.saved, greaterThan(20000));
+        expect(watch.elapsedMilliseconds, lessThan(2000));
+      });
+    });
+
     test('several stops: the phone is "there" at the next stop only, never at a finished one', () {
       Favorites at(int done) => base.copyWith(
           dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.stops, stops: const [customer, work], done: done));
@@ -2476,6 +2568,130 @@ void main() {
     expect(parseCents('2,5'), 250);
     expect(parseCents('abc'), isNull);
     expect(parseCents(''), isNull);
+  });
+
+  group('export of History', () {
+    final now = DateTime(2027, 1, 2, 9);
+    final h = Habits(
+      trips: [
+        TripLog(route: 'home>Client "A", Jurong', start: DateTime(2026, 11, 30, 23, 59), minutes: 30, mode: 'car'),
+        TripLog(route: 'home>Client "A", Jurong', start: DateTime(2026, 12, 1), minutes: 30, mode: 'taxi', costCents: 1205),
+        TripLog(route: 'work>home', start: DateTime(2026, 12, 31, 18, 5), minutes: 0, timed: false, mode: 'transit', km: 2),
+        TripLog(route: 'home>work', start: DateTime(2027, 1, 1), minutes: 41, mode: 'car'),
+      ],
+      parkings: [ParkLog(name: '=HYPERLINK("http://x")', start: DateTime(2026, 12, 3, 9), minutes: 61, costCents: 80)],
+      meals: [MealLog(hawkerId: 'h1', at: DateTime(2026, 12, 3, 12), priceCents: 450)],
+    );
+    const claim = {HistoryKind.trip, HistoryKind.parking};
+
+    test('the range and the kinds picked, oldest first', () {
+      List<int> days(ExportRange r, [Set<HistoryKind> k = claim]) =>
+          [for (final e in exportEntries(h, r, k, now)) e.at.day];
+      expect(days(ExportRange.lastMonth), [1, 3, 31]);
+      expect(days(ExportRange.lastMonth, {HistoryKind.meal}), [3]);
+      expect(days(ExportRange.month), [1]);
+      expect(days(ExportRange.week), [31, 1]);
+      expect(days(ExportRange.all), [30, 1, 3, 31, 1]);
+      expect(days(ExportRange.all, {}), isEmpty);
+    });
+
+    test('the table: quoted text, no formulas, estimates marked', () {
+      final csv = historyCsv(const S(), exportEntries(h, ExportRange.lastMonth, HistoryKind.values.toSet(), now),
+          hawkers: {'h1': 'Tekka Centre'});
+      expect(csv.split('\r\n'), [
+        'Date,Time,Type,From,To,Minutes,Amount (SGD),Amount is',
+        '2026-12-01,00:00,Trip by taxi,Home,"Client ""A"", Jurong",30,12.05,entered',
+        '2026-12-03,09:00,Parking,"\'=HYPERLINK(""http://x"")",,61,0.80,entered',
+        '2026-12-03,12:00,Meal,Tekka Centre,,,4.50,entered',
+        '2026-12-31,18:05,Trip by bus or MRT,Work,Home,,1.40,estimate',
+        '',
+      ]);
+      for (final bad in ['=1', '+1', '-1', '@x', ' =1', '\t=1']) {
+        expect(csvField(bad), startsWith("'"), reason: bad);
+      }
+      expect(csvField('Blk 5 - Lobby'), 'Blk 5 - Lobby');
+      expect(csvField('a\nb'), '"a\nb"');
+    });
+  });
+
+  group('early MRT fares (PTC morning pre-peak fares)', () {
+    final off = DaysOff(holidays: [Holiday(DateTime(2027, 1, 1), 'New Year’s Day')]);
+    DateTime tue(int h, int m) => DateTime(2026, 12, 29, h, m);
+    const bishan = ['NS17', 'CC15'], kovan = ['NE13'], punggol = ['NE17', 'PTC'];
+
+    test('50 cents before 7.45 on a weekday, free in the north-east before 7.30 and from 9.00 to 9.45', () {
+      expect(earlyFare(bishan, tue(7, 44), off), EarlyFare.discount);
+      expect(earlyFare(bishan, tue(7, 45), off), isNull);
+      expect(earlyFare(bishan, tue(9, 10), off), isNull);
+      expect(earlyFare(kovan, tue(7, 29), off), EarlyFare.free);
+      expect(earlyFare(kovan, tue(7, 30), off), EarlyFare.discount);
+      expect(earlyFare(punggol, tue(9, 0), off), EarlyFare.free);
+      expect(earlyFare(punggol, tue(9, 44), off), EarlyFare.free);
+      expect(earlyFare(punggol, tue(9, 45), off), isNull);
+      for (final c in ['NE18', 'STC', 'SE3', 'SW8', 'PE1', 'PW7']) {
+        expect(earlyFare([c], tue(7, 0), off), EarlyFare.free, reason: c);
+      }
+      expect(earlyFare(['NE12', 'CC13'], tue(7, 0), off), EarlyFare.discount, reason: 'Serangoon is not one of the six');
+      expect(earlyFare(bishan, DateTime(2027, 1, 1, 7), off), isNull, reason: 'a public holiday');
+      expect(earlyFare(bishan, DateTime(2027, 1, 2, 7), off), isNull, reason: 'a Saturday');
+      expect(earlyFare(bishan, tue(7, 0), const DaysOff()), isNull, reason: 'holidays not loaded: not known');
+      expect(earlyFare(kovan, DateTime(2027, 12, 24, 7), off), EarlyFare.free);
+      expect(earlyFare(kovan, DateTime(2027, 12, 27, 7), off), EarlyFare.discount, reason: 'the free rides have ended');
+    });
+
+    test('the estimate: PTC examples of 2.9 km and 16.6 km for each card', () {
+      for (final (card, km, want) in const [
+        (FareCard.adult, 2.9, 90), (FareCard.senior, 2.9, 24), (FareCard.student, 2.9, 7),
+        (FareCard.adult, 16.6, 178), (FareCard.senior, 16.6, 62), (FareCard.student, 16.6, 33),
+      ]) {
+        TripLog log(EarlyFare? e) =>
+            TripLog(route: 'home>work', start: tue(7, 20), minutes: 30, mode: 'transit', km: km / 1.3, early: e);
+        expect(tripFareEstimate(log(EarlyFare.discount), card), want, reason: '$card $km');
+        expect(tripFareEstimate(log(null), card), want + 50);
+        expect(tripFareEstimate(log(EarlyFare.free), card), 0);
+        final back = TripLog.fromJson(log(EarlyFare.discount).withCost(null).toJson());
+        expect(back.early, EarlyFare.discount);
+      }
+      expect(TripLog.fromJson(const {'r': 'a>b', 's': '2026-12-29T07:00:00', 'm': 3, 'ea': 'other'}).early, isNull);
+    });
+
+    test('a trip with steps: only when the train comes first', () {
+      const stations = [
+        MrtStation(name: 'Bishan', codes: bishan, lat: 1.35, lng: 103.85),
+        MrtStation(name: 'Kovan', codes: kovan, lat: 1.36, lng: 103.88),
+      ];
+      TripStep step(StepKind k, String from, [int minutes = 5]) =>
+          TripStep(kind: k, from: from, to: '', fromName: '', toName: '', minutes: minutes);
+      final walk = step(StepKind.walk, ''), bus = step(StepKind.bus, '53009');
+      final bishanTrain = step(StepKind.mrt, 'mrt:Bishan', 20), kovanTrain = step(StepKind.mrt, 'mrt:Kovan', 20);
+      EarlyFare? at(List<TripStep> steps, int h, int m) => stepsEarlyFare(steps, tue(h, m), stations, off);
+      expect(at([walk, bishanTrain, walk], 7, 39), EarlyFare.discount);
+      expect(at([walk, bishanTrain, walk], 7, 40), isNull, reason: 'at the gate at 7.45');
+      expect(at([walk, bus, bishanTrain], 7, 0), isNull, reason: 'the train part is not known');
+      expect(at([walk, kovanTrain, walk], 7, 0), EarlyFare.free);
+      expect(at([walk, kovanTrain, walk, bus], 7, 0), EarlyFare.discount, reason: 'the bus after it is paid');
+      expect(at([walk, kovanTrain, walk, bus], 9, 0), isNull);
+      expect(at([walk, bus], 7, 0), isNull);
+      expect(at(const [], 7, 0), isNull);
+      expect(at([walk, step(StepKind.mrt, 'mrt:Nowhere')], 7, 0), isNull);
+    });
+
+    test('the tip: until it is too late to walk there', () {
+      String? tip(List<String> codes, int h, int m, [int walk = 8]) {
+        final t = earlyFareTip(codes, walk, tue(h, m), off);
+        return t == null ? null : '${t.fare.name} ${t.leaveBy.format()} ${t.from?.format()} ${t.before.format()}';
+      }
+
+      expect(tip(bishan, 3, 59), isNull);
+      expect(tip(bishan, 6, 0), 'discount 07.36 null 07.45');
+      expect(tip(bishan, 7, 36), 'discount 07.36 null 07.45');
+      expect(tip(bishan, 7, 37), isNull);
+      expect(tip(kovan, 6, 0), 'free 07.21 null 07.30');
+      expect(tip(kovan, 7, 22), 'discount 07.36 null 07.45');
+      expect(tip(kovan, 7, 37), 'free 09.36 09.00 09.45');
+      expect(tip(kovan, 9, 37), isNull);
+      expect(earlyFareTip(bishan, 8, DateTime(2027, 1, 2, 6), off), isNull);
+    });
   });
 
   test('Ate here: two places are two meals, twice at one place within 30 minutes is one', () {
@@ -3986,7 +4202,7 @@ void main() {
     test('sampleNotes has every alert under its own id', () {
       final notes = sampleNotes(s);
       // Their own ids (the alert's id + 100), so a sample never replaces a real alert in the shade.
-      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126, 127]);
+      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126, 127, 128]);
       expect(notes.every((n) => n.pills.isNotEmpty && n.pills.length <= 3), isTrue);
       // A sample must not read like a real disruption or haze warning.
       expect(notes.every((n) => n.title.startsWith('Example: ')), isTrue);

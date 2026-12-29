@@ -1,6 +1,7 @@
 """Thin async clients for data.gov.sg and LTA DataMall."""
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 
@@ -8,6 +9,9 @@ import httpx
 
 from .config import Settings
 from .datagov import DataGovKey
+from .limits import RefusalPause
+
+log = logging.getLogger("dailylah.sources")
 
 
 @dataclass(frozen=True)
@@ -48,11 +52,22 @@ def _key_for(key: str | None) -> DataGovKey:
     return _KEYS[key]
 
 
+class LtaPaused(httpx.HTTPError):
+    """Not asked: DataMall refused the last calls. Handled like any other upstream error."""
+
+
 class Sources:
-    def __init__(self, settings: Settings, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        client: httpx.AsyncClient,
+        lta_pause: RefusalPause | None = None,
+    ) -> None:
+        """[lta_pause]: the API's guard for DataMall; the daily build runs without one."""
         self.s = settings
         self.http = client
         self.key = _key_for(settings.datagov_api_key)
+        self.lta_pause = lta_pause
 
     async def datagov(self, ds: Dataset) -> dict:
         r = await self.key.get(self.http, f"{self.s.datagov_base_url}/{ds.path}", ds.params)
@@ -62,11 +77,23 @@ class Sources:
     async def lta(self, path: str, params: dict | None = None) -> dict:
         if not self.s.lta_account_key:
             raise RuntimeError("LTA_ACCOUNT_KEY is not set")
+        pause = self.lta_pause
+        if pause is not None and pause.paused():
+            raise LtaPaused("DataMall calls are paused")
         r = await self.http.get(
             f"{self.s.lta_base_url}/{path}",
             params=params,
             headers={"AccountKey": self.s.lta_account_key, "accept": "application/json"},
+            follow_redirects=False,  # the key goes to DataMall only
         )
+        if pause is not None and pause.record(r.status_code):
+            log.warning(
+                "DataMall refused %d calls in a row (last HTTP %d); pausing for %d s. "
+                "See docs/INCIDENTS.md.",
+                pause.in_a_row,
+                r.status_code,
+                pause.seconds,
+            )
         r.raise_for_status()
         return r.json()
 

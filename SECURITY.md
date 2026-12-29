@@ -29,4 +29,6 @@ Please don't run load or denial-of-service tests against the website or the API.
 - We keep you updated while we look into it, and fix confirmed problems as soon as we can.
 - We credit you when the fix is released, unless you would rather stay anonymous.
 
+How we handle an incident ourselves: [docs/INCIDENTS.md](docs/INCIDENTS.md).
+
 Please give us a reasonable time to fix a problem before you disclose it publicly.

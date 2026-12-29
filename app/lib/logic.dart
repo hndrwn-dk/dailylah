@@ -488,6 +488,101 @@ DayEnds dayEnds(CardKind kind, Favorites fav, DateTime now, [DaysOff off = const
   return kind == CardKind.morning ? (from: home, to: spent, spent: spent) : (from: spent, to: home, spent: spent);
 }
 
+/// The trip to a stop with a visit time today: from the stop before it (home for the first), to be there
+/// [at], leaving at [leave] with [minutes] on the way (the usual time of that trip when it is known,
+/// else a rough one from the distance).
+typedef Visit = ({int stop, Place from, Place to, DateTime at, DateTime leave, int minutes});
+
+/// Every stop of today's plan still to come that has a visit time. [logs]: the logged trips.
+List<Visit> visitsToday(S s, Favorites fav, DateTime now, {List<TripLog> logs = const []}) {
+  final plan = dayStops(fav, now);
+  if (plan == null) return const [];
+  final out = <Visit>[];
+  for (var i = plan.done; i < plan.stops.length; i++) {
+    final to = plan.stops[i], from = i == 0 ? fav.places[PlaceKind.home] : plan.stops[i - 1];
+    final time = to.visitAt;
+    if (time == null || from == null || !from.hasPosition) continue;
+    final at = DateTime(plan.day.year, plan.day.month, plan.day.day, time.hour, time.minute);
+    final km = distanceMeters(from.lat, from.lng, to.lat, to.lng) / 1000;
+    final minutes = arrivalUsualMinutes(logs, dayRouteKey(s, from, to), mode: to.mode.name, km: km) ?? 0;
+    out.add((stop: i, from: from, to: to, at: at, leave: at.subtract(Duration(minutes: minutes)), minutes: minutes));
+  }
+  return out;
+}
+
+/// The reminder for [v] goes out from 15 minutes before it is time to leave (the background check runs
+/// every 15 minutes or so) until the visit itself.
+bool visitDue(Visit v, DateTime now) =>
+    !now.isBefore(v.leave.subtract(const Duration(minutes: 15))) && now.isBefore(v.at);
+
+/// Less than this is no reason to change an order the rider made.
+const orderMinMetres = 300.0;
+
+/// A shorter order for the stops still to come (from [done] on): their indexes in the new order, and the
+/// metres saved in straight lines, from the last finished stop ([home] before the first) through all
+/// of them to [home]. Stops with a visit time stay in the order of their times. Null when the order is
+/// fine as it is. A round trip is as long backwards: of two orders as long, the one nearer to the
+/// rider's own. Every order is tried: at most [DayPlan.maxStops] stops.
+({List<int> order, double saved})? shorterOrder(Place? home, List<Place> stops, int done) {
+  final n = stops.length - done;
+  if (n < 2) return null;
+  final start = done > 0 ? stops[done - 1] : home;
+  double metres(Place? a, Place? b) => a == null || b == null ? 0 : distanceMeters(a.lat, a.lng, b.lat, b.lng);
+  final between = [for (var i = 0; i < n; i++) [for (var j = 0; j < n; j++) metres(stops[done + i], stops[done + j])]];
+  final first = [for (var i = 0; i < n; i++) metres(start, stops[done + i])];
+  final last = [for (var i = 0; i < n; i++) metres(stops[done + i], home)];
+  // The stops with a time, earliest first (as listed when the same).
+  final timed = [for (var i = 0; i < n; i++) if (stops[done + i].visitAt != null) i]
+    ..sort((a, b) {
+      final c = stops[done + a].visitAt!.minutes.compareTo(stops[done + b].visitAt!.minutes);
+      return c != 0 ? c : a.compareTo(b);
+    });
+
+  var now = first[0] + last[n - 1];
+  for (var i = 1; i < n; i++) {
+    now += between[i - 1][i];
+  }
+  var best = double.infinity;
+  var order = <int>[];
+  final path = <int>[];
+  // How many pairs of stops [o] visits the other way round than the rider listed them.
+  int swaps(List<int> o) {
+    var k = 0;
+    for (var i = 0; i < o.length; i++) {
+      for (var j = i + 1; j < o.length; j++) {
+        if (o[i] > o[j]) k++;
+      }
+    }
+    return k;
+  }
+
+  void visit(double length, int timedDone) {
+    if (length > best + 1) return;
+    if (path.length == n) {
+      final total = length + last[path.last];
+      if (total < best - 1 || (total <= best + 1 && swaps(path) < swaps(order))) {
+        best = total;
+        order = [...path];
+      }
+      return;
+    }
+    for (var i = 0; i < n; i++) {
+      if (path.contains(i)) continue;
+      final isTimed = stops[done + i].visitAt != null;
+      if (isTimed && timed[timedDone] != i) continue;
+      final step = path.isEmpty ? first[i] : between[path.last][i];
+      path.add(i);
+      visit(length + step, timedDone + (isTimed ? 1 : 0));
+      path.removeLast();
+    }
+  }
+
+  visit(0, 0);
+  final inTime = [for (var i = 0; i < n; i++) if (stops[done + i].visitAt != null) i].join() == timed.join();
+  if (inTime && now - best < orderMinMetres) return null;
+  return (order: [for (final i in order) done + i], saved: now - best);
+}
+
 /// The evening note may say "leave" with a place name: only for the work place or a place the rider picked.
 /// A school place can be a child's school, so it never names where the rider is.
 bool noteFromPlace(Place? spent) => spent != null && spent.kind != PlaceKind.school;
@@ -3755,8 +3850,8 @@ const _studentCardFares = [52, 60, 66, 71, 74, 78];
 const _seniorCardFares = [69, 79, 87, 94, 100, 107];
 
 /// Fare in cents paid with [card] for a journey of [km] on [day]. Concession fares went up by
-/// 5 c in every band on 26 Dec 2026. The morning pre-peak MRT discount is not counted: a logged
-/// trip does not say whether it was by bus or train.
+/// 5 c in every band on 26 Dec 2026. The full fare: what an early train saves is taken off in
+/// [tripFareEstimate].
 int cardFare(FareCard card, double km, DateTime day) {
   final fares = switch (card) {
     FareCard.adult => null,
@@ -3769,10 +3864,82 @@ int cardFare(FareCard card, double km, DateTime day) {
 }
 
 /// Bus/MRT fare estimate for a logged trip: the route is longer than the straight line, so
-/// the straight-line km is scaled by 1.3. Null for other modes or trips without a distance.
+/// the straight-line km is scaled by 1.3, less what an early train saved ([TripLog.early]). Null
+/// for other modes or trips without a distance.
 int? tripFareEstimate(TripLog t, [FareCard card = FareCard.adult]) {
   if ((t.mode ?? TravelMode.transit.name) != TravelMode.transit.name || t.km == null) return null;
-  return cardFare(card, t.km! * 1.3, t.start);
+  final fare = cardFare(card, t.km! * 1.3, t.start);
+  return switch (t.early) {
+    null => fare,
+    EarlyFare.discount => math.max(0, fare - earlyDiscountCents),
+    EarlyFare.free => 0,
+  };
+}
+
+/// Morning pre-peak fares (PTC, "Morning pre-peak fares", read December 2026): on a weekday that is
+/// not a public holiday, a tap in at any MRT or LRT station before 7.45 am takes 50 cents off the
+/// train part of the fare. In the north-east (Punggol Coast to Kovan and the Sengkang-Punggol LRT)
+/// the first train ride is free before 7.30 am and from 9.00 to 9.45 am.
+const earlyDiscountCents = 50;
+const earlyDiscountBefore = TimeOfDayHM(7, 45);
+const freeRideBefore = TimeOfDayHM(7, 30);
+const freeRideFrom = TimeOfDayHM(9, 0);
+const freeRideTo = TimeOfDayHM(9, 45);
+
+/// Last day of the free rides as reported in the news in October 2026 (LTA gives no date on its page).
+/// After it the app only counts the discount.
+final freeRideLastDay = DateTime(2027, 12, 26);
+
+/// NEL Kovan (NE13) to Punggol Coast (NE18), or any Sengkang-Punggol LRT station.
+bool _freeRideStation(List<String> codes) =>
+    codes.any((c) => RegExp(r'^(NE1[3-8]|S[EW]\d+|P[EW]\d+|STC|PTC)$').hasMatch(c));
+
+bool _earlyFareDay(DateTime day, DaysOff off) =>
+    // Holidays not loaded yet: not known to be a normal weekday, so nothing is promised.
+    off.holidays.isNotEmpty && day.weekday <= DateTime.friday && off.publicOn(day) == null;
+
+/// What a tap in at a station with [codes] at [tapIn] saves on the train, or null.
+EarlyFare? earlyFare(List<String> codes, DateTime tapIn, DaysOff off) {
+  if (!_earlyFareDay(tapIn, off)) return null;
+  final m = tapIn.hour * 60 + tapIn.minute;
+  final free = _freeRideStation(codes) && !dateOnly(tapIn).isAfter(freeRideLastDay);
+  if (free && (m < freeRideBefore.minutes || (m >= freeRideFrom.minutes && m < freeRideTo.minutes))) return EarlyFare.free;
+  return m < earlyDiscountBefore.minutes ? EarlyFare.discount : null;
+}
+
+/// The early fare of a trip with [steps] that starts at [start]: only when its first ride is a
+/// train, at the time the walk to the station ends. After a bus only part of the train fare can be
+/// saved, and how much is not known: null, so the estimate never promises too much. When a bus
+/// follows a free train, that bus is still paid: the 50 cents off is the least it saves.
+EarlyFare? stepsEarlyFare(List<TripStep> steps, DateTime start, List<MrtStation> stations, DaysOff off) {
+  final i = steps.indexWhere((x) => x.isRide);
+  if (i < 0 || steps[i].kind != StepKind.mrt) return null;
+  final board = [for (final st in stations) if ('mrt:${st.name}' == steps[i].from) st].firstOrNull;
+  if (board == null) return null;
+  final tapIn = start.add(Duration(minutes: steps.take(i).fold(0, (m, x) => m + x.minutes)));
+  final early = earlyFare(board.codes, tapIn, off);
+  if (early != EarlyFare.free || !steps.any((x) => x.kind == StepKind.bus)) return early;
+  return tapIn.hour * 60 + tapIn.minute < earlyDiscountBefore.minutes ? EarlyFare.discount : null;
+}
+
+/// The early fare the rider can still get on the train today: [leaveBy] with [walk] minutes to the
+/// station, and a tap in [before] that time ([from]: not earlier than this, the free rides after the
+/// peak). From 4 am, and null once it is too late.
+typedef EarlyTip = ({EarlyFare fare, TimeOfDayHM leaveBy, TimeOfDayHM? from, TimeOfDayHM before});
+
+EarlyTip? earlyFareTip(List<String> codes, int walk, DateTime now, DaysOff off) {
+  final m = now.hour * 60 + now.minute;
+  if (m < 4 * 60) return null;
+  for (final (before, from) in const [(freeRideBefore, null), (earlyDiscountBefore, null), (freeRideTo, freeRideFrom)]) {
+    // A minute to spare: "before 7.45" is 7.44 at the gate.
+    final last = before.minutes - 1;
+    final leave = last - walk;
+    if (m > leave) continue;
+    final fare = earlyFare(codes, DateTime(now.year, now.month, now.day, last ~/ 60, last % 60), off);
+    if (fare == null || (fare == EarlyFare.discount && before != earlyDiscountBefore)) continue;
+    return (fare: fare, leaveBy: TimeOfDayHM(leave ~/ 60, leave % 60), from: from, before: before);
+  }
+  return null;
 }
 
 /// HDB car parks in the Central Area ($1.20 per half hour, Mon–Sat 7 am–5 pm).
@@ -3874,6 +4041,66 @@ List<HistoryEntry> historyEntries(Habits h, {DateTime? since, FareCard card = Fa
     for (final e in out)
       if (since == null || !e.at.isBefore(since)) e,
   ]..sort((a, b) => b.at.compareTo(a.at));
+}
+
+/// The time an export of History covers.
+enum ExportRange { month, lastMonth, week, all }
+
+/// What an export has: entries of [kinds] in [range], oldest first. Trips without an entered cost are
+/// estimated for [card].
+List<HistoryEntry> exportEntries(Habits h, ExportRange range, Set<HistoryKind> kinds, DateTime now,
+    {FareCard card = FareCard.adult}) {
+  final month = DateTime(now.year, now.month);
+  final (DateTime? since, DateTime? before) = switch (range) {
+    ExportRange.week => (historySince(HistoryPeriod.week, now), null),
+    ExportRange.month => (month, null),
+    ExportRange.lastMonth => (DateTime(now.year, now.month - 1), month),
+    ExportRange.all => (null, null),
+  };
+  return [
+    for (final e in historyEntries(h, since: since, card: card).reversed)
+      if (kinds.contains(e.kind) && (before == null || e.at.isBefore(before))) e,
+  ];
+}
+
+/// One field of a CSV file. Text that a spreadsheet would run as a formula (a place name that starts
+/// with "=", "+", "-" or "@") gets an apostrophe in front, so it stays text.
+String csvField(String text) {
+  final t = RegExp(r'^\s*[=+\-@]|^[\t\r]').hasMatch(text) ? "'$text" : text;
+  return RegExp(r'[",\r\n]').hasMatch(t) ? '"${t.replaceAll('"', '""')}"' : t;
+}
+
+/// [entries] as a CSV table: date, time, what, from (or where), to, minutes, amount in dollars and
+/// whether that is an estimate or entered. [hawkers] names the hawker centres of meals by their id.
+String historyCsv(S s, List<HistoryEntry> entries, {Map<String, String> hawkers = const {}}) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final rows = <List<String>>[
+    s.exportHeader,
+    for (final e in entries)
+      () {
+        final (what, from, to) = switch (e.source) {
+          final TripLog t => switch (tripRouteEnds(t.route)) {
+              (final a, final b) => (s.exportTrip(t.mode), s.routeEnd(a), s.routeEnd(b)),
+              null => (s.exportTrip(t.mode), t.route, ''),
+            },
+          final ParkLog p => (s.historyParking, p.name, ''),
+          final MealLog m => (s.exportMeal, hawkers[m.hawkerId] ?? m.name ?? '', ''),
+          _ => ('', '', ''),
+        };
+        final cents = e.costCents;
+        return [
+          dayKey(e.at),
+          '${two(e.at.hour)}:${two(e.at.minute)}',
+          what,
+          from,
+          to,
+          e.minutes == null ? '' : '${e.minutes}',
+          cents == null ? '' : '${cents ~/ 100}.${two(cents % 100)}',
+          cents == null ? '' : (e.estimated ? s.historyEstimate : s.exportEntered),
+        ];
+      }(),
+  ];
+  return [for (final r in rows) '${r.map(csvField).join(',')}\r\n'].join();
 }
 
 /// Totals for the History header.
@@ -5228,6 +5455,19 @@ RichNote leaveNote(S s, LeaveBy lb, {int id = 9, String? placeName, int? usualMi
   );
 }
 
+/// Time to leave for a stop with a visit time ([visitsToday]).
+RichNote visitNote(S s, Visit v, DateTime now) {
+  final left = math.max(0, v.leave.difference(now).inMinutes);
+  final place = placeShortName(s, v.to), at = v.to.visitAt!.format();
+  return RichNote(
+    id: 28,
+    title: s.visitNoteTitle(place, at),
+    body: s.visitNoteBody(placeShortName(s, v.from), v.minutes, TimeOfDayHM(v.leave.hour, v.leave.minute).format(), now: left == 0),
+    pills: [NotePill(left == 0 ? s.leaveNowPill : s.leaveInPill(left), PillTone.teal)],
+    link: _todayLink,
+  );
+}
+
 /// The evening note: the bus to leave for from today's place ([placeName]) to go home.
 RichNote homeNote(S s, LeaveBy lb, {required String placeName}) => RichNote(
       id: 26,
@@ -5640,6 +5880,17 @@ List<RichNote> sampleNotes(S s) => [
         betterWayNote(s, first: '70', rides: '70 > 854', saved: 8),
         homeNote(s, const LeaveBy('857', 6, 2), placeName: s.sampleCustomer),
         liftNote(s, stations: [s.sampleStation], where: s.sampleLift, rides: const ['197'], start: s.sampleStop, extra: 6),
+        visitNote(
+            s,
+            (
+              stop: 0,
+              from: const Place(kind: PlaceKind.work),
+              to: Place(kind: PlaceKind.other, name: s.sampleCustomer, visitAt: const TimeOfDayHM(10, 30)),
+              at: DateTime(2026, 1, 5, 10, 30),
+              leave: DateTime(2026, 1, 5, 9, 50),
+              minutes: 40,
+            ),
+            DateTime(2026, 1, 5, 9, 42)),
       ])
         n.asSample(s.exampleTitle(n.title)),
     ];
