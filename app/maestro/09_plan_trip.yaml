@@ -45,7 +45,12 @@ name: 09 Plan a trip
     element: "(?s).*Tap I'm leaving and Arrived.*"
     direction: UP
     centerElement: true
-- assertVisible: "(?s)I'm leaving.*"
+# At night, with no bus to leave for, the how-to and the bus card are part of the page's one merged
+# text and count as visible while still below the screen: scroll on to the button, a node of its own.
+- scrollUntilVisible:
+    element: "(?s)I'm leaving.*"
+    direction: DOWN
+    timeout: 30000
 # I'm leaving starts the trip bar (and, with a bus to leave for, watches that bus); Stop timing
 # puts the page back as it was for the steps below.
 - tapOn: "(?s)I'm leaving.*"

@@ -159,6 +159,19 @@ def test_compact_walk_limits_the_steps_and_text():
     assert compact_walk({}) is None
 
 
+def test_the_arrival_is_no_turn():
+    left = ["Left", "", 87, "1.29316,103.85254"]
+    for last in ("Right", "Destination"):
+        rows = [left, ["Slight Left", "", 0, "1.2940,103.8495"], [last, "", 0, "1.29417,103.84945"]]
+        out = compact_walk({**UPSTREAM, "route_instructions": rows})
+        assert [s["m"] for s in out["steps"]] == [87]
+    # A 0 m turn on the way stays, and one row alone does too.
+    rows = [left, ["Right", "", 0, "1.2935,103.8520"], ["Left", "", 90, "1.2936,103.8519"]]
+    assert len(compact_walk({**UPSTREAM, "route_instructions": rows})["steps"]) == 3
+    alone = compact_walk({**UPSTREAM, "route_instructions": [["Left", "", 0, "1.3,103.8"]]})
+    assert len(alone["steps"]) == 1
+
+
 def test_without_a_total_the_turns_add_up():
     walk = compact_walk({**UPSTREAM, "route_summary": None})
     assert walk is not None and walk["metres"] == 210 + 185

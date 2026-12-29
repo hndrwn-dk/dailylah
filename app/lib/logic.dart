@@ -1697,7 +1697,7 @@ class BusRoutes {
 
 /// How a service gets from the origin stop to the destination.
 class DirectRide {
-  const DirectRide({required this.service, required this.alightAt, required this.stops, required this.km, this.routeKey = ''});
+  const DirectRide({required this.service, required this.alightAt, required this.stops, required this.km, required this.minutes, this.routeKey = ''});
   final String service;
 
   /// Key into [BusRoutes.routes] ("service|direction"), for the stop before [alightAt].
@@ -1705,6 +1705,9 @@ class DirectRide {
   final String alightAt; // bus stop code to get off
   final int stops;
   final double km;
+
+  /// Rough minutes on the bus ([routeMinutes]).
+  final int minutes;
 }
 
 /// Services that stop at [origin] and later at one of [destStops], best option per service.
@@ -1717,7 +1720,12 @@ Map<String, DirectRide> directRides(BusRoutes routes, String origin, Set<String>
     for (var j = i + 1; j < stops.length; j++) {
       if (!destStops.contains(stops[j].$1)) continue;
       final ride = DirectRide(
-          service: service, alightAt: stops[j].$1, stops: j - i, km: stops[j].$2 - stops[i].$2, routeKey: key);
+          service: service,
+          alightAt: stops[j].$1,
+          stops: j - i,
+          km: stops[j].$2 - stops[i].$2,
+          minutes: routeMinutes(stops, i, j),
+          routeKey: key);
       final best = out[service];
       if (best == null || ride.km < best.km) out[service] = ride;
       break;
@@ -1746,7 +1754,7 @@ const busPassTieMetres = 150.0;
 /// Where a coming bus is on its route to [stopCode]: the route ([list]), the rider's stop in it
 /// ([i]) and the stop the bus is at ([j], within 400 m and at most 40 stops back). When stops of
 /// both passes of a loop are about as near ([busPassTieMetres]), the one whose distance in stops
-/// fits the arrival time ([feederMinutesPerStop] a stop) wins, then the nearer. Null without a
+/// fits the arrival time ([routeMinutes]) wins, then the nearer. Null without a
 /// position or a stop near it.
 ({List<(String, double)> list, int i, int j})? _busOnRoute(
     BusEta e, String stopCode, BusRoutes routes, Map<String, BusStop> stops) {
@@ -1770,7 +1778,7 @@ const busPassTieMetres = 150.0;
   if (found.isEmpty) return null;
   final nearest = found.map((f) => f.d).reduce(math.min);
   int misfit(({List<(String, double)> list, int i, int j, double d}) f) =>
-      ((f.i - f.j) * feederMinutesPerStop - e.minutes).abs();
+      (routeMinutes(f.list, f.j, f.i) - e.minutes).abs();
   final close = found.where((f) => f.d <= nearest + busPassTieMetres).toList()
     ..sort((a, b) {
       final c = misfit(a).compareTo(misfit(b));
@@ -2217,7 +2225,7 @@ class StopChoice {
 }
 
 /// Rough minutes door to door by [ride] from a stop [metres] from the start, without the wait:
-/// the walk to the stop, [feederMinutesPerStop] a stop and the walk from the alighting stop
+/// the walk to the stop, the ride ([DirectRide.minutes]) and the walk from the alighting stop
 /// ([alight], none when unknown) to [to]. A stop a little further away with a much shorter ride
 /// comes first, so a GPS fix that is a block off does not hide the stop with the good bus.
 int choiceMinutes(double metres, DirectRide ride, BusStop? alight, Place to) =>
@@ -2225,7 +2233,7 @@ int choiceMinutes(double metres, DirectRide ride, BusStop? alight, Place to) =>
     busDoorToDoor(
         walkToStop: 0,
         busIn: 0,
-        stops: ride.stops,
+        ride: ride.minutes,
         alightMetres: alight == null ? 0 : distanceMeters(alight.lat, alight.lng, to.lat, to.lng));
 
 /// Stops within [radius] m of [from] (the nearest 12) with a direct bus to [to], best first:
@@ -2388,11 +2396,11 @@ int? modeMinutes(TravelMode mode, double straightMetres) {
 
 /// Door to door by bus, in minutes: the walk to the stop and the wait there (together the
 /// later of [walkToStop] and [busIn], the minutes until the bus comes), the ride
-/// ([feederMinutesPerStop] a stop) and the walk from the alighting stop to the destination
+/// ([DirectRide.minutes]) and the walk from the alighting stop to the destination
 /// ([alightMetres], none within [atStopMetres]).
-int busDoorToDoor({required int walkToStop, required int busIn, required int stops, required double alightMetres}) =>
+int busDoorToDoor({required int walkToStop, required int busIn, required int ride, required double alightMetres}) =>
     math.max(walkToStop, busIn) +
-    stops * feederMinutesPerStop +
+    ride +
     (alightMetres < atStopMetres ? 0 : walkMinutesTo(alightMetres));
 
 /// Live times for one bus leg of a way with changes, from the arrivals at its boarding stop.
@@ -2659,7 +2667,7 @@ List<(Toilet, double)> toiletsNear(List<Toilet> all, double lat, double lng, {in
 /// (`bus_routes`), each with its best toilet within [radius] m; stops without one are skipped. A
 /// GPS fix ([lat], [lng]) within 500 m of the route moves the start to the nearest stop on it, or to
 /// the stop before when the bus has not reached that one yet.
-/// About [feederMinutesPerStop] minutes a stop, plus the walk ([walkMinutesTo]).
+/// About [routeMinutes] on the bus, plus the walk ([walkMinutesTo]).
 List<ToiletStop> toiletsAheadBus(
   BusRoutes routes,
   String service,
@@ -2715,7 +2723,7 @@ List<ToiletStop> toiletsAheadBus(
     if (st == null) continue;
     final hit = _toiletAt(toilets, st.lat, st.lng, radius);
     if (hit == null) continue;
-    out.add(ToiletStop(at: st.name, rideMinutes: (k - cur) * feederMinutesPerStop, toilet: hit.$1, metres: hit.$2));
+    out.add(ToiletStop(at: st.name, rideMinutes: routeMinutes(route, cur, k), toilet: hit.$1, metres: hit.$2));
   }
   out.sort(toiletRank);
   return out.take(limit).toList();
@@ -2755,6 +2763,21 @@ const feederStopMetres = 400.0;
 /// Rough bus minutes: wait at the stop, then per stop.
 const feederWaitMinutes = 5;
 const feederMinutesPerStop = 2;
+
+/// Minutes a kilometre between two bus stops far apart (an expressway, about 40 km/h).
+const busMinutesPerKm = 1.5;
+
+/// Minutes from one bus stop to the next, [km] further: [feederMinutesPerStop], or more on a long hop.
+int busHopMinutes(double km) => math.max(feederMinutesPerStop, (km * busMinutesPerKm).round());
+
+/// Rough minutes on the bus from stop [i] to stop [j] of a route ([BusRoutes.routes]).
+int routeMinutes(List<(String, double)> route, int i, int j) {
+  var minutes = 0;
+  for (var k = i + 1; k <= j; k++) {
+    minutes += busHopMinutes(route[k].$2 - route[k - 1].$2);
+  }
+  return minutes;
+}
 
 /// A bus from near the start to a station on the picked line.
 class FeederBus {
@@ -2804,7 +2827,7 @@ FeederBus? feederBus(BusRoutes routes, List<BusStop> stops, Place from, MrtStati
     final walk = distanceMeters(from.lat, from.lng, x.lat, x.lng);
     if (walk > feederStopMetres || dest.contains(x.code)) continue;
     for (final r in directRides(routes, x.code, dest).values) {
-      final cost = walkMinutesTo(walk) + r.stops * feederMinutesPerStop.toDouble();
+      final cost = walkMinutesTo(walk) + r.minutes.toDouble();
       if (cost < bestCost) {
         bestCost = cost;
         best = FeederBus(stop: x, walk: walk, ride: r);
@@ -2820,7 +2843,7 @@ int? mrtDoorMinutes(MrtPlan plan, MrtRide? ride, FeederBus? feeder) {
   if (ride == null) return null;
   final start = feeder == null
       ? walkMinutesTo(plan.walkToBoard)
-      : walkMinutesTo(feeder.walk) + feederWaitMinutes + feeder.ride.stops * feederMinutesPerStop;
+      : walkMinutesTo(feeder.walk) + feederWaitMinutes + feeder.ride.minutes;
   return start + rideMinutesTo(ride, ride.stops) + walkMinutesTo(plan.walkFromAlight);
 }
 
@@ -3382,7 +3405,7 @@ StopPlan stopPlan({
         doorToDoor: busDoorToDoor(
           walkToStop: lb.walk,
           busIn: lb.leaveIn + lb.walk,
-          stops: ride.stops,
+          ride: ride.minutes,
           alightMetres: distanceMeters(alight.lat, alight.lng, to.lat, to.lng),
         ),
         straightMetres: distanceMeters(from.lat, from.lng, to.lat, to.lng),

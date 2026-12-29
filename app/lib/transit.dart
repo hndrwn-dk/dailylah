@@ -1,7 +1,5 @@
 // Bus, MRT and walking options between two places, worked out on the phone from the bundles
 // (bus stops, bus routes, MRT stations). Pure Dart: no Flutter, no I/O, nothing sent anywhere.
-import 'dart:math' show max;
-
 import 'data.dart';
 import 'logic.dart';
 import 'models.dart';
@@ -80,12 +78,6 @@ class _Pattern {
   final List<int> at;
 }
 
-/// Minutes a kilometre between two bus stops far apart (an expressway, about 40 km/h).
-const busMinutesPerKm = 1.5;
-
-/// Minutes from one bus stop to the next, [km] further: [feederMinutesPerStop], or more on a long hop.
-int _busHopMinutes(double km) => max(feederMinutesPerStop, (km * busMinutesPerKm).round());
-
 /// The network the search runs on: bus stops and MRT stations as nodes, bus routes and MRT
 /// lines as patterns (ordered nodes), and short walks between nodes.
 class TransitNet {
@@ -134,7 +126,7 @@ class TransitNet {
       for (final (code, km) in list) {
         final i = index[code];
         if (i == null) continue;
-        at.add(nodes.isEmpty ? 0 : at.last + _busHopMinutes(km - lastKm));
+        at.add(nodes.isEmpty ? 0 : at.last + busHopMinutes(km - lastKm));
         nodes.add(i);
         lastKm = km;
       }

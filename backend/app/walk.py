@@ -45,8 +45,9 @@ def _number(v: object) -> float | None:
 
 def compact_walk(body: object) -> dict | None:
     """OneMap's walking route as {"metres", "line", "steps": [{"t", "r", "m", "la", "lo"}]}: the
-    turn, the road, the metres until the next step and where it starts. None when OneMap found no
-    route. Raises ValueError for a body that is not the documented shape."""
+    turn, the road (OneMap leaves it empty for walks), the metres until the next step and where it
+    starts. None when OneMap found no route. Raises ValueError for a body that is not the
+    documented shape."""
     if not isinstance(body, dict):
         raise ValueError("not an object")
     line, rows = body.get("route_geometry"), body.get("route_instructions")
@@ -75,6 +76,9 @@ def compact_walk(body: object) -> dict | None:
                 "lo": round(float(at[2]), 5),
             }
         )
+    # The last row is the arrival; OneMap sometimes calls it a turn of 0 m, which means nothing.
+    while len(steps) > 1 and steps[-1]["m"] == 0:
+        steps.pop()
     if not steps:
         return None
     if metres is None:  # no total in the answer: the turns add up to it
