@@ -1,6 +1,6 @@
 # DailyLah Privacy Policy
 
-**Last updated: 29 December 2026**
+**Last updated: 30 December 2026**
 App: DailyLah (Android, package `com.tursinalabs.dailylah`)
 Published at: https://www.tursinalabs.com/dailylah/privacy
 
@@ -71,7 +71,8 @@ Alerts for MRT disruptions, rain before your usual departure, favourite hawker c
 ## 8. Service providers
 - **Render** (Singapore region) hosts the DailyLah API
 - **Upstash** caches public weather and transport data (no personal data)
-- **Geoapify** answers place name searches in Plan a trip (section 4a), and supplies the public toilet list to our daily data build (no user data is sent for it)
+- **OneMap** (Singapore Land Authority) answers address and postal code searches (section 4a), gives the walking directions (section 5) and supplies the map pictures and map tiles (sections 5 and 5a)
+- **Geoapify** answers place name searches in Plan a trip and in Search for a place on the Today tab (section 4a), and supplies the public toilet list to our daily data build (no user data is sent for it)
 - **Vercel** hosts the public bus stop list and our web pages
 - **Google Play** distributes the app and may process install, update and crash data under Google's own policies
 
