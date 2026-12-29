@@ -5,7 +5,6 @@
 // which writes test_store/goldens/*.png; scripts/frame_screenshots.py then adds the captions.
 import 'dart:io';
 
-import 'package:dailylah/l10n.dart';
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/providers.dart';
@@ -211,7 +210,7 @@ void main() {
         box.read(shellTabProvider.notifier).state = 3;
         await settle(t);
         // The tiles with the totals at the top.
-        await _scrollTo(t, find.text(const S().historyParking));
+        await _scrollTo(t, find.byWidgetPredicate((w) => '${w.runtimeType}' == '_KindTiles'));
       }));
 
   // Home > Weekend: the chip row under the block hero, with places and events near home.
