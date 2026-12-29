@@ -76,7 +76,7 @@ final _stops = DayPlan(
   done: 1,
   stops: [
     householdFavorites.places[PlaceKind.work]!,
-    const Place(kind: PlaceKind.other, name: "Bukit Timah Community Club and Children's Learning Centre", addrLat: 1.33, addrLng: 103.78),
+    const Place(kind: PlaceKind.other, name: "Bukit Timah Community Club and Children's Learning Centre", addrLat: 1.33, addrLng: 103.78, visitAt: TimeOfDayHM(10, 30)),
     const Place(kind: PlaceKind.other, name: 'NTUC', addrLat: 1.35, addrLng: 103.94),
   ],
 );
@@ -183,6 +183,7 @@ final Map<String, Widget Function()> _pages = {
   'More (shifts)': () => const MorePage(),
   'Shift (shifts)': () => Scaffold(body: ShiftSheet(shift: _shifts.last)),
   'Several stops': () => StopsPage(day: dateOnly(tuesdayMorning)),
+  'Several stops: a shorter order': () => Scaffold(body: StopOrderSheet(stops: _stops.stops, order: const [2, 1], saved: 4200)),
   'Several stops (empty)': () => StopsPage(day: dateOnly(tuesdayMorning)),
   'Today: several stops': () => Scaffold(
         body: SingleChildScrollView(

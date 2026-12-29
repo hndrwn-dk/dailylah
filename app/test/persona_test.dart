@@ -681,6 +681,52 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Sets when to be at a customer, takes the shorter order, and Today says when to leave', (tester) async {
+      final work = householdFavorites.places[PlaceKind.work]!;
+      final day = DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: [work, a, b]);
+      final box = await open(tester, fav.copyWith(dayPlan: day), tuesdayMorning);
+      List<Place> stops() => box.read(favoritesProvider).dayPlans.single.stops;
+      final nav = Navigator.of(tester.element(find.byType(TodayPage)));
+      nav.push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: day.day)));
+      await settle(tester);
+
+      // Customer A at 10 (the picker's first time).
+      await tapOn(tester, find.widgetWithText(TextButton, _s.visitAdd).at(1));
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+      expect(stops()[1].visitAt?.format(), '10.00');
+      expect(find.text(_s.visitAt('10.00')), findsOneWidget);
+      await expectAccessible(tester);
+
+      // Office, Tampines, Yio Chu Kang crosses the island twice: looked at first, then taken.
+      final suggest = find.text(_s.orderSuggest);
+      await tapOn(tester, suggest);
+      expect(find.byType(StopOrderSheet), findsOneWidget);
+      expect(find.text('1. Customer A · 10.00'), findsOneWidget);
+      expect(stops().first.kind, PlaceKind.work, reason: 'nothing changes before the tap');
+      await tester.tap(find.text(_s.orderUse));
+      await settle(tester);
+      expect([for (final p in stops()) p.name ?? p.kind.name], ['Customer A', 'work', 'Customer B']);
+      expect(stops().first.visitAt?.format(), '10.00');
+      await tapOn(tester, suggest);
+      expect(find.text(_s.orderFine), findsOneWidget);
+      nav.pop();
+      await settle(tester);
+
+      final card = find.byType(StopsCard);
+      expect(find.descendant(of: card, matching: find.text('1. Customer A · 10.00')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining(RegExp(r'^Leave by 09\.\d\d \(about \d+ min\)\.$'))),
+          findsOneWidget);
+
+      // The time taken away again.
+      nav.push(MaterialPageRoute<void>(builder: (_) => StopsPage(day: day.day)));
+      await settle(tester);
+      await tapOn(tester, find.byTooltip(_s.visitClear('Customer A')));
+      expect(stops().first.visitAt, isNull);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('A full list takes no more stops, and removing the last one brings the usual day back', (tester) async {
       final full = DayPlan(day: dateOnly(tuesdayMorning), kind: DayPlanKind.stops, stops: const [a, b, a, b, a, b, a, b]);
       final box = await open(tester, fav.copyWith(dayPlan: full), tuesdayMorning);

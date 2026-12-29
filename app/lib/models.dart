@@ -116,7 +116,11 @@ class Place {
     this.days = const {1, 2, 3, 4, 5},
     this.go,
     this.back,
+    this.visitAt,
   });
+
+  /// Only on a stop of a day plan ([DayPlan.stops]): when the rider has to be there.
+  final TimeOfDayHM? visitAt;
 
   /// Work/school days for this place (1 = Monday … 7 = Sunday).
   final Set<int> days;
@@ -201,6 +205,24 @@ class Place {
         postal: postal,
         addrLat: addrLat,
         addrLng: addrLng,
+        visitAt: visitAt,
+      );
+
+  /// The same stop, to be there at [t]; null: no time.
+  Place withVisit(TimeOfDayHM? t) => Place(
+        kind: kind,
+        days: days,
+        go: go,
+        back: back,
+        name: name,
+        modes: modes,
+        when: when,
+        stops: stops,
+        address: address,
+        postal: postal,
+        addrLat: addrLat,
+        addrLng: addrLng,
+        visitAt: t,
       );
 
   Map<String, dynamic> toJson() => {
@@ -216,6 +238,7 @@ class Place {
         'days': days.toList()..sort(),
         if (go != null) 'go': go.toString(),
         if (back != null) 'back': back.toString(),
+        if (visitAt != null) 'at': visitAt.toString(),
       };
 
   factory Place.fromJson(Map<String, dynamic> j) => Place(
@@ -235,6 +258,7 @@ class Place {
         days: j['days'] is List ? {for (final d in j['days'] as List) (d as num).toInt()} : const {1, 2, 3, 4, 5},
         go: j['go'] == null ? null : TimeOfDayHM.parse('${j['go']}'),
         back: j['back'] == null ? null : TimeOfDayHM.parse('${j['back']}'),
+        visitAt: j['at'] == null ? null : TimeOfDayHM.parse('${j['at']}'),
       );
 }
 

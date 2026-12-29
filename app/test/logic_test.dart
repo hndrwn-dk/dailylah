@@ -1173,6 +1173,98 @@ void main() {
       expect(withoutStalePlan(at(1), wed).dayPlans, isEmpty);
     });
 
+    group('several stops with visit times', () {
+      Place at(String name, double lng, [TimeOfDayHM? t]) =>
+          Place(kind: PlaceKind.other, name: name, addrLat: 1.35, addrLng: lng, visitAt: t);
+      final home = Place(kind: PlaceKind.home, addrLat: 1.35, addrLng: 103.80);
+      Favorites stops(List<Place> list, [int done = 0]) => Favorites(places: {
+            PlaceKind.home: home
+          }).copyWith(dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.stops, stops: list, done: done));
+      const ten = TimeOfDayHM(10, 0), three = TimeOfDayHM(15, 0);
+
+      test('each stop still to come with a time: from the stop before it, by the usual or a rough time', () {
+        final list = [at('A', 103.84, ten), at('B', 103.88), at('C', 103.92, three)];
+        final all = visitsToday(const S(), stops(list), tue);
+        expect([for (final v in all) (v.stop, placeShortName(const S(), v.from), v.at.hour)], [(0, 'Home', 10), (2, 'B', 15)]);
+        expect(all.first.minutes, greaterThan(transitStartMinutes));
+        expect(all.first.at.difference(all.first.leave).inMinutes, all.first.minutes);
+        expect([for (final v in visitsToday(const S(), stops(list, 1), tue)) v.stop], [2]);
+        // The way there took about 25 minutes before: that counts, not the distance.
+        final logs = [
+          for (var i = 1; i < 6; i++)
+            TripLog(route: 'home>A', start: tue.subtract(Duration(days: i)), minutes: 25, mode: 'transit', km: 4),
+        ];
+        expect(visitsToday(const S(), stops(list), tue, logs: logs).first.minutes, 25);
+        // No home saved, no plan, another day: nothing.
+        expect(visitsToday(const S(), stops(list).copyWith(places: const {}), tue).map((v) => v.stop), [2]);
+        expect(visitsToday(const S(), const Favorites(), tue), isEmpty);
+        expect(visitsToday(const S(), stops(list), wed), isEmpty);
+      });
+
+      test('due from 15 minutes before leaving until the visit; the note says when, or now', () {
+        final v = visitsToday(const S(), stops([at('A', 103.84, ten)]), tue).single;
+        expect(visitDue(v, v.leave.subtract(const Duration(minutes: 16))), isFalse);
+        expect(visitDue(v, v.leave.subtract(const Duration(minutes: 15))), isTrue);
+        expect(visitDue(v, v.at.subtract(const Duration(minutes: 1))), isTrue);
+        expect(visitDue(v, v.at), isFalse);
+        final early = visitNote(const S(), v, v.leave.subtract(const Duration(minutes: 9)));
+        expect((early.id, early.title), (28, 'A at 10.00'));
+        expect(early.body, startsWith('Leave by 0'));
+        expect(early.pills.single.text, 'Leave in 9 min');
+        expect(visitNote(const S(), v, v.leave.add(const Duration(minutes: 5))).body,
+            'Leave now: about ${v.minutes} min from Home.');
+      });
+
+      test('the time is kept with the plan, moves with its stop, and is never in the family code', () {
+        final f = stops([at('A', 103.84, ten), at('B', 103.88)]);
+        final back = Favorites.fromJson(f.toJson()).dayPlans.single.stops;
+        expect([for (final p in back) p.visitAt?.format()], ['10.00', null]);
+        expect(back.first.withVisit(null).toJson(), at('A', 103.84).toJson());
+        expect(back.first.copyWith(name: 'Z').visitAt?.minutes, 600);
+        expect(encodeShareCode(f), encodeShareCode(Favorites(places: {PlaceKind.home: home})));
+      });
+
+      List<String?>? order(List<Place> list, {int done = 0, Place? from}) {
+        final hit = shorterOrder(from ?? home, list, done);
+        return hit == null ? null : [for (final i in hit.order) list[i].name];
+      }
+
+      test('a shorter order: along the way instead of back and forth', () {
+        final a = at('A', 103.84), b = at('B', 103.88), c = at('C', 103.92);
+        expect(order([a, b, c]), isNull, reason: 'out along the way and back');
+        expect(order([b, a, c]), ['B', 'C', 'A'], reason: 'of the orders as long, the one nearest to the one listed');
+        // Two far stops on opposite sides of home, visited to and fro.
+        final w = at('W', 103.70), w2 = at('W2', 103.72);
+        final hit = shorterOrder(home, [w, c, w2, b], 0)!;
+        expect(hit.saved, greaterThan(10000));
+        expect({for (final i in hit.order.take(2)) i}, anyOf({0, 2}, {1, 3}));
+        expect(hit.order.toSet(), {0, 1, 2, 3});
+        // Finished stops stay; the way starts at the last of them.
+        expect(shorterOrder(home, [c, w, b], 1)?.order, [2, 1]);
+        expect(shorterOrder(home, [c, w], 1), isNull);
+        expect(shorterOrder(home, const [], 0), isNull);
+        expect(shorterOrder(null, [b, a, c], 0), isNotNull, reason: 'without a home the ends are free');
+      });
+
+      test('stops with a time stay in the order of their times', () {
+        final w = at('W', 103.70, ten), e = at('E', 103.92, const TimeOfDayHM(12, 0)), w2 = at('W2', 103.72, three);
+        expect(order([w, e, w2]), isNull, reason: 'to and fro, but the times ask for it');
+        final fixed = shorterOrder(home, [w2, w, e], 0)!;
+        expect(fixed.order, [1, 2, 0]);
+        final free = at('W3', 103.71);
+        expect(order([w, e, w2, free]), ['W', 'W3', 'E', 'W2']);
+        final mid = order([w, at('E2', 103.93), free, e])!;
+        expect(mid.where((n) => n == 'W' || n == 'E'), ['W', 'E']);
+      });
+
+      test('the most stops are ordered at once', () {
+        final list = [for (final i in [0, 5, 2, 7, 4, 1, 6, 3]) at('$i', 103.70 + i * 0.02)];
+        final watch = Stopwatch()..start();
+        expect(shorterOrder(null, list, 0)?.saved, greaterThan(20000));
+        expect(watch.elapsedMilliseconds, lessThan(2000));
+      });
+    });
+
     test('several stops: the phone is "there" at the next stop only, never at a finished one', () {
       Favorites at(int done) => base.copyWith(
           dayPlan: DayPlan(day: dateOnly(tue), kind: DayPlanKind.stops, stops: const [customer, work], done: done));
@@ -4110,7 +4202,7 @@ void main() {
     test('sampleNotes has every alert under its own id', () {
       final notes = sampleNotes(s);
       // Their own ids (the alert's id + 100), so a sample never replaces a real alert in the shade.
-      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126, 127]);
+      expect([for (final n in notes) n.id], [102, 108, 109, 101, 110, 103, 105, 112, 106, 104, 111, 107, 120, 121, 122, 123, 124, 125, 126, 127, 128]);
       expect(notes.every((n) => n.pills.isNotEmpty && n.pills.length <= 3), isTrue);
       // A sample must not read like a real disruption or haze warning.
       expect(notes.every((n) => n.title.startsWith('Example: ')), isTrue);

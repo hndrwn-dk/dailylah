@@ -807,7 +807,7 @@ class S {
   String get stopsTitle => 'Several stops';
   String stopsTitleOn(String day) => 'Several stops on $day';
   String stopsCount(int n) => n == 1 ? '1 stop' : '$n stops';
-  String get stopsSub => 'In the order you visit them. Today shows the trip to the next one, then home.';
+  String get stopsSub => 'In the order you visit them. Today shows the trip to the next one, then home. Add a time to be reminded when to leave.';
   String get stopsEmpty => 'No stops yet. Add the first place you go to.';
   String get stopsAdd => 'Add a stop';
   String stopsFull(int n) => 'That is the most: $n stops.';
@@ -823,6 +823,23 @@ class S {
   String stopUp(String place) => 'Move $place up';
   String stopDown(String place) => 'Move $place down';
   String stopRemove(String place) => 'Remove $place';
+  // A visit time, and a shorter order.
+  String get visitAdd => 'Add a time';
+  String visitAt(String time) => 'Be there at $time';
+  String visitClear(String place) => 'Remove the time of $place';
+  String get visitPick => 'When do you have to be there?';
+  String stopWithTime(String name, String time) => '$name · $time';
+  String visitLeave(String leave, int minutes) => 'Leave by $leave (about $minutes min).';
+  String visitNoteTitle(String place, String time) => '$place at $time';
+  String visitNoteBody(String from, int minutes, String leave, {required bool now}) =>
+      now ? 'Leave now: about $minutes min from $from.' : 'Leave by $leave: about $minutes min from $from.';
+  String get orderSuggest => 'Suggest a shorter order';
+  String get orderFine => 'This order is fine: no shorter one found.';
+  String get orderTitle => 'A shorter order';
+  String get orderTimesTitle => 'In the order of your times';
+  String orderSaves(String distance) => 'About $distance less, measured in straight lines. Traffic and routes are not counted.';
+  String get orderTimesSub => 'Stops with a time come in the order of their times.';
+  String get orderUse => 'Use this order';
   String widgetNextStop(String place) => 'Next: $place';
   String get dayPlanSearch => 'Search for a place';
   String get dayPlanUsual => 'Back to my usual day';
@@ -1328,7 +1345,7 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'You can log lunch and then a coffee next door: "Ate here" at a second place now adds a new meal instead of replacing the one you just logged.',
+        'Leave by 7.36 and save: By MRT says when an early start gets the morning discount. Export trip and parking costs from History as a spreadsheet. Several stops: add visit times to be told when to leave, or let DailyLah suggest a shorter order.',
       ];
 
   // about
