@@ -118,7 +118,7 @@ feature, screen, provider or rule moves, appears or goes away.
   days in a row may differ, and `shiftDay` (`_handover`) alone decides when last night's shift gives way to today's.
   Pattern: `ShiftPattern` in `Favorites.pattern` (JSON `pt`, `PatternSheet` in Setup) plans every day without a pick. `planOn` is
   the pick or the pattern; `pickedOn` only the rider's own pick (what is marked as changed, saved and dropped). `restsAfterShift`
-  is the quiet time after a night at work (switch `restQuiet`, shown on More when `hasNightShift`); in the background pass `resting`
+  is the quiet time after a night at work (switch `restQuiet`, shown under More > Alerts when `hasNightShift`); in the background pass `resting`
   holds back every alert except the rider's own trips, parking, lunch and saved places; the widget still shows them. Also here:
   `dayPlace` (the planned place, else `commutePlace`; null at home), `workingFromHome` and `dayEnds` (the day's trip as
   two `Place`s: home to that place in the morning, back in the evening), which Today, the hero weather, `todayAlerts`,
@@ -246,7 +246,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `LiftOutLine` (widgets.dart) under the boarding, change and last station of By MRT and under the train legs of a way
   with changes; on Today's MRT card as a row that opens `LiftsSheet` (`liftsByStation`, ui/today.dart), only while a
   lift is out. With no answer nothing is shown: never say that all lifts work. LTA gives no end date.
-  **I need lifts** (More; `Favorites.needsLifts`, off by default, on the phone only, not in the share code): `liftTrip` in
+  **I need lifts** (More > Extras; `Favorites.needsLifts`, off by default, on the phone only, not in the share code): `liftTrip` in
   transit.dart gives the stations with a lift out where the trip boards, changes or gets off (the line picked under By
   MRT counts) and the quickest way without one (`transitOptions(avoid:)`: trains may still pass the station).
   `liftTripsDue` tells it once a trip, in the hour before (`liftNote`, id 27): the day's trip and custom places with a
@@ -283,7 +283,7 @@ feature, screen, provider or rule moves, appears or goes away.
   OneMap's own, which has one at every kerb and no street names. Off the route, or without an answer, it shows the direction and
   distance alone. The position never leaves the phone; no compass plugin.
 - EV charging (opt-in, `Favorites.evPlug`: '' none, 'any', 'Type 2', 'CCS2', 'CHAdeMO'; More > Extras
-  "My car is electric", a full-width tile that holds its "Charger plug" row, which opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
+  "My car is electric", with a "Charger plug" row under it that opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
   (`ui/ev.dart`) in Nearby > Park, Home > Parking and car trips (`_DriveBlock`). Locations, plugs, kW and
   price come from the daily `ev.json` bundle (LTA `EVCBatch`, `compact_ev_sites`; `evSitesProvider`,
   `evNear`, `evPlugMatches`); free chargers live from `/v1/ev/{postal}` (LTA `EVChargingPoints`,
@@ -307,16 +307,17 @@ feature, screen, provider or rule moves, appears or goes away.
   disclaimer gets a short line on its screen and its full wording in `docs/legal/terms.md` section 3 (About
   links to the Terms of Service).
   Tests: `test/about_test.dart`, `test/source_notes_test.dart`.
-- More (`ui/more.dart`) is sticker tiles in a `TileGrid` (two columns; one when a tile would be narrower than `tileMinWidth` times the text scale, `tileColumns`): a
-  `SettingTile` with a `value` is a switch (mint with a solid outline when on, dashed when off, flat either way, "On"/"Off" in words,
-  `toggled` for TalkBack), without one it opens something (raised, a chevron, a button for TalkBack): on More too a shadow
-  means the tile opens something. Your setup and The app are link tiles, Alerts
-  and Extras switch tiles; Alerts shows "9 of 10 on" beside its title (`alertsOn`, `NoteKind`), and under the tiles a link tile opens the daily limit (`showAlertLimitPicker`, `alertLimits`). Lunch is the ninth
-  alert tile, and while it is on the tile beside it is the link "Lunch time: 12.00" (the time picker); Bus arriving
-  (`Favorites.busAlerts`, on by default) is the tenth and last, so Lunch keeps its time beside it. Extras is two tiles
-  side by side, then Learn my habits, My fare card (`showFareCardPicker`, a link tile), I need lifts and My car is electric at full width; while the car
-  is electric that tile holds its plug as a row of its own under a line (`SettingTile.below`, with `holdsRow` so the tile is the same widgets on and off, `_PlugRow`: "Charger
-  plug · Type 2" and a chevron, its own button for TalkBack, 48 dp), which opens `showEvPlugPicker`. "Show me an example" is a text link under the alerts. "Delete all my history"
+- More (`ui/more.dart`) fits one phone screen and holds no switch: Your setup and The app are link tiles (`SettingTile`) in a
+  `TileGrid` (two columns; one when a tile would be narrower than `tileMinWidth` times the text scale, `tileColumns`), and
+  between them Alerts and Extras are two full-width cards (`SettingsHub`): "9 of 10 on · at most 3 a day" (`alertsOn`,
+  `S.alertLimitShort`), "3 of 5 on · Adult card" (`extraMarks`), and under it a small mark for each, mint when on, faint when off
+  (left out for TalkBack: the line says it). Every card is a `RaisedSetting` (a shadow, a chevron, one button for TalkBack). They open
+  `AlertsPage` and `ExtrasPage` (`ui/more_settings.dart`): flat outlined groups (`SettingGroup`) of `SettingRow`s, a switch with a
+  `value` (its side and a tick say on, `toggled` for TalkBack), else a link with what is picked now (`detail`). Alerts, in
+  the order of `alertOrder` (a new `NoteKind` needs a row there; a test checks): Your trips, Around you (while Lunch is on, a
+  Lunch time row under it), Home and week, How often (the daily limit, `showAlertLimitPicker`, `alertLimits`; the quiet time after a night shift, only
+  when `hasNightShift`), then "Show me an example". Extras: prayer times, halal food, My fare card (`showFareCardPicker`), Learn my
+  habits, I need lifts, My car is electric and, while it is, Charger plug (`showEvPlugPicker`). "Delete all my history"
   is not on More: it is at the end of the History tab (`S.deleteHistory`, shown while anything is logged or a car is parked).
 - Appearance: More > Appearance picks follow the phone / light / dark (`Favorites.theme`: '', 'light',
   'dark'; `themeModeFor` in theme.dart). Dark mode keeps sticker surfaces (mint, sky, amber) with ink text.
@@ -738,7 +739,7 @@ feature, screen, provider or rule moves, appears or goes away.
   flows once more; a pass on that retry is a "Maestro flaky" warning to read, not to ignore.
 - `test/contract_test.dart` runs the parsers on the shared API examples in `contracts/v1/`; a parser
   that reads a new field or endpoint gets an example and a check there (docs/QA.md "Contract tests").
-- `test/golden_test.dart` compares Today, Nearby, Home and More (light and dark), and all five
+- `test/golden_test.dart` compares Today, Nearby, Home, More, Alerts and Extras (light and dark), and all five
   tabs on a foldable held on its side (880×600 dp, two columns), with the images in
   `test/goldens/`, on Linux CI only. A PR that changes how those tabs look on purpose updates the
   images with the `goldens` workflow on its branch and says so in the description (docs/QA.md

@@ -9,6 +9,7 @@ import 'package:dailylah/ui/about.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/homes.dart';
 import 'package:dailylah/ui/more.dart';
+import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,6 +93,8 @@ void main() {
       for (final (name, page) in [
         ('Block search', const BlockSearchPage()),
         ('About', const AboutDailyLahPage()),
+        ('Alerts', const AlertsPage()),
+        ('Extras', const ExtrasPage()),
       ]) {
         testWidgets('Page: $name', (tester) async {
           await applyCondition(tester, c);

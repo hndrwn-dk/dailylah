@@ -124,6 +124,8 @@ class S {
       };
   String get fareCardTitle => 'My fare card';
   String get fareCardAsk => 'Which card do you pay bus and MRT fares with?';
+  /// For the line of Extras on More, where the senior card's full name is too long.
+  String fareCardShort(FareCard c) => c == FareCard.senior ? 'Concession card' : '${fareCardName(c)} card';
   String fareCardName(FareCard card) => switch (card) {
         FareCard.adult => 'Adult',
         FareCard.student => 'Student',
@@ -1341,9 +1343,9 @@ class S {
   String get alertHeat => 'Heat, lightning or haze';
   String get alertHomes => 'New resale sales';
   String get alertHomesSub => 'At watched blocks';
-  String get alertLunch => 'Lunch suggestion on work days';
-  String get alertLunchSub => 'An open hawker centre near work or school. Not on holidays.';
-  String lunchTimeAt(String time) => 'Lunch time: $time';
+  String get alertLunch => 'Lunch suggestion';
+  String get alertLunchSub => 'An open hawker centre near work or school, on the days you go';
+  String get lunchTime => 'Lunch time';
   String get lunchTimeHelp => 'When to suggest lunch';
   String get extras => 'Extras';
   String get showPrayer => 'Show prayer times';
@@ -1406,9 +1408,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'At most 3 alerts a day, or as many as you choose in More > Alerts. MRT disruptions and reminders to leave always come.',
-        "Tap Don't show this again on an alert to switch off that kind.",
-        'Early start? MRT disruptions on your lines now alert you from 5 am.',
+        'More now fits on one screen: Alerts and Extras each have a page of their own, one tap away.',
+        'See at a glance which alerts and extras are on, and switch each with one tap.',
+        'Alerts are grouped: your trips, around you, home and week.',
       ];
 
   // about
@@ -1447,11 +1449,16 @@ class S {
   String cannotOpen(String url) => 'Cannot open $url';
   String get yourSetup => 'Your setup';
   String get editSetup => 'Places, lines and times';
+  String get alertsAndExtras => 'Alerts and extras';
   String get alertsTitle => 'Alerts';
+  String get alertsTrips => 'Your trips';
+  String get alertsAround => 'Around you';
+  String get alertsWeek => 'Home and week';
+  String get alertsHowOften => 'How often';
+  String get extrasNearby => 'Near you';
+  String get extrasTrips => 'Trips and costs';
   String alertsOn(int on, int all) => '$on of $all on';
   String get theApp => 'The app';
-  String get tileOn => 'On';
-  String get tileOff => 'Off';
   String get systemLanguage => 'Phone default';
 
   // address
@@ -1766,14 +1773,27 @@ class S {
         NoteKind.homes => alertHomes,
         NoteKind.hawker => alertHawker,
         NoteKind.digest => alertDigest,
-        NoteKind.lunch => alertLunchShort,
+        NoteKind.lunch => alertLunch,
         NoteKind.bus => alertBus,
       };
-  String get alertLunchShort => 'Lunch suggestion';
+  String alertSub(NoteKind kind) => switch (kind) {
+        NoteKind.mrt => alertMrtSub,
+        NoteKind.rain => alertRainSub,
+        NoteKind.leave => alertLeaveSub,
+        NoteKind.heat || NoteKind.dengue => alertNearSub,
+        NoteKind.homes => alertHomesSub,
+        NoteKind.hawker => alertHawkerSub,
+        NoteKind.digest => alertDigestSub,
+        NoteKind.lunch => alertLunchSub,
+        NoteKind.bus => alertBusSub,
+      };
   String get alertOffButton => "Don't show this again";
   String alertOffDone(String name) => '$name: off. Switch it on again in More > Alerts.';
   String alertOffExample(String name) => 'Only an example. On a real alert this switches off: $name.';
   String alertLimit(int n) => n <= 0 ? 'No daily limit' : 'At most $n ${n == 1 ? 'alert' : 'alerts'} a day';
+  String get alertLimitTitle => 'Daily limit';
+  String alertLimitDetail(int n) => n <= 0 ? 'None' : '$n a day';
+  String alertLimitShort(int n) => n <= 0 ? 'no daily limit' : 'at most $n a day';
   String get alertLimitSub => 'MRT disruptions, When to leave and Bus arriving always come';
   String get alertLimitAsk => 'How many alerts a day?';
   String get alertExample => 'Show me an example';

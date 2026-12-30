@@ -10,6 +10,12 @@ name: 14 Alert examples
       notifications: allow
 - tapOn: "(?s)More.*"
 - scrollUntilVisible:
+    element: "(?s)Alerts.*of 10 on.*"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- tapOn: "(?s)Alerts.*of 10 on.*"
+- scrollUntilVisible:
     element: "Show me an example"
     direction: DOWN
     centerElement: true

@@ -12,10 +12,17 @@ name: 10 Compare blocks
 - extendedWaitUntil:
     visible: "(?is).*Ang Mo Kio Av.*3.*"
     timeout: 30000
+# The card loads after the address: a scroll that starts before it can end below it, so come back
+# up for it (nothing happens when it is on screen already).
 - scrollUntilVisible:
     element: "(?s).*Prices, rent and commute.*"
     direction: DOWN
     centerElement: true
+    optional: true
+- scrollUntilVisible:
+    element: "(?s).*Prices, rent and commute.*"
+    direction: UP
+    timeout: 30000
 - tapOn: "(?s).*Prices, rent and commute.*"
 - tapOn: "Compare"
 - extendedWaitUntil:

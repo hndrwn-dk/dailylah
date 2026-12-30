@@ -3355,22 +3355,24 @@ bool alertOn(Favorites f, NoteKind kind) => switch (kind) {
       NoteKind.bus => f.busAlerts,
     };
 
-/// [f] with the alerts of [kinds] switched off.
-Favorites withAlertsOff(Favorites f, Set<NoteKind> kinds) {
-  bool? off(NoteKind k) => kinds.contains(k) ? false : null;
+/// [f] with the alerts of [kinds] switched [on] or off, the others as they are.
+Favorites withAlerts(Favorites f, Set<NoteKind> kinds, {required bool on}) {
+  bool? to(NoteKind k) => kinds.contains(k) ? on : null;
   return f.copyWith(
-    mrtAlerts: off(NoteKind.mrt),
-    rainAlerts: off(NoteKind.rain),
-    leaveAlerts: off(NoteKind.leave),
-    heatAlerts: off(NoteKind.heat),
-    dengueAlerts: off(NoteKind.dengue),
-    homesAlerts: off(NoteKind.homes),
-    hawkerAlerts: off(NoteKind.hawker),
-    digestAlerts: off(NoteKind.digest),
-    lunchAlerts: off(NoteKind.lunch),
-    busAlerts: off(NoteKind.bus),
+    mrtAlerts: to(NoteKind.mrt),
+    rainAlerts: to(NoteKind.rain),
+    leaveAlerts: to(NoteKind.leave),
+    heatAlerts: to(NoteKind.heat),
+    dengueAlerts: to(NoteKind.dengue),
+    homesAlerts: to(NoteKind.homes),
+    hawkerAlerts: to(NoteKind.hawker),
+    digestAlerts: to(NoteKind.digest),
+    lunchAlerts: to(NoteKind.lunch),
+    busAlerts: to(NoteKind.bus),
   );
 }
+
+Favorites withAlertsOff(Favorites f, Set<NoteKind> kinds) => withAlerts(f, kinds, on: false);
 
 /// Choices for the most alerts a day; 0 is no limit.
 const alertLimits = [1, 2, 3, 5, 10, 0];

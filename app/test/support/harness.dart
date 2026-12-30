@@ -6,6 +6,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dailylah/ui/more_settings.dart';
+import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/api.dart';
 import 'package:dailylah/data.dart';
 import 'package:dailylah/logic.dart' show FoodKind;
@@ -572,3 +574,25 @@ Future<void> scrollThrough(WidgetTester tester, {int times = 8, bool accessible 
 
 /// The icons a halal place's row can have ([foodIcon]): none of them is the hawker centre's.
 final halalIcons = {for (final k in FoodKind.values) foodIcon(k)};
+
+/// From the More tab to one of its pages: [hub] is 'Alerts' or 'Extras'.
+Future<void> openSettings(WidgetTester tester, String hub) async {
+  final card = find.widgetWithText(SettingsHub, hub);
+  await tester.scrollUntilVisible(card, 200,
+      scrollable: find.descendant(of: find.byType(MorePage), matching: find.byType(Scrollable)).first);
+  await Scrollable.ensureVisible(tester.element(card), alignment: 0.3);
+  await settle(tester);
+  await tester.tap(card);
+  await settle(tester);
+  expect(hub == 'Alerts' ? find.byType(AlertsPage) : find.byType(ExtrasPage), findsOneWidget);
+}
+
+/// A row of the page opened with [openSettings], scrolled to where it can be tapped.
+Future<Finder> settingRow(WidgetTester tester, String title) async {
+  final row = find.widgetWithText(SettingRow, title);
+  final page = find.ancestor(of: find.byType(SettingGroup).first, matching: find.byType(Scaffold)).first;
+  await tester.scrollUntilVisible(row, 200, scrollable: find.descendant(of: page, matching: find.byType(Scrollable)).first);
+  await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+  await settle(tester);
+  return row;
+}

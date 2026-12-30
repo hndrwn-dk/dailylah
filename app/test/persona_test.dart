@@ -24,6 +24,7 @@ import 'package:dailylah/trip_nav.dart';
 import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/more.dart';
+import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/setup.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/day_plan.dart';
@@ -122,9 +123,8 @@ Future<void> _pickFareCard(WidgetTester tester, FareCard card, {required int bef
   expect(find.textContaining(_s.money(before), findRichText: true), findsWidgets, reason: 'an adult fare at first');
 
   await tab('More');
-  final tile = find.widgetWithText(SettingTile, _s.fareCardTitle);
-  await tester.ensureVisible(tile);
-  await tester.pump();
+  await openSettings(tester, 'Extras');
+  final tile = await settingRow(tester, _s.fareCardTitle);
   await tester.tap(tile);
   await settle(tester);
   expect(find.text(_s.fareCardAsk), findsOneWidget);
@@ -136,6 +136,9 @@ Future<void> _pickFareCard(WidgetTester tester, FareCard card, {required int bef
   await settle(tester);
   expect(box.read(favoritesProvider).fareCard, card);
   expect(find.descendant(of: tile, matching: find.text(_s.fareCardName(card))), findsOneWidget);
+  await tester.pageBack();
+  await settle(tester);
+  expect(find.textContaining('on · ${_s.fareCardShort(card)}'), findsOneWidget, reason: 'the Extras card on More');
 
   await tab('History');
   expect(find.textContaining(_s.money(after), findRichText: true), findsWidgets);
@@ -1134,7 +1137,7 @@ void main() {
       await applyCondition(tester, _normal);
       Future<ProviderContainer> more(Favorites fav) async {
         await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(pageUnder(_normal, fav, tuesdayMorning, const MorePage()));
+        await tester.pumpWidget(pageUnder(_normal, fav, tuesdayMorning, const AlertsPage()));
         await settle(tester);
         return containerOf(tester);
       }
@@ -1144,7 +1147,7 @@ void main() {
       final box = await more(householdFavorites.copyWith(
           shifts: const [Shift(id: 1, name: 'Night', go: TimeOfDayHM(20, 15), back: TimeOfDayHM(8, 0))]));
       await tester.scrollUntilVisible(find.text(_s.alertRest), 200, scrollable: find.byType(Scrollable).first);
-      await tapText(tester, find.byType(MorePage), _s.alertRest);
+      await tapText(tester, find.byType(AlertsPage), _s.alertRest);
       expect(box.read(favoritesProvider).restQuiet, isFalse);
       expect(Favorites.fromJson(box.read(favoritesProvider).toJson()).restQuiet, isFalse);
     });
@@ -1622,16 +1625,15 @@ void main() {
       box.read(shellTabProvider.notifier).state = 4;
       await settle(tester);
 
-      // More > Extras: the switch is a tile; switching it off deletes nothing by itself.
-      final habits = find.widgetWithText(SettingTile, _s.learnHabits);
-      await tester.scrollUntilVisible(habits, 200,
-          scrollable: find.descendant(of: find.byType(MorePage), matching: find.byType(Scrollable)).first);
-      await Scrollable.ensureVisible(tester.element(habits), alignment: 0.3);
-      await settle(tester);
+      // More > Extras: switching it off deletes nothing by itself.
+      await openSettings(tester, 'Extras');
+      final habits = await settingRow(tester, _s.learnHabits);
       await tester.tap(habits);
       await settle(tester);
       expect(box.read(favoritesProvider).learnHabits, isFalse);
       expect(box.read(habitsProvider).trips, isNotEmpty);
+      await tester.pageBack();
+      await settle(tester);
       expect(find.descendant(of: find.byType(MorePage), matching: find.text(_s.deleteHistory), skipOffstage: false), findsNothing);
 
       // History still lists it, with the way to delete it all at the end.
@@ -1757,14 +1759,14 @@ void main() {
       final box = containerOf(tester);
       box.read(shellTabProvider.notifier).state = _tabs.indexOf('More');
       await settle(tester);
-      final tile = find.widgetWithText(SettingTile, _s.needsLifts);
-      await tester.scrollUntilVisible(tile, 300, scrollable: find.byType(Scrollable).hitTestable().first);
-      await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
-      await tester.pump();
+      await openSettings(tester, 'Extras');
+      final tile = await settingRow(tester, _s.needsLifts);
       await expectAccessible(tester);
       await tester.tap(tile);
       await settle(tester);
       expect(box.read(favoritesProvider).needsLifts, isTrue);
+      await tester.pageBack();
+      await settle(tester);
       box.read(shellTabProvider.notifier).state = _tabs.indexOf('Today');
       await settle(tester);
       await tester.scrollUntilVisible(banner, 300, scrollable: find.byType(Scrollable).hitTestable().first);

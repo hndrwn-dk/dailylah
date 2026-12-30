@@ -21,6 +21,7 @@ import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/homes.dart';
 import 'package:dailylah/ui/more.dart';
+import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/mrt_ride.dart';
 import 'package:dailylah/ui/setup.dart';
 import 'package:dailylah/ui/stop_picker.dart';
@@ -198,7 +199,9 @@ final Map<String, Widget Function()> _pages = {
   'Day plan (shifts)': () => const Scaffold(body: DayPlanSheet()),
   'Setup (shifts)': () => const SetupPage(),
   'Pattern (shifts)': () => const Scaffold(body: PatternSheet()),
-  'More (shifts)': () => const MorePage(),
+  'Alerts (shifts)': () => const AlertsPage(),
+  'Alerts': () => const AlertsPage(),
+  'Extras': () => const ExtrasPage(),
   'Shift (shifts)': () => Scaffold(body: ShiftSheet(shift: _shifts.last)),
   'Several stops': () => StopsPage(day: dateOnly(tuesdayMorning)),
   'Several stops: a shorter order': () => Scaffold(body: StopOrderSheet(stops: _stops.stops, order: const [2, 1], saved: 4200)),
@@ -587,15 +590,25 @@ void main() {
         await settle(tester);
         containerOf(tester).read(shellTabProvider.notifier).state = _tabs['More']!;
         await settle(tester);
-        final tile = find.text(const S().fareCardTitle);
-        await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).hitTestable().first);
-        await tester.ensureVisible(tile);
-        await tester.pump();
+        await openSettings(tester, 'Extras');
+        final tile = await settingRow(tester, const S().fareCardTitle);
         await tester.tap(tile);
         await settle(tester);
         expect(find.text(const S().fareCardAsk), findsOneWidget);
         await expectAccessible(tester);
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('Extras with the longest values, and More with its longest lines', (tester) async {
+        await applyCondition(tester, c);
+        final fav = householdFavorites.copyWith(fareCard: FareCard.senior, evPlug: 'CHAdeMO', alertLimit: 0);
+        for (final page in const <Widget>[ExtrasPage(), AlertsPage(), MorePage()]) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(pageUnder(c, fav, tuesdayMorning, page));
+          await settle(tester);
+          await scrollThrough(tester, times: 3, accessible: true);
+          expect(tester.takeException(), isNull, reason: '$page');
+        }
       });
 
       testWidgets('More: the daily limit sheet', (tester) async {
@@ -604,10 +617,8 @@ void main() {
         await settle(tester);
         containerOf(tester).read(shellTabProvider.notifier).state = _tabs['More']!;
         await settle(tester);
-        final tile = find.text(const S().alertLimit(3));
-        await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).hitTestable().first);
-        await tester.ensureVisible(tile);
-        await tester.pump();
+        await openSettings(tester, 'Alerts');
+        final tile = await settingRow(tester, const S().alertLimitTitle);
         await tester.tap(tile);
         await settle(tester);
         expect(find.text(const S().alertLimitAsk), findsOneWidget);
