@@ -4,32 +4,35 @@
   "bicycle_racks": 396,
   "bus_routes": 26950,
   "bus_stops": 5212,
+  "bus_times": 26949,
   "carparks": 2276,
-  "dengue": 22,
+  "dengue": 28,
   "emergency": 11452,
-  "ev": 2864,
+  "ev": 2865,
   "events": 16,
   "halal": 4236,
   "hawkers": 108,
   "hdb_blocks": 10731,
   "hdb_rent": 27,
-  "hdb_resale": 9272,
+  "hdb_resale": 9274,
   "holidays": 13,
-  "mrt_stations": 178,
-  "poi": 5358,
+  "mrt_stations": 180,
+  "poi": 5356,
   "prayer": 365,
   "private_homes": 4755,
   "taxi_stands": 316,
   "toilets": 638
  },
  "datagov_key_rejected": false,
- "errors": {},
+ "errors": {
+  "train_times": "RuntimeError('GTFSScheduleTrain returned no download link')"
+ },
  "geocode_cache": 1958,
  "geocoded_new": 0,
  "park_facility_unknown": {
   "ACCESS POINT": 601,
   "DROP-OFF/PICK-UP POINT": 3,
-  "MAPBOARD": 530,
+  "MAPBOARD": 531,
   "NOTICEBOARD": 2623
  }
 }
