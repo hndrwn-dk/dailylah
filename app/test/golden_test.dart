@@ -1,4 +1,4 @@
-// Visual regression: the four main tabs in light and dark, and all five tabs on an unfolded
+// Visual regression: the four main tabs and More's Alerts and Extras in light and dark, and all five tabs on an unfolded
 // foldable held on its side (two columns of cards), compared pixel by pixel with
 // test/goldens/*.png (docs/QA.md, "Golden tests").
 //
@@ -60,6 +60,25 @@ void main() {
         await settle(tester);
         containerOf(tester).read(shellTabProvider.notifier).state = index;
         await settle(tester);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+      });
+    }
+  }
+
+  // The two pages of settings behind More.
+  for (final hub in ['Alerts', 'Extras']) {
+    for (final dark in [false, true]) {
+      final name = '${hub.toLowerCase()}-${dark ? 'dark' : 'light'}';
+      testWidgets('golden $name', skip: _skip, (tester) async {
+        final c = Condition(name, dark: dark);
+        await applyCondition(tester, c);
+        tester.view.devicePixelRatio = 2;
+        tester.view.physicalSize = c.size * 2;
+        await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning));
+        await settle(tester);
+        containerOf(tester).read(shellTabProvider.notifier).state = _tabs['more']!;
+        await settle(tester);
+        await openSettings(tester, hub);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
       });
     }

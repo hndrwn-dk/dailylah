@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:dailylah/data.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/api.dart';
-import 'package:dailylah/logic.dart' show HistoryKind, foodKindOf, HistoryPeriod, alertsOn, legLive, mrtRouteKey, offsetMetres, placeTitle, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
+import 'package:dailylah/logic.dart' show alertOn, HistoryKind, foodKindOf, HistoryPeriod, alertsOn, legLive, mrtRouteKey, offsetMetres, placeTitle, parseSharedPlace, plannedModeKey, rideMinutesTo, tripStats, withoutWebAddress;
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/mrt_ride.dart';
@@ -21,6 +21,7 @@ import 'package:dailylah/ui/bus_sheet.dart';
 import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/more.dart';
+import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/mrt_ride.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/nearby.dart';
@@ -824,16 +825,14 @@ void main() {
     final box = containerOf(tester);
     box.read(shellTabProvider.notifier).state = _tabs['More']!;
     await settle(tester);
-    expect(find.text('Lunch time: 12.00'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Lunch suggestion on work days'), 200,
-        scrollable: find.descendant(of: find.byType(MorePage), matching: find.byType(Scrollable)).first);
-    // Clear of the floating tab bar before tapping.
-    await Scrollable.ensureVisible(tester.element(find.text('Lunch suggestion on work days')), alignment: 0.3);
-    await settle(tester);
-    await tester.tap(find.text('Lunch suggestion on work days'));
+    await openSettings(tester, 'Alerts');
+    expect(find.text('Lunch time'), findsNothing);
+    await tester.tap(await settingRow(tester, 'Lunch suggestion'));
     await settle(tester);
     expect(box.read(favoritesProvider).lunchAlerts, isTrue);
-    expect(find.text('Lunch time: 12.00'), findsOneWidget);
+    expect(find.descendant(of: await settingRow(tester, 'Lunch time'), matching: find.text('12.00')), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
 
     // Back on Today: a hawker centre near the office, inside the greeting.
     box.read(shellTabProvider.notifier).state = _tabs['Today']!;
@@ -964,7 +963,10 @@ void main() {
       await settle(tester);
       containerOf(tester).read(shellTabProvider.notifier).state = _tabs['More']!;
       await settle(tester);
+      await openSettings(tester, 'Alerts');
       final row = find.widgetWithText(TextButton, 'Show me an example');
+      await tester.scrollUntilVisible(row, 200,
+          scrollable: find.descendant(of: find.byType(AlertsPage), matching: find.byType(Scrollable)).first);
       await tester.ensureVisible(row);
       await tester.pump();
       await tester.tap(row);
@@ -999,21 +1001,25 @@ void main() {
     final box = containerOf(tester);
     box.read(shellTabProvider.notifier).state = _tabs['More']!;
     await settle(tester);
-    Future<void> pick(String now, String next) async {
-      final tile = find.widgetWithText(SettingTile, now);
-      await Scrollable.ensureVisible(tester.element(tile), alignment: 0.3);
+    expect(find.textContaining('at most 3 a day'), findsOneWidget);
+    await openSettings(tester, 'Alerts');
+    Future<void> pick(String now, String choice, String after) async {
+      final row = await settingRow(tester, 'Daily limit');
+      expect(find.descendant(of: row, matching: find.text(now)), findsOneWidget);
+      await tester.tap(row);
       await settle(tester);
-      await tester.tap(tile);
+      await tester.tap(find.widgetWithText(ListTile, choice));
       await settle(tester);
-      await tester.tap(find.widgetWithText(ListTile, next));
-      await settle(tester);
-      expect(find.widgetWithText(SettingTile, next), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text(after)), findsOneWidget);
     }
 
-    await pick('At most 3 alerts a day', 'At most 1 alert a day');
+    await pick('3 a day', 'At most 1 alert a day', '1 a day');
     expect(box.read(favoritesProvider).alertLimit, 1);
-    await pick('At most 1 alert a day', 'No daily limit');
+    await pick('1 a day', 'No daily limit', 'None');
     expect((await FavoritesStore().load()).alertLimit, 0);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.textContaining('no daily limit'), findsOneWidget);
   });
 
   testWidgets("Don't show this again on a notification: the switch is off when the app is back", (tester) async {
@@ -1030,7 +1036,7 @@ void main() {
     expect(box.read(favoritesProvider).mrtAlerts, isTrue);
   });
 
-  testWidgets('More > Alerts: a tile switches its alert, says On or Off, and the count follows', (tester) async {
+  testWidgets('More > Alerts: every kind has a row that switches it, and the count on More follows', (tester) async {
     await applyCondition(tester, _normal);
     await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
     await settle(tester);
@@ -1039,20 +1045,26 @@ void main() {
     await settle(tester);
     final before = alertsOn(box.read(favoritesProvider));
     expect(box.read(favoritesProvider).dengueAlerts, isTrue);
-    expect(find.text('$before of 10 on'), findsOneWidget);
-    expect(find.text('Bus arriving'), findsOneWidget);
-    final tile = find.widgetWithText(SettingTile, 'New dengue cluster');
-    // Clear of the floating tab bar before tapping.
-    await Scrollable.ensureVisible(tester.element(tile), alignment: 0.3);
+    expect(find.textContaining('$before of 10 on'), findsOneWidget);
+    expect({...alertOrder}, {...NoteKind.values}, reason: 'a new kind needs a row on the page');
+    expect(alertOrder, hasLength(NoteKind.values.length));
+    await openSettings(tester, 'Alerts');
+    for (final k in alertOrder) {
+      final row = await settingRow(tester, _s.alertName(k));
+      final on = alertOn(box.read(favoritesProvider), k);
+      expect(tester.getSemantics(row), isSemantics(hasToggledState: true, isToggled: on, hasTapAction: true));
+      await tester.tap(row);
+      await settle(tester);
+      expect(alertOn(box.read(favoritesProvider), k), !on, reason: k.name);
+      expect(tester.getSemantics(row), isSemantics(hasToggledState: true, isToggled: !on, hasTapAction: true));
+      if (k != NoteKind.dengue) {
+        await tester.tap(row);
+        await settle(tester);
+      }
+    }
+    await tester.pageBack();
     await settle(tester);
-    expect(find.descendant(of: tile, matching: find.text('On')), findsOneWidget);
-    expect(tester.getSemantics(tile), isSemantics(hasToggledState: true, isToggled: true, hasTapAction: true));
-    await tester.tap(tile);
-    await settle(tester);
-    expect(box.read(favoritesProvider).dengueAlerts, isFalse);
-    expect(find.descendant(of: tile, matching: find.text('Off')), findsOneWidget);
-    expect(tester.getSemantics(tile), isSemantics(hasToggledState: true, isToggled: false, hasTapAction: true));
-    expect(find.text('${before - 1} of 10 on'), findsOneWidget);
+    expect(find.textContaining('${before - 1} of 10 on'), findsOneWidget);
     // Two tiles side by side, one column once the text is too large for two.
     // (grid width, text scale): a 412, 360 and 320 dp phone have 380, 328 and 288 dp for the grid.
     expect(tileColumns(380, 1.0), 2);
@@ -1079,47 +1091,39 @@ void main() {
     final box = containerOf(tester);
     box.read(shellTabProvider.notifier).state = _tabs['More']!;
     await settle(tester);
-    final toggle = find.widgetWithText(SettingTile, 'My car is electric');
-    await tester.ensureVisible(toggle);
-    await tester.pump();
-    // The tile stays the same node when its plug row comes and goes, so TalkBack keeps its place.
-    final nodeOff = tester.getSemantics(find.text('My car is electric')).id;
+    await openSettings(tester, 'Extras');
+    final toggle = await settingRow(tester, 'My car is electric');
+    // The row stays the same node when the plug's row comes and goes, so TalkBack keeps its place.
+    final nodeOff = tester.getSemantics(toggle).id;
     await tester.tap(toggle);
     await settle(tester);
     expect(box.read(favoritesProvider).evPlug, 'any');
-    expect(tester.getSemantics(find.text('My car is electric')).id, nodeOff);
-    // The plug is a row inside the same tile (not a row of its own under the grid); the
-    // choices are in a sheet (room for more plugs later).
-    Finder plugRow(String plug) => find.descendant(
-        of: toggle, matching: find.textContaining('Charger plug · $plug', findRichText: true));
-    expect(find.text('My plug'), findsNothing);
-    expect(find.byType(ListTile), findsNothing);
-    await tester.ensureVisible(plugRow('Any plug'));
-    await tester.pump();
-    expect(find.byType(ChoiceChip), findsNothing);
-    // Two things to TalkBack: the switch, and a button for the plug at least 48 dp tall.
-    expect(tester.getSemantics(find.text('My car is electric')),
-        isSemantics(isToggled: true, hasToggledState: true, hasTapAction: true,
+    expect(tester.getSemantics(toggle).id, nodeOff);
+    expect(
+        tester.getSemantics(toggle),
+        isSemantics(
+            isToggled: true,
+            hasToggledState: true,
+            hasTapAction: true,
             label: 'My car is electric\nEV chargers with live free spots'));
-    expect(tester.getSemantics(plugRow('Any plug')),
-        isSemantics(isButton: true, hasTapAction: true, label: 'Charger plug · Any plug'));
-    expect(tester.getSize(find.ancestor(of: plugRow('Any plug'), matching: find.byType(InkWell)).first).height,
-        greaterThanOrEqualTo(kMinInteractiveDimension));
-    await tester.tap(plugRow('Any plug'));
+    // The plug is a row of its own under it; the choices are in a sheet.
+    final plug = await settingRow(tester, 'Charger plug');
+    expect(tester.getSemantics(plug), isSemantics(isButton: true, hasTapAction: true, label: 'Charger plug\nAny plug'));
+    expect(tester.getSize(plug).height, greaterThanOrEqualTo(kMinInteractiveDimension));
+    await tester.tap(plug);
     await settle(tester);
     expect(box.read(favoritesProvider).evPlug, 'any', reason: 'the plug row does not flip the switch');
     expect(find.text('Which plug does your car use?'), findsOneWidget);
     expect(find.text('DC fast charging, on most newer cars'), findsOneWidget);
     await tester.tap(find.widgetWithText(ListTile, 'CCS2'));
     await settle(tester);
-    expect(find.text('Which plug does your car use?'), findsNothing);
-    expect(plugRow('CCS2'), findsOneWidget);
+    expect(find.descendant(of: plug, matching: find.text('CCS2')), findsOneWidget);
     expect(box.read(favoritesProvider).evPlug, 'CCS2');
     // Off again: the plug row goes with it.
-    await tester.tap(find.text('My car is electric'));
+    await tester.tap(await settingRow(tester, 'My car is electric'));
     await settle(tester);
     expect(box.read(favoritesProvider).evPlug, '');
-    expect(find.textContaining('Charger plug', findRichText: true), findsNothing);
+    expect(find.text('Charger plug'), findsNothing);
   });
 
   testWidgets('A trip from the planner is timed with the banner and lands in History with its cost', (tester) async {
@@ -3506,7 +3510,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('More: switches lie flat and link tiles are raised; lunch is a tile with its time beside it', (tester) async {
+  testWidgets('More fits on one phone screen, with every card a raised button and no switch', (tester) async {
     await applyCondition(tester, _normal);
     await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
     await settle(tester);
@@ -3514,32 +3518,21 @@ void main() {
     box.read(shellTabProvider.notifier).state = _tabs['More']!;
     await settle(tester);
     final page = find.byType(MorePage);
-    await scrollThrough(tester);
-
-    // Every tile: a shadow only when it opens something (no value), never on a switch.
-    final tiles = find.descendant(of: page, matching: find.byType(SettingTile), skipOffstage: false);
-    expect(tiles, findsWidgets);
-    for (final e in tiles.evaluate()) {
-      final tile = e.widget as SettingTile;
-      final box = tester.widget<AnimatedContainer>(
-          find.descendant(of: find.byWidget(tile, skipOffstage: false), matching: find.byType(AnimatedContainer), skipOffstage: false));
-      final shadow = (box.decoration! as BoxDecoration).boxShadow ?? const [];
-      expect(shadow.isNotEmpty, tile.value == null, reason: tile.title);
+    final cards = find.descendant(of: page, matching: find.byType(RaisedSetting));
+    expect(cards, findsNWidgets(6), reason: 'places, family, Alerts, Extras, appearance, about');
+    for (var i = 0; i < 6; i++) {
+      expect(tester.getSemantics(cards.at(i)), isSemantics(isButton: true, hasTapAction: true));
     }
-    // No sliding switch and no Delete link on More.
-    expect(find.descendant(of: page, matching: find.byType(Switch), skipOffstage: false), findsNothing);
+    expect(find.descendant(of: page, matching: find.byType(SettingRow), skipOffstage: false), findsNothing);
     expect(find.descendant(of: page, matching: find.text(_s.deleteHistory), skipOffstage: false), findsNothing);
+    final position = tester.state<ScrollableState>(find.descendant(of: page, matching: find.byType(Scrollable)).first).position;
+    // About reaches the floating bar at most; nothing is a screen away any more.
+    expect(position.maxScrollExtent, lessThan(position.viewportDimension / 2));
 
-    // Lunch: a switch tile; its time appears as a link tile only while it is on.
-    Finder titled(String t) => find.descendant(of: page, matching: find.widgetWithText(SettingTile, t), skipOffstage: false);
-    expect(tester.widget<SettingTile>(titled(_s.alertLunch)).value, isFalse);
-    expect(titled(_s.lunchTimeAt('12.00')), findsNothing);
-    box.read(favoritesProvider.notifier).update((f) => f.copyWith(lunchAlerts: true));
-    await settle(tester);
-    expect(tester.widget<SettingTile>(titled(_s.alertLunch)).value, isTrue);
-    expect(tester.widget<SettingTile>(titled(_s.lunchTimeAt('12.00'))).value, isNull);
-    // Opened through the tile's own action: after the scroll it may sit under the tab bar.
-    tester.widget<SettingTile>(titled(_s.lunchTimeAt('12.00'))).onTap();
+    // Alerts: the time of the lunch suggestion opens the clock.
+    await box.read(favoritesProvider.notifier).update((f) => f.copyWith(lunchAlerts: true));
+    await openSettings(tester, 'Alerts');
+    await tester.tap(await settingRow(tester, _s.lunchTime));
     await settle(tester);
     expect(find.text(_s.lunchTimeHelp), findsWidgets);
     expect(find.byType(TimePickerDialog), findsOneWidget);
