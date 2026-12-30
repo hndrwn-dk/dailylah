@@ -93,6 +93,24 @@ final saturdayMorning = DateTime(2026, 10, 24, 10);
 
 // ------------------------------------------------------------------ fakes
 
+/// A train alerts answer with LTA's messages, posted at 6.40 am on the test day; [segments] make it a disruption.
+Map<String, dynamic> trainNotice(List<String> messages,
+        {List<Map<String, String>> segments = const [], String at = '2026-10-20 06:40:00'}) =>
+    {
+      'data': {
+        'value': {
+          'Status': segments.isEmpty ? 1 : 2,
+          'AffectedSegments': segments,
+          'Message': [for (final m in messages) {'Content': m, 'CreatedDate': at}],
+        },
+      },
+    };
+
+const delayMessage =
+    '0640hrs: EWL - Additional travelling time of 15 minutes between Tampines and Paya Lebar stations due to a train fault.';
+const diversionMessage = '20/10/2026 06:40-Bus service 10 has been diverted from Tampines Avenue 5 to ply along '
+    'Tampines Avenue 2 in the Kent Ridge Direction, due to a burst pipe. 2 bus stops skipped: BS 75059 & BS 75049.';
+
 /// Typical live answers: showers in Tampines, all lines normal, buses on the way.
 class FakeApi extends DailyLahApi {
   FakeApi({this.disruptedLine, this.liftsOut = const []});
@@ -128,6 +146,9 @@ class FakeApi extends DailyLahApi {
   /// When set (e.g. 'EWL'), train alerts report a disruption on that line.
   final String? disruptedLine;
 
+  /// The whole answer of /v1/train-alerts, for LTA's notices ([trainNotice]).
+  Map<String, dynamic>? trainBody;
+
   @override
   Future<Map<String, dynamic>> forecast() async => {
         'fetched_at': 0,
@@ -151,7 +172,7 @@ class FakeApi extends DailyLahApi {
       };
 
   @override
-  Future<Map<String, dynamic>> trainAlerts() async => disruptedLine == null
+  Future<Map<String, dynamic>> trainAlerts() async => trainBody ?? (disruptedLine == null
       ? {
           'data': {'value': {'Status': 1, 'AffectedSegments': [], 'Message': []}},
         }
@@ -174,7 +195,7 @@ class FakeApi extends DailyLahApi {
               ],
             },
           },
-        };
+        });
 
   @override
   Future<Map<String, dynamic>> busArrival(String stopCode) async {

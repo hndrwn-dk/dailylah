@@ -10,6 +10,7 @@ import '../models.dart';
 import '../providers.dart';
 import 'address_picker.dart';
 import 'app_frame.dart' show isWide, kColumnGap;
+import 'bus_notice.dart';
 import 'bus_sheet.dart';
 import 'ev.dart';
 import 'home.dart' show NearGroup, NearItem;
@@ -430,6 +431,8 @@ class _StopBoardState extends ConsumerState<_StopBoard> {
       for (final k in const [PlaceKind.home, PlaceKind.work, PlaceKind.school])
         if (fav.places[k] case final p?) s.placeLabel(k.name): destinationStops(p, stops),
     });
+    // By the routes, not the arrivals: a bus that skips this stop has no times here.
+    final notices = BusNotices(services: servicesAt(routes, stop.code), board: stop.code);
     return Panel(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
@@ -444,9 +447,13 @@ class _StopBoardState extends ConsumerState<_StopBoard> {
               error: (_, __) => EmptyNote(s.busesUnavailable),
               data: (list) {
                 if (list.isEmpty) {
-                  return EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now())
-                      ? s.busesResting
-                      : s.noBusesNow);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now()) ? s.busesResting : s.noBusesNow),
+                      notices,
+                    ],
+                  );
                 }
                 final grouped = groupEtas(list);
                 return Column(
@@ -470,6 +477,7 @@ class _StopBoardState extends ConsumerState<_StopBoard> {
                           ),
                       ],
                     ),
+                    notices,
                     if (grouped.length > 5)
                       Align(
                         alignment: Alignment.centerLeft,

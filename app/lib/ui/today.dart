@@ -8,6 +8,7 @@ import '../data.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
+import '../notices.dart';
 import '../providers.dart';
 import 'bus_sheet.dart';
 import 'day_plan.dart';
@@ -650,6 +651,7 @@ class _MrtCard extends ConsumerWidget {
           data: (json) {
             final all = lineStatuses(json, trainLines.keys.toSet());
             final down = all.where((x) => x.disrupted).toList();
+            final delays = {...mrtDelays(json, now)}..removeWhere((l, _) => resting || !trainLines.containsKey(l) || down.any((x) => x.line == l));
             final age = resting ? null : liveAge(json, now);
             final mine = [
               for (final st in all)
@@ -673,8 +675,11 @@ class _MrtCard extends ConsumerWidget {
                           ? s.mrtLinesDown(down.length)
                           : resting
                               ? s.mrtResting
-                              : s.mrtAllRunning(all.length),
+                              : delays.isNotEmpty
+                                  ? s.mrtLinesDelayed(delays.length)
+                                  : s.mrtAllRunning(all.length),
                       bad: down.isNotEmpty,
+                      slow: down.isEmpty && delays.isNotEmpty,
                       old: age != null,
                     ),
                   ],
@@ -684,12 +689,14 @@ class _MrtCard extends ConsumerWidget {
                   const SizedBox(height: 6),
                   Text(s.trainsResting, style: t.bodySmall),
                 ],
-                for (final st in down) MrtDisruptionBox(status: st, s: s),
+                for (final st in down) MrtDisruptionBox(status: st, s: s, names: ref.watch(stationNamesProvider)),
+                for (final d in delays.values) MrtDelayBox(delay: d, s: s, now: now),
                 const _LiftsRow(),
                 if (mine.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   _StarredLineTiles(
                     lines: mine,
+                    delayed: delays.keys.toSet(),
                     resting: resting,
                     old: age != null,
                     showCrowd: showCrowd,
@@ -833,8 +840,11 @@ class LiftsSheet extends ConsumerWidget {
 /// each at the text scale, so large text gives two or one a row. A tap unstars the line.
 class _StarredLineTiles extends ConsumerWidget {
   const _StarredLineTiles(
-      {required this.lines, required this.resting, required this.old, required this.showCrowd, required this.onTap});
+      {required this.lines, required this.delayed, required this.resting, required this.old, required this.showCrowd, required this.onTap});
   final List<LineStatus> lines;
+
+  /// The lines among them with a delay.
+  final Set<String> delayed;
   final bool resting;
   final bool old;
   final bool showCrowd;
@@ -869,6 +879,7 @@ class _StarredLineTiles extends ConsumerWidget {
                           child: c < row.length
                               ? _LineTile(
                                   status: row[c],
+                                  delayed: delayed.contains(row[c].line),
                                   resting: resting,
                                   old: old,
                                   showCrowd: showCrowd,
@@ -892,12 +903,14 @@ class _StarredLineTiles extends ConsumerWidget {
 class _LineTile extends ConsumerWidget {
   const _LineTile(
       {required this.status,
+      required this.delayed,
       required this.resting,
       required this.old,
       required this.showCrowd,
       required this.s,
       required this.onTap});
   final LineStatus status;
+  final bool delayed;
   final bool resting;
 
   /// A saved reading that may no longer hold: no green dot.
@@ -921,6 +934,16 @@ class _LineTile extends ConsumerWidget {
     } else if (resting) {
       stateText = s.mrtResting;
       state = Text(stateText, style: t.bodySmall, textAlign: TextAlign.center);
+    } else if (delayed) {
+      stateText = s.mrtDelay;
+      state = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.circle, size: 8, color: DL.amber),
+          const SizedBox(width: 5),
+          Flexible(child: Text(stateText, style: t.bodySmall?.copyWith(fontWeight: FontWeight.w700))),
+        ],
+      );
     } else if (showCrowd) {
       final share = ref.watch(crowdShareProvider(status.line));
       stateText = _crowdWord(s, share);

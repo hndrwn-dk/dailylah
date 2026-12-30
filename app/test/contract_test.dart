@@ -55,6 +55,8 @@ final checks = <String, void Function(Map<String, dynamic>)>{
     expect(nsl.disrupted, isTrue);
     expect(nsl.freeBus, isTrue);
     expect(lines.firstWhere((l) => l.line == 'EWL').disrupted, isFalse);
+    // LTA's name for the Punggol LRT here, unlike the crowd levels.
+    expect(lineStatuses(body, {'PLRT'}).single.disrupted, isTrue);
   },
   'bus_arrival': (body) {
     final etas = parseBusArrival(body, DateTime.parse('2026-11-05T12:00:00+08:00'));

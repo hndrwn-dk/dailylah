@@ -176,6 +176,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Before leaving: the line is slow and the bus is diverted, and both say so where the trip is', (tester) async {
+      await applyCondition(tester, _normal);
+      final api = FakeApi()..trainBody = trainNotice([delayMessage, diversionMessage]);
+      await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning, api: api));
+      await settle(tester);
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text(_s.busSkipsOther(['10'], 2)), 200, scrollable: list);
+      await tester.scrollUntilVisible(find.text(_s.mrtOption), 200, scrollable: list);
+      await settle(tester);
+      expect(find.text(_s.mrtLinesDelayed(1)), findsWidgets);
+      expect(find.text(_s.mrtRunning), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Wake me keeps watching on every tab, and Stop ends it', (tester) async {
       await applyCondition(tester, _normal);
       final alerts = _alerts(tester);

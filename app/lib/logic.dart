@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'data.dart';
 import 'l10n.dart';
 import 'models.dart';
+import 'notices.dart';
 
 // ---------------------------------------------------------------- geo
 
@@ -223,45 +224,82 @@ List<BusEta> parseBusArrival(Map<String, dynamic> apiBody, DateTime now, {int pe
 // ---------------------------------------------------------------- MRT
 
 class LineStatus {
-  const LineStatus({required this.line, required this.disrupted, this.detail, this.freeBus = false});
+  const LineStatus({required this.line, required this.disrupted, this.detail, this.freeBus = false, this.segments = const []});
   final String line;
   final bool disrupted;
+
+  /// Short text with station codes; [mrtAffected] says it with their names.
   final String? detail;
 
   /// LTA says free public buses (bridging buses) run along the affected stretch.
   final bool freeBus;
+  final List<MrtSegment> segments;
 }
 
-/// Reads our API's wrapped LTA TrainServiceAlerts. Status 1 = normal, 2 = disrupted.
+/// Reads our API's wrapped LTA TrainServiceAlerts. Status 1 = normal or a minor delay ([mrtDelays]), 2 = disrupted.
 List<LineStatus> lineStatuses(Map<String, dynamic> apiBody, Set<String> lines, {S s = const S()}) {
   final value = (apiBody['data'] is Map) ? (apiBody['data'] as Map)['value'] : null;
   final affected = <String, String>{};
-  final freeBus = <String>{};
+  final segments = <String, List<MrtSegment>>{};
   if (value is Map && '${value['Status']}' == '2') {
     for (final seg in (value['AffectedSegments'] as List? ?? const [])) {
       final m = seg as Map;
-      final line = '${m['Line']}';
-      if ((m['FreePublicBus'] ?? '').toString().isNotEmpty) freeBus.add(line);
+      final line = lineFromLta('${m['Line']}');
+      (segments[line] ??= []).add(MrtSegment.fromLta(m));
       final parts = [
         if ((m['Stations'] ?? '').toString().isNotEmpty) s.mrtStations('${m['Stations']}'),
         if ((m['FreePublicBus'] ?? '').toString().isNotEmpty) s.freeBusAvailable,
         if ((m['FreeMRTShuttle'] ?? '').toString().isNotEmpty) s.shuttleAvailable,
-      ];
-      affected[line] = parts.join(' · ');
+      ].join(' · ');
+      // A line can come twice, once for each direction.
+      affected[line] = [affected[line] ?? '', parts].where((x) => x.isNotEmpty).toSet().join(' · ');
     }
-    final messages = value['Message'];
-    if (messages is List && messages.isNotEmpty && affected.isEmpty) {
-      // Disruption without segment detail: mark all chosen lines as possibly affected.
-      for (final l in lines) {
-        affected[l] = '${(messages.first as Map)['Content'] ?? ''}';
+    // Disruption without segment detail: the lines its message names, or else all chosen lines, as possibly affected.
+    final messages = [for (final m in serviceMessages(apiBody)) if (!isBusNotice(m.text)) m];
+    if (messages.isNotEmpty && affected.isEmpty) {
+      final (lines: named, :body) = messageLines(messages.last.text);
+      for (final l in named.isEmpty ? lines : named) {
+        affected[l] = body;
       }
     }
   }
   final sorted = lines.toList()..sort();
   return [
     for (final l in sorted)
-      LineStatus(line: l, disrupted: affected.containsKey(l), detail: affected[l], freeBus: freeBus.contains(l)),
+      LineStatus(
+        line: l,
+        disrupted: affected.containsKey(l),
+        detail: affected[l],
+        freeBus: (segments[l] ?? const []).any((x) => x.freeBusEverywhere || x.freeBus.isNotEmpty),
+        segments: segments[l] ?? const [],
+      ),
   ];
+}
+
+/// What a disruption means, one line of text each: where it is, the free buses, the free shuttle. [names] gives
+/// station names by code ([stationNames]); a code without a name stays a code.
+List<String> mrtAffected(S s, LineStatus st, Map<String, String> names) {
+  List<String> named(List<String> codes) => {for (final c in codes) names[c] ?? c}.toList();
+  final out = <String>[];
+  for (final seg in st.segments) {
+    final where = named(seg.stations);
+    if (where.isNotEmpty) {
+      out.add(s.mrtAffectedAt(
+        isRun(seg.stations, known: names.keys.toSet()) ? s.mrtFromTo(where.first, where.last) : s.nameList(where),
+        seg.direction,
+      ));
+    }
+    if (seg.freeBusEverywhere) {
+      out.add(s.freeBusesEverywhere);
+    } else if (seg.freeBus.isNotEmpty) {
+      out.add(seg.freeBus.join() == seg.stations.join() && seg.freeBus.length > 1
+          ? s.freeBusesThere
+          : s.freeBusesAt(s.nameList(named(seg.freeBus))));
+    }
+    if (seg.shuttle.isNotEmpty) out.add(s.freeShuttleAt(s.nameList(named(seg.shuttle))));
+  }
+  if (out.isEmpty && st.detail?.isNotEmpty == true) return [st.detail!];
+  return out.toSet().toList();
 }
 
 /// Share of stations at high crowd level ('h') in a PCDRealTime response, or null.
@@ -1770,6 +1808,12 @@ class DirectRide {
 /// Services that run only at peak hours or at night (express "e", City Direct 640-699,
 /// NightRider, Nite): the routes bundle has no hours, so options never rely on them.
 bool peakOnlyService(String service) => RegExp(r'^(6[4-9]\d[A-Z]?|\d+e|NR\d+|\d+N)$').hasMatch(service);
+
+/// Services whose route has the stop [code], in the order of the routes.
+List<String> servicesAt(BusRoutes routes, String code) => {
+      for (final e in routes.routes.entries)
+        if (e.value.any((x) => x.$1 == code)) e.key.split('|').first,
+    }.toList();
 
 /// Services that stop at [origin] and later at one of [destStops], best option per service.
 Map<String, DirectRide> directRides(BusRoutes routes, String origin, Set<String> destStops) {
@@ -5813,13 +5857,14 @@ RichNote homeNote(S s, LeaveBy lb, {required String placeName}) => RichNote(
 
 /// Disrupted lines ([bad], not empty). With a [planB] (from [planBBus]) the line pill and the
 /// text are those of the trip's line the bus goes around; otherwise the first disrupted line.
-RichNote mrtNote(S s, List<LineStatus> bad, {({String line, String bus})? planB}) {
+RichNote mrtNote(S s, List<LineStatus> bad, {({String line, String bus})? planB, Map<String, String> names = const {}}) {
   final shown = planB == null ? bad.first : bad.firstWhere((x) => x.line == planB.line, orElse: () => bad.first);
+  final about = mrtAffected(s, shown, names);
   return RichNote(
     id: 1,
     kind: NoteKind.mrt,
     title: s.mrtAlert([for (final x in bad) x.line].join(', ')),
-    body: shown.detail?.isNotEmpty == true ? shown.detail! : s.checkAlternatives,
+    body: about.isEmpty ? s.checkAlternatives : about.join(' · '),
     pills: [
       NotePill(shown.line, PillTone.line, lineColor: mrtLineColors[shown.line]),
       NotePill(s.disruptedPill, PillTone.red),

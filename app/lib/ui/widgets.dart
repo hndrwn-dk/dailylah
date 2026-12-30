@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
+import '../notices.dart';
 import 'app_frame.dart';
 import 'theme.dart';
 
@@ -2470,9 +2471,12 @@ class PlaceRow extends StatelessWidget {
 
 /// The MRT card's answer: "All 9 running" on mint, "1 line disrupted" in red, or the night.
 class MrtStatusPill extends StatelessWidget {
-  const MrtStatusPill({super.key, required this.text, required this.bad, this.old = false});
+  const MrtStatusPill({super.key, required this.text, required this.bad, this.slow = false, this.old = false});
   final String text;
   final bool bad;
+
+  /// A delay, not a disruption: amber.
+  final bool slow;
 
   /// A saved reading that may no longer hold: grey, without the green dot.
   final bool old;
@@ -2483,14 +2487,14 @@ class MrtStatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: bad ? DL.stopDeep : (old ? DL.faded : DL.mint),
+        color: bad ? DL.stopDeep : (slow ? DL.amber : (old ? DL.faded : DL.mint)),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: DL.edge(context), width: 2),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!bad && !old) ...[
+          if (!bad && !slow && !old) ...[
             const Icon(Icons.circle, size: 8, color: Color(0xFF2E9E5B)),
             const SizedBox(width: 6),
           ],
@@ -2531,37 +2535,81 @@ class LiftOutLine extends StatelessWidget {
 
 /// One disrupted line, in its own red box above everything else: what LTA says about it.
 class MrtDisruptionBox extends StatelessWidget {
-  const MrtDisruptionBox({super.key, required this.status, required this.s});
+  const MrtDisruptionBox({super.key, required this.status, required this.s, this.names = const {}});
   final LineStatus status;
   final S s;
+
+  /// Station names by code (`stationNamesProvider`).
+  final Map<String, String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final red = DL.stopText(context);
+    return _MrtNoticeBox(
+      line: status.line,
+      title: '${trainLines[status.line] ?? status.line} · ${s.mrtDisrupted}',
+      ink: red,
+      edge: red,
+      fill: DL.stopDeep.withValues(alpha: 0.12),
+      lines: mrtAffected(s, status, names),
+    );
+  }
+}
+
+/// A line that is slower than usual: LTA's own words in an amber box, and when they were posted.
+class MrtDelayBox extends StatelessWidget {
+  const MrtDelayBox({super.key, required this.delay, required this.s, required this.now});
+  final MrtDelay delay;
+  final S s;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) => _MrtNoticeBox(
+        line: delay.line,
+        title: '${trainLines[delay.line] ?? delay.line} · ${s.mrtDelay}',
+        ink: Theme.of(context).colorScheme.onSurface,
+        edge: DL.amber,
+        fill: DL.amber.withValues(alpha: 0.18),
+        lines: [delay.text, if (delay.at case final at?) s.noticePosted(at, now)],
+      );
+}
+
+class _MrtNoticeBox extends StatelessWidget {
+  const _MrtNoticeBox(
+      {required this.line, required this.title, required this.ink, required this.edge, required this.fill, required this.lines});
+  final String line;
+  final String title;
+  final Color ink;
+  final Color edge;
+  final Color fill;
+  final List<String> lines;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final red = DL.stopText(context);
-    final detail = status.detail?.isNotEmpty == true ? status.detail! : null;
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: DL.stopDeep.withValues(alpha: 0.12),
+        color: fill,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: red, width: 2),
+        border: Border.all(color: edge, width: 2),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LineChip(status.line),
+          LineChip(line),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${trainLines[status.line] ?? status.line} · ${s.mrtDisrupted}',
-                    style: t.labelLarge?.copyWith(color: red)),
-                if (detail != null) Text(detail, style: t.bodySmall),
-                if (status.freeBus && !(detail ?? '').toLowerCase().contains('bus'))
-                  Text(s.freeBusAvailable, style: t.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text(title, style: t.labelLarge?.copyWith(color: ink)),
+                for (final x in lines)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(x, style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
+                  ),
               ],
             ),
           ),

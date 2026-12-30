@@ -8,6 +8,7 @@ import '../data.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
+import '../notices.dart';
 import '../providers.dart';
 import '../transit.dart';
 import '../trip_nav.dart';
@@ -21,6 +22,7 @@ import 'today.dart';
 import 'visit_plan.dart' show visitClock;
 import 'walk_guide.dart';
 import 'wake.dart';
+import 'bus_notice.dart';
 import 'bus_sheet.dart';
 import 'ev.dart';
 import 'mrt_ride.dart';
@@ -1156,6 +1158,13 @@ class _MrtOption extends ConsumerWidget {
     final age = resting ? null : liveAge(alerts, now);
 
     final statuses = alerts == null ? const <LineStatus>[] : [for (final l in lineStatuses(alerts, lines)) if (l.disrupted) l];
+    // Minor delays on the lines ridden (not on others that only meet at the ends); not for a trip much later.
+    final delays = alerts == null || resting || leavesAt != null
+        ? const <MrtDelay>[]
+        : [
+            for (final d in mrtDelays(alerts, now).values)
+              if ((ride?.lines ?? plan.lines).contains(d.line) && !disrupted.contains(d.line)) d,
+          ];
     final minutes = mrtDoorMinutes(plan, ride, feeder);
     final legs = ride == null ? const <MrtRideLeg>[] : mrtRideLegs(ride);
     final stops = ride?.stops ?? plan.stops;
@@ -1240,15 +1249,19 @@ class _MrtOption extends ConsumerWidget {
                         ? s.mrtLinesDown(statuses.length)
                         : resting
                             ? s.mrtResting
-                            : s.mrtRunning,
+                            : delays.isNotEmpty
+                                ? s.mrtLinesDelayed(delays.length)
+                                : s.mrtRunning,
                     bad: statuses.isNotEmpty,
+                    slow: statuses.isEmpty && delays.isNotEmpty,
                     old: age != null,
                   ),
               ],
             ),
             if (resting && statuses.isEmpty)
               Padding(padding: const EdgeInsets.only(top: 6), child: Text(s.trainsResting, style: t.bodySmall)),
-            for (final st in statuses) MrtDisruptionBox(status: st, s: s),
+            for (final st in statuses) MrtDisruptionBox(status: st, s: s, names: ref.watch(stationNamesProvider)),
+            for (final d in delays) MrtDelayBox(delay: d, s: s, now: now),
             if (choice != null)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
@@ -1842,6 +1855,12 @@ class TripBusCard extends ConsumerWidget {
     final byCode = ref.watch(busStopsByCodeProvider);
     String? live(BusEta e) => s.busLive(e, busWhere(e, stop.code, routes, byCode));
     final rides = routes.routes.isEmpty ? null : tripRides(routes, stop, to, destinationStops(to, all));
+    // Diversions of the buses that go there, also when none is listed: a bus that skips this stop has no times here.
+    final notices = BusNotices(
+      services: legService != null ? [legService!] : (rides ?? const <String, DirectRide>{}).keys,
+      board: stop.code,
+      alight: {for (final e in (rides ?? const <String, DirectRide>{}).entries) e.key: e.value.alightAt},
+    );
     // Where to get off for the walk to the place: the bus of the running trip, else the next direct bus, else
     // the stop nearest to it (also when no bus is listed: the rider may have got off already).
     BusStop? alight;
@@ -1899,7 +1918,8 @@ class TripBusCard extends ConsumerWidget {
                 data: (list) {
                   // Nothing at the stop (late at night, or a gap): say so, not "no direct bus".
                   if (list.isEmpty) {
-                    return EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now()) ? s.busesResting : s.noBusesNow);
+                    final note = EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now()) ? s.busesResting : s.noBusesNow);
+                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [note, notices]);
                   }
                   if (rides == null) {
                     // Route data not downloaded yet: show every bus, as before.
@@ -2090,6 +2110,7 @@ class TripBusCard extends ConsumerWidget {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (direct.isEmpty) notices,
                       if (direct.isEmpty && legService != null)
                         EmptyNote(s.transitNoTimes(legService!))
                       else if (direct.isEmpty)
@@ -2115,12 +2136,13 @@ class TripBusCard extends ConsumerWidget {
                             tilePadding: EdgeInsets.zero,
                             title: Text(s.busNotFaster(lb.service, ride.stops), style: t.titleSmall),
                             subtitle: Text(s.busNotFasterHint, style: t.bodySmall),
-                            children: [board, if (wake != null) wake],
+                            children: [board, notices, if (wake != null) wake],
                           ),
                         )
                       else if (board != null) ...[
                         if (lb != null) _LeaveCard(lb: lb),
                         board,
+                        notices,
                         // Bus arriving without the location service: only while the app is open
                         // (said once, on the card of the stop being watched).
                         if (bells && watch != null && watch.stop.code == stop.code && !watch.done && !watch.background && !watch.asked)

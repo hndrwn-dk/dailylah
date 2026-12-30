@@ -240,6 +240,15 @@ feature, screen, provider or rule moves, appears or goes away.
   back to the racks bundle instead. "Use my current location" in the planner's search is Here too (`AddressHit.here`). Board rows put their details (load, wheelchair, stops) under the number at full width when the column
   beside it is too narrow for whole words (`_BoardRowLayout`, large text, small screens). Maestro: `maestro/09_plan_trip.yaml`. Driving uses `/v1/trip-extras`
   (parking) and `/v1/traffic-incidents`.
+- Train and bus notices (`lib/notices.dart`, pure Dart; the messages that come with `/v1/train-alerts`, no call of their
+  own): `lineFromLta` maps LTA's line codes to the app's (the train alerts say STL and PTL where the crowd levels say SLRT
+  and PLRT). `mrtDelays`: a minor delay, which LTA sends as status 1 "normal" with only a message; amber on the MRT card
+  and on By MRT (`MrtDelayBox`, `MrtStatusPill.slow`), for the service day it was posted. `busNotices` / `busNoticesFor`:
+  diversions, matched to the services of the stop's routes (a bus that skips the stop has no arrivals there), said by
+  `BusNotices` (`ui/bus_notice.dart`) under a trip's board and Nearby's boards, with `BusNoticeSheet` for the whole
+  message. A message that says "resumed" ends the earlier one. A line or bus that cannot be told from the text is not
+  shown. No alert goes out for either: only disruptions (`lineStatuses`) notify. Where a disruption is: `mrtAffected`
+  (station names, free buses, shuttle); it says "Affected", never "no trains", because status 2 is also a major delay.
 - Lifts under maintenance at MRT stations (LTA `v2/FacilitiesMaintenance` through `/v1/lifts`: the whole list, asked
   with no station, so nothing about the trip is sent; `liftsBodyProvider` cached 1 h, `liftsProvider` null while not
   known, `parseLifts`, `LiftNotice`). `liftsAt` matches station codes and says a lift once at an interchange. Shown as

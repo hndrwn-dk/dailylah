@@ -191,7 +191,7 @@ class RideStatusCard extends ConsumerWidget {
                     style: t.titleSmall?.copyWith(color: DL.ink),
                   ),
                   Text(
-                    ok ? s.rideCheckNote : (bad.first.detail ?? s.rideCheckNote),
+                    ok ? s.rideCheckNote : mrtAffected(s, bad.first, ref.watch(stationNamesProvider)).join('\n'),
                     style: t.bodySmall?.copyWith(color: DL.ink),
                   ),
                 ],

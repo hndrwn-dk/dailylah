@@ -12,6 +12,14 @@
           "FreePublicBus": "NS16,NS17,NS18",
           "FreeMRTShuttle": "",
           "MRTShuttleDirection": ""
+        },
+        {
+          "Line": "PTL",
+          "Direction": "Both",
+          "Stations": "PE1,PE2",
+          "FreePublicBus": "",
+          "FreeMRTShuttle": "",
+          "MRTShuttleDirection": ""
         }
       ],
       "Message": [
@@ -34,6 +42,14 @@
             "Direction": "Both",
             "Stations": "NS16,NS17,NS18",
             "FreePublicBus": "NS16,NS17,NS18",
+            "FreeMRTShuttle": "",
+            "MRTShuttleDirection": ""
+          },
+          {
+            "Line": "PTL",
+            "Direction": "Both",
+            "Stations": "PE1,PE2",
+            "FreePublicBus": "",
             "FreeMRTShuttle": "",
             "MRTShuttleDirection": ""
           }
