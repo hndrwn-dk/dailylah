@@ -377,43 +377,53 @@ class _MapPanel extends StatelessWidget {
                 ),
                 if (mine != null) CustomPaint(painter: _MePainter(mine, DL.edge(context))),
                 // OneMap requires its logo and credit on its maps.
-                Positioned(
+                const Positioned(
                   left: 0,
                   bottom: 0,
-                  // A 48 dp tap target (transparent above the small credit) that TalkBack reads as a link.
-                  child: Semantics(
-                    link: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => launchUrl(Uri.parse('https://www.onemap.gov.sg/legal/opendatalicence.html'),
-                          mode: LaunchMode.externalApplication),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-                        alignment: Alignment.bottomLeft,
-                        child: Container(
-                          color: const Color(0xCCFFFFFF),
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Image.network(
-                                'https://www.onemap.gov.sg/web-assets/images/logo/om_logo.png',
-                                height: 14,
-                                errorBuilder: (c, e, st) => const SizedBox.shrink(),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(s.oneMapCredit,
-                                  style: const TextStyle(fontSize: 9, color: DL.ink), textScaler: TextScaler.noScaling),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: OneMapCredit(),
                 ),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// The logo and credit OneMap requires on its maps: a 48 dp tap target (transparent above the small credit)
+/// that TalkBack reads as a link.
+class OneMapCredit extends StatelessWidget {
+  const OneMapCredit({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const s = S();
+    return Semantics(
+      link: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => launchUrl(Uri.parse('https://www.onemap.gov.sg/legal/opendatalicence.html'),
+            mode: LaunchMode.externalApplication),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+          alignment: Alignment.bottomLeft,
+          child: Container(
+            color: const Color(0xCCFFFFFF),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.network(
+                  'https://www.onemap.gov.sg/web-assets/images/logo/om_logo.png',
+                  height: 14,
+                  errorBuilder: (c, e, st) => const SizedBox.shrink(),
+                ),
+                const SizedBox(width: 4),
+                Text(s.oneMapCredit, style: const TextStyle(fontSize: 9, color: DL.ink), textScaler: TextScaler.noScaling),
+              ],
+            ),
+          ),
         ),
       ),
     );

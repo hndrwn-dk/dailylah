@@ -1,5 +1,5 @@
-// The walk after getting off: from the bus stop or station exit to the place, as steps and a small drawn
-// map. Without the route (offline, or none known) or off it: an arrow and the metres left.
+// The walk after getting off: from the bus stop or station exit to the place, on OneMap's street map with the
+// steps on a sheet below, and the next turn on top while walking. Without the route (offline, or none known) or off it: an arrow and the metres left.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -13,7 +13,7 @@ import '../providers.dart';
 import '../walk.dart';
 import 'place_sheet.dart';
 import 'theme.dart';
-import 'widgets.dart';
+import 'walk_map.dart';
 
 /// "Walk from City Hall, Exit B": opens [WalkGuidePage]. Nothing when there is no way to explain: a known
 /// place (home, work, school), a few steps, or the phone's own position as the destination (never sent).
@@ -149,54 +149,65 @@ class _WalkGuidePageState extends ConsumerState<WalkGuidePage> with WidgetsBindi
     final onRoute = near && progress.onRoute;
     final step = onRoute ? progress.step : null;
 
-    final Widget now;
+    // The plan needs no banner: its total and steps are on the sheet.
+    final Widget? now;
     if (there) {
       now = _Now(icon: Icons.flag, title: s.walkGuideThere(name), sub: s.walkGuideThereSub);
     } else if (answer.isLoading) {
-      now = Panel(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [Text(s.walkGuideLoading, style: t.bodyLarge), const SizedBox(height: 10), const LinearProgressIndicator()],
-          ),
+      now = _Banner(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.walkGuideLoading, style: t.bodyLarge?.copyWith(color: DL.ink)),
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(),
+          ],
         ),
       );
     } else if (route != null && onRoute) {
-      final last = step! == route.steps.length - 1;
-      final next = last ? null : route.steps[step + 1];
+      final next = step! + 1 < route.steps.length ? route.steps[step + 1] : null;
       now = _Now(
         icon: next == null ? Icons.flag : walkTurnIcon(next.turn),
         title: s.walkGuideIn(s.metres(_round(progress.left)), next == null ? name : s.walkTurn(next.turn, next.road)),
-        sub: next == null ? null : s.walkGuideThen(s.metres(_round(next.metres))),
+        sub: next == null ? null : s.walkGuideThen(s.metres(_round(next.metres)), step + 2 == route.steps.length ? name : null),
       );
     } else if (route != null && !near) {
-      now = _Now(
-          icon: Icons.directions_walk,
-          title: s.walkGuideTotal(s.metres(route.metres), route.minutes),
-          sub: s.walkGuideFrom(s.walkStart(from.name, from.exit)));
+      now = null;
     } else {
       // The arrow: no route, or the rider is on another road.
       final why = route != null ? s.walkGuideOff : answer.hasError ? s.walkGuideOffline : s.walkGuideNone;
       now = _Arrow(why: why, name: name, me: me, course: _course, to: to, from: from);
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(s.stepWalkTo(name))),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    final showMe = _allowed
+        ? null
+        : OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const Icon(Icons.my_location),
+            label: Text(s.walkGuideShowMe),
+            onPressed: () => _begin(ask: true),
+          );
+    final notes = [
+      Text(route == null ? s.walkGuidePrivate : s.walkGuideNote, style: t.bodySmall),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          icon: const Icon(Icons.map_outlined),
+          label: Text(s.routeInMaps),
+          onPressed: () => openDirections(to.lat, to.lng, mode: 'walking'),
+        ),
+      ),
+    ];
+
+    final Widget body;
+    if (route == null) {
+      body = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(liveRegion: true, child: now),
-            if (!_allowed) ...[
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                icon: const Icon(Icons.my_location),
-                label: Text(s.walkGuideShowMe),
-                onPressed: () => _begin(ask: true),
-              ),
-              const SizedBox(height: 14),
-            ],
+            if (showMe != null) ...[showMe, const SizedBox(height: 14)],
             if (answer.hasError)
               Align(
                 alignment: Alignment.centerLeft,
@@ -207,62 +218,98 @@ class _WalkGuidePageState extends ConsumerState<WalkGuidePage> with WidgetsBindi
                   onPressed: () => ref.invalidate(walkRouteProvider),
                 ),
               ),
-            if (route != null) ...[
-              Panel(
-                child: Semantics(
-                  label: s.walkGuideMap(name),
-                  image: true,
-                  excludeSemantics: true,
-                  child: AspectRatio(
-                    aspectRatio: 1.5,
-                    child: CustomPaint(
-                      painter: WalkMapPainter(
-                        route: route,
-                        me: near ? (me!.lat, me.lng) : null,
-                        step: step ?? 0,
-                        ink: DL.edge(context),
-                        muted: DL.muted(context),
-                        line: DL.goText(context),
-                        north: t.labelMedium!.copyWith(color: DL.muted(context)),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Panel(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _Row(icon: Icons.trip_origin, text: s.walkGuideStart(s.walkStart(from.name, from.exit))),
-                      for (final (i, x) in route.steps.indexed)
-                        _Row(
-                            icon: walkTurnIcon(x.turn),
-                            text: s.walkTurn(x.turn, x.road),
-                            sub: s.metres(x.metres),
-                            on: i == step,
-                            done: step != null && i < step),
-                      _Row(icon: Icons.flag, text: name, on: there),
-                    ],
-                  ),
-                ),
-              ),
+            ...notes,
+          ],
+        ),
+      );
+    } else {
+      final metresLeft = onRoute ? math.max(0.0, route.metres - progress.done) : route.metres;
+      final minutes = math.max(1, (metresLeft / 80).round());
+      body = _MapAndSheet(
+        map: WalkMap(
+          route: route,
+          label: s.walkGuideMap(name),
+          start: from.exit == null ? from.name : s.walkExit(from.exit!),
+          me: near ? (lat: me!.lat, lng: me.lng, course: _course) : null,
+          done: onRoute ? progress.done : 0,
+          next: (step ?? 0) + 1,
+          overlap: _sheetLap,
+        ),
+        sheet: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!there) ...[
+              Text(onRoute ? s.walkGuideLeft(minutes) : s.walkMin(minutes), style: t.headlineSmall),
+              Text(
+                  onRoute ? s.metres(_round(metresLeft)) : s.walkGuideFrom(s.metres(route.metres), s.walkStart(from.name, from.exit)),
+                  style: t.bodyMedium?.copyWith(color: DL.muted(context))),
+              const SizedBox(height: 8),
             ],
-            Text(route == null ? s.walkGuidePrivate : s.walkGuideNote, style: t.bodySmall),
-            if (route != null) Text(s.oneMapCredit, style: t.bodySmall),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: const Icon(Icons.map_outlined),
-                label: Text(s.routeInMaps),
-                onPressed: () => openDirections(to.lat, to.lng, mode: 'walking'),
-              ),
+            for (final (i, x) in route.steps.indexed)
+              _Row(
+                  icon: i == 0 && x.turn == WalkTurn.start ? Icons.straight : walkTurnIcon(x.turn),
+                  text: s.walkTurn(x.turn, x.road, heading: x.heading),
+                  sub: s.metres(_round(x.metres)),
+                  // What comes next is marked, as in the banner; what is behind or under way fades.
+                  on: !there && step != null && i == step + 1,
+                  done: there || (step != null && i <= step)),
+            _Row(icon: Icons.flag, text: name, on: there || step == route.steps.length - 1),
+            const SizedBox(height: 10),
+            if (showMe != null) ...[showMe, const SizedBox(height: 12)],
+            ...notes,
+          ],
+        ),
+      );
+    }
+
+    final banner = now == null ? null : Semantics(liveRegion: true, child: now);
+    // The next turn stays in view while the steps scroll, unless it would take most of a small screen.
+    final media = MediaQuery.of(context);
+    final pinned = media.size.height >= 560 && media.textScaler.scale(1) <= 1.3;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.stepWalkTo(name))),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (banner != null && pinned) banner,
+            Expanded(
+              child: ListView(padding: EdgeInsets.zero, children: [if (banner != null && !pinned) banner, body]),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How far the sheet lies over the map.
+const _sheetLap = 20.0;
+
+/// The street map from edge to edge, and the sheet with the steps lying over its lower end.
+class _MapAndSheet extends StatelessWidget {
+  const _MapAndSheet({required this.map, required this.sheet});
+  final Widget map;
+  final Widget sheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = (MediaQuery.sizeOf(context).height * 0.48).clamp(220.0, 440.0);
+    final edge = BorderSide(color: DL.edge(context), width: 2.5);
+    const round = BorderRadius.vertical(top: Radius.circular(22));
+    return Stack(
+      children: [
+        Positioned(top: 0, left: 0, right: 0, height: height, child: map),
+        Container(
+          margin: EdgeInsets.only(top: height - _sheetLap),
+          decoration: ShapeDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
+            shape: RoundedRectangleBorder(borderRadius: round, side: edge),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+          child: sheet,
+        ),
+      ],
     );
   }
 }
@@ -281,6 +328,22 @@ IconData walkTurnIcon(WalkTurn turn) => switch (turn) {
       WalkTurn.stairs => Icons.stairs_outlined,
     };
 
+/// The strip on top of the page: what to do now.
+class _Banner extends StatelessWidget {
+  const _Banner({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = BorderSide(color: DL.edge(context), width: 2.5);
+    return Container(
+      decoration: BoxDecoration(color: DL.mint, border: Border(top: edge, bottom: edge)),
+      padding: const EdgeInsets.all(16),
+      child: child,
+    );
+  }
+}
+
 /// What to do now, large.
 class _Now extends StatelessWidget {
   const _Now({required this.icon, required this.title, this.sub});
@@ -291,25 +354,21 @@ class _Now extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return Panel(
-      color: DL.mint,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(icon, size: 44, color: DL.ink),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: t.titleLarge?.copyWith(color: DL.ink)),
-                  if (sub != null) Text(sub!, style: t.bodyMedium?.copyWith(color: DL.ink)),
-                ],
-              ),
+    return _Banner(
+      child: Row(
+        children: [
+          Icon(icon, size: 48, color: DL.ink),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: t.headlineSmall?.copyWith(color: DL.ink)),
+                if (sub != null) Text(sub!, style: t.bodyMedium?.copyWith(color: DL.ink)),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -335,10 +394,7 @@ class _Arrow extends ConsumerWidget {
     final (east, north) = offsetMetres(lat, lng, to.lat, to.lng);
     final compass = s.compassNames[compass8(east, north)];
     final turn = me == null || course == null ? null : (bearingTo(lat, lng, to.lat, to.lng) - course!) * math.pi / 180;
-    return Panel(
-      color: DL.mint,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return _Banner(
         child: Row(
           children: [
             ExcludeSemantics(
@@ -362,7 +418,6 @@ class _Arrow extends ConsumerWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -406,75 +461,4 @@ class _Row extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The route drawn on its own, north up: the line, a dot at each turn (the next one filled), the start, the place
-/// and the rider. No map tiles: nothing more is asked from anywhere.
-class WalkMapPainter extends CustomPainter {
-  WalkMapPainter({
-    required this.route,
-    required this.me,
-    required this.step,
-    required this.ink,
-    required this.muted,
-    required this.line,
-    required this.north,
-  });
-  final WalkRoute route;
-  final (double, double)? me;
-  final int step;
-  final Color ink, muted, line;
-  final TextStyle north;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final (lat0, lng0) = route.line.first;
-    Offset flat((double, double) p) {
-      final (x, y) = offsetMetres(lat0, lng0, p.$1, p.$2);
-      return Offset(x, -y);
-    }
-
-    final points = [for (final p in route.line) flat(p)];
-    var box = Rect.fromPoints(points.first, points.first);
-    for (final p in [...points, if (me case final m?) flat(m)]) {
-      box = box.expandToInclude(Rect.fromPoints(p, p));
-    }
-    const pad = 28.0;
-    // A straight walk has no width: at least 60 m, so it is not blown up.
-    final scale = math.min((size.width - 2 * pad) / math.max(box.width, 60), (size.height - 2 * pad) / math.max(box.height, 60));
-    Offset at(Offset p) => (p - box.center) * scale + size.center(Offset.zero);
-
-    final path = Path()..addPolygon([for (final p in points) at(p)], false);
-    Paint stroke(Color c, double w) => Paint()
-      ..color = c
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas
-      ..drawPath(path, stroke(ink, 10))
-      ..drawPath(path, stroke(line, 6));
-    void dot(Offset p, double r, Color fill) => canvas
-      ..drawCircle(p, r, Paint()..color = ink)
-      ..drawCircle(p, r - 2.5, Paint()..color = fill);
-    for (var i = 1; i < route.steps.length; i++) {
-      dot(at(flat((route.steps[i].lat, route.steps[i].lng))), 7, i == step + 1 ? DL.amber : DL.card);
-    }
-    dot(at(points.first), 8, DL.card);
-    final end = at(points.last);
-    dot(end, 11, DL.stop);
-    canvas.drawCircle(end, 3.5, Paint()..color = DL.card);
-    if (me case final m?) {
-      final p = at(flat(m));
-      canvas.drawCircle(p, 16, Paint()..color = DL.sky.withValues(alpha: 0.7));
-      dot(p, 9, DL.teal);
-    }
-    final n = TextPainter(text: TextSpan(text: 'N ↑', style: north), textDirection: TextDirection.ltr)..layout();
-    n.paint(canvas, Offset(size.width - n.width - 10, 8));
-    n.dispose();
-  }
-
-  @override
-  bool shouldRepaint(WalkMapPainter old) =>
-      old.route != route || old.me != me || old.step != step || old.ink != ink || old.line != line;
 }

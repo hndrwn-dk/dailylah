@@ -73,8 +73,8 @@ final checks = <String, void Function(Map<String, dynamic>)>{
   'walk': (body) {
     final route = parseWalk(body)!;
     expect((route.metres, route.minutes), (395, 5));
-    expect([for (final x in route.steps) (x.turn, x.road, x.metres)],
-        [(WalkTurn.start, 'Stamford Road', 210), (WalkTurn.left, 'Canning Rise', 185)]);
+    expect([for (final x in route.steps) (x.turn, x.road)],
+        [(WalkTurn.start, 'Stamford Road'), (WalkTurn.straight, 'Canning Rise')]);
     expect(distanceMeters(route.line.first.$1, route.line.first.$2, 1.29314, 103.85248), lessThan(30));
   },
   'lifts': (body) {

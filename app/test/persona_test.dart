@@ -833,8 +833,18 @@ void main() {
 
       // Along Stamford Road: the turn that comes next.
       await show((lat: 1.29342, lng: 103.85191));
-      expect(find.textContaining(RegExp(r'^In \d+ m: Turn left onto Canning Rise$')), findsOneWidget);
-      expect(find.text(_s.walkGuideStart('City Hall, Exit B')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Go straight on Canning Rise in \d+ m$')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Then \d+ m to National Archives$')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d min left$')), findsOneWidget);
+      expect(find.text('Exit B'), findsOneWidget);
+      expect(find.text(_s.oneMapCredit), findsOneWidget);
+      // The streets asked for are those of the route: the same wherever the phone is.
+      Set<String> tiles() => {
+            for (final i in tester.widgetList<Image>(find.byType(Image)))
+              if (i.image case final NetworkImage n when n.url.contains('/maps/tiles/')) n.url,
+          };
+      final asked = tiles();
+      expect(asked, isNotEmpty);
       await expectAccessible(tester);
       // At the door.
       await show((lat: 1.2941, lng: 103.8495));
@@ -843,7 +853,9 @@ void main() {
       await show((lat: 1.2915, lng: 103.8510));
       expect(find.text(_s.walkGuideOff), findsOneWidget);
       await show((lat: 1.3521, lng: 103.9448));
-      expect(find.text(_s.walkGuideTotal('395 m', 5)), findsOneWidget);
+      expect(find.text(_s.walkMin(5)), findsOneWidget);
+      expect(find.text(_s.walkGuideFrom('395 m', 'City Hall, Exit B')), findsOneWidget);
+      expect(tiles(), asked);
       // Wherever the phone was, only the exit and the place were sent, rounded.
       expect(api.walks.toSet(), {(1.2931, 103.8525, 1.2942, 103.8494)});
       // Nothing from the server: the arrow, with what is known on the phone.

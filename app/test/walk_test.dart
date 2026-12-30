@@ -21,25 +21,68 @@ void main() {
     expect(() => decodePolyline('abc\u0007'), throwsFormatException);
   });
 
-  test('turns: the first says no side, straight on along the same road is one step', () {
-    expect(route.steps.first.turn, WalkTurn.start);
+  test('the turns a person makes, not every kerb: Shenton Way, Exit 6 to 60 Robinson Road', () {
+    // OneMap's own answer: eight steps, five of them to cross one road.
     final r = parseWalk(body([
-      step('Left', '', 5, 1.29314, 103.85248),
-      step('Slight Right', 'HILL STREET', 40, 1.2932, 103.8522),
-      step('Straight', 'HILL STREET', 60, 1.2935, 103.8517),
-      step('Sharp Left', 'null', 10, 1.2938, 103.8512),
-      step('Uturn', 'Fort Canning Tunnel', 10, 1.294, 103.8508),
-      step('Stairs', '', 10, 1.2941, 103.8501),
-      step('Something new', 'COLEMAN STREET', 10, 1.2942, 103.8495),
-    ]))!;
-    expect([for (final x in r.steps) (x.turn, x.road, x.metres)], [
-      (WalkTurn.start, '', 5),
-      (WalkTurn.slightRight, 'Hill Street', 100),
-      (WalkTurn.left, '', 10),
-      (WalkTurn.back, 'Fort Canning Tunnel', 10),
-      (WalkTurn.stairs, '', 10),
-      (WalkTurn.straight, 'Coleman Street', 10),
-    ]);
+      step('Left', '', 195, 1.27814, 103.85015),
+      step('Left', '', 41, 1.27964, 103.8509),
+      step('Right', '', 14, 1.27982, 103.85063),
+      step('Slight Left', '', 8, 1.27993, 103.85068),
+      step('Left', '', 21, 1.27999, 103.8507),
+      step('Left', '', 4, 1.28009, 103.85053),
+      step('Slight Right', '', 103, 1.28008, 103.85051),
+      step('Right', '', 12, 1.28056, 103.84974),
+    ], line: r'ksxFmfzxROL}@c@y@c@]OECOIECUMGCCAECSKGCCCWOI@G@MVINBHG@E?OKMAQ`@@@A@eAzBAAABMVEBIIEC'))!;
+    expect([for (final x in r.steps) (x.turn, x.heading)], [(WalkTurn.start, 1), (WalkTurn.left, 7)]);
+    expect(r.steps.first.metres, closeTo(190, 5));
+    expect(r.steps.last.metres, closeTo(206, 5));
+  });
+
+  group('steps read from the shape of the line', () {
+    // Metres east and north of a point, as a line.
+    (double, double) at(double e, double n) => (1.3 + n / 111320, 103.8 + e / 111290);
+    WalkStep raw(WalkTurn t, double e, double n, [String road = '']) =>
+        WalkStep(turn: t, road: road, metres: 1, lat: at(e, n).$1, lng: at(e, n).$2);
+    List<(WalkTurn, String, int)> said(List<(double, double)> line, List<WalkStep> steps) =>
+        [for (final x in walkSteps([for (final p in line) at(p.$1, p.$2)], steps)) (x.turn, x.road, (x.metres / 10).round() * 10)];
+
+    test('left, right, slightly, around', () {
+      expect(
+          said([(0, 0), (0, 100), (-100, 100), (-100, 200), (-30, 270), (-100, 200)], [
+            raw(WalkTurn.start, 0, 0),
+            raw(WalkTurn.left, 0, 100),
+            raw(WalkTurn.right, -100, 100),
+            raw(WalkTurn.slightRight, -100, 200),
+            raw(WalkTurn.back, -30, 270),
+          ]).map((x) => x.$1),
+          [WalkTurn.start, WalkTurn.left, WalkTurn.right, WalkTurn.slightRight, WalkTurn.back]);
+    });
+
+    test('a jog across a road is straight on; a bend of the path is no turn', () {
+      expect(said([(0, 0), (0, 100), (20, 100), (20, 200)], [raw(WalkTurn.start, 0, 0), raw(WalkTurn.right, 0, 100), raw(WalkTurn.left, 20, 100)]),
+          [(WalkTurn.start, '', 220)]);
+      expect(said([(0, 0), (0, 100), (100, 200)], [raw(WalkTurn.start, 0, 0)]), [(WalkTurn.start, '', 240)]);
+    });
+
+    test('stairs are always said, and the walk may begin on them', () {
+      expect(said([(0, 0), (0, 200)], [raw(WalkTurn.start, 0, 0), raw(WalkTurn.stairs, 0, 100)]),
+          [(WalkTurn.start, '', 100), (WalkTurn.stairs, '', 100)]);
+      expect(said([(0, 0), (0, 200)], [raw(WalkTurn.stairs, 0, 0)]), [(WalkTurn.stairs, '', 200)]);
+    });
+
+    test('straight on into another road is said, along the same one it is not', () {
+      expect(
+          said([(0, 0), (0, 100), (40, 200)],
+              [raw(WalkTurn.start, 0, 0, 'Hill Street'), raw(WalkTurn.straight, 0, 100, 'Coleman Street')]),
+          [(WalkTurn.start, 'Hill Street', 100), (WalkTurn.straight, 'Coleman Street', 110)]);
+      expect(
+          said([(0, 0), (0, 100), (40, 200)], [raw(WalkTurn.start, 0, 0, 'Hill Street'), raw(WalkTurn.straight, 0, 100, 'Hill Street')]),
+          [(WalkTurn.start, 'Hill Street', 210)]);
+    });
+
+    test('a line of no length keeps the steps as they came', () {
+      expect(said([(0, 0), (0, 0)], [raw(WalkTurn.start, 0, 0)]).single.$1, WalkTurn.start);
+    });
   });
 
   test('no route is null; an answer that cannot be read is an error, never a wrong way', () {
