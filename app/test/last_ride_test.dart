@@ -154,6 +154,14 @@ void main() {
       expect(early(complete: false), isNull);
     });
 
+    test('a live bus on a day without service says nothing', () {
+      final way = busNightWay(const BusTimes({'10|1': [['A', null, null, 330, 1400]]}), [
+        (stop: const BusStop(code: 'A', name: 'A', road: '', lat: 1.3, lng: 103.8), walk: 5, services: {'10': '10|1'}),
+      ], oct(23, 22, 30), none, coming: true);
+      expect(way!.running, isTrue);
+      expect(nightState(oct(23, 22, 30), bus: way, home: true, complete: true), isNull);
+    });
+
     test('before the first ones, for any trip; not half a day ahead', () {
       NightWay next(DateTime at) => NightWay(running: false, next: (name: '10', from: 'A', walk: 5, at: at));
       expect(nightState(oct(21, 4, 40), bus: next(oct(21, 5, 30)), home: false, complete: true), NightState.notYet);

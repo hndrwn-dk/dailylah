@@ -149,6 +149,7 @@ void main() {
 
     test('two lines are back, one is still down', () {
       expect(down(body([twoDown, twoBack], status: 2)), ['DTL']);
+      expect(down(body([nelDelay, nelBack], status: 2)), isEmpty, reason: 'the only line named is back');
       expect(
           down(body([twoDown, twoBack], status: 2, segments: [
             seg('DTL', 'DT17,DT16,DT5', bus: 'Free bus service island wide'),

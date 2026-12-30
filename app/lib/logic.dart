@@ -261,7 +261,10 @@ List<LineStatus> lineStatuses(Map<String, dynamic> apiBody, Set<String> lines, {
     final messages = [for (final m in serviceMessages(apiBody)) if (!isBusNotice(m.text)) m];
     if (messages.isNotEmpty && affected.isEmpty) {
       final named = linesInLastMessage(messages);
-      affected.addAll(named.isNotEmpty ? named : {for (final l in lines) l: messageLines(messages.last.text).body});
+      final (lines: last, :body) = messageLines(messages.last.text);
+      // It names lines and says all of them are back: nothing is down.
+      final back = named.isEmpty && last.isNotEmpty && isResumed(body);
+      if (!back) affected.addAll(named.isNotEmpty ? named : {for (final l in lines) l: body});
     }
   }
   final sorted = lines.toList()..sort();

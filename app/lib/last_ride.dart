@@ -273,7 +273,10 @@ NightState? nightState(DateTime now, {NightWay? bus, NightWay? train, required b
   final m = serviceClock(now).minutes;
   if (ways.any((w) => w.running)) {
     if (!home) return null;
-    final latest = [for (final w in ways) if (w.last != null) w.last!.at].reduce((a, b) => a.isAfter(b) ? a : b);
+    // A bus can be on its way on a day the timetable has none.
+    final lasts = [for (final w in ways) if (w.last != null) w.last!.at];
+    if (lasts.isEmpty) return null;
+    final latest = lasts.reduce((a, b) => a.isAfter(b) ? a : b);
     return m >= lastRidesFrom || (complete && lastRideSoon(latest, now)) ? NightState.last : null;
   }
   // Nothing goes now: early in the morning the first ones are still to come, late in the evening the last have gone.
