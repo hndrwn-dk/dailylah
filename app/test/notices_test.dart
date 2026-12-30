@@ -106,6 +106,85 @@ void main() {
     });
   });
 
+  // The examples of LTA's own guide (DataMall 6.11, "Sample scenarios for train service alerts").
+  group("LTA's examples", () {
+    final evening = DateTime(2017, 12, 11, 18, 30);
+    const nelDelay = '1711hrs : NEL - Additional travelling time of 40 minutes between Boon Keng and Dhoby Ghaut stations '
+        'towards HarbourFront station due to a signal fault. Free bus rides available at designated stops towards '
+        'HarbourFront station.';
+    const nelBack = '1714hrs : NEL - Train service resumes. Free bus rides available at designated stops towards '
+        'HarbourFront station.';
+    const twoDown = '1811hrs: EWL - No train service between Paya Lebar and Pasir Ris stations due to a track fault. '
+        '1811hrs: NSL - No train service between Bishan and Woodlands stations towards Jurong East station due to a signal fault.';
+    const twoBack = '1822hrs: DTL - No train service between Downtown and Beauty World stations due to a power fault. '
+        '1822hrs: EWL - Train service resumes. 1822hrs: NSL - Train service resumes. Free bus rides are still available island-wide.';
+    Map<String, dynamic> body(List<String> m, {List<Map<String, String>> segments = const [], int status = 1}) {
+      final b = trainNotice(m, segments: segments, at: '2017-12-11 18:20:00');
+      ((b['data'] as Map)['value'] as Map)['Status'] = status;
+      return b;
+    }
+
+    test('"Train service resumes" ends a delay', () {
+      expect(mrtDelays(body([nelDelay]), evening).keys, ['NEL']);
+      expect(mrtDelays(body([nelDelay, nelBack]), evening), isEmpty);
+    });
+
+    test('trains run again, free buses go on, the old message still there: no delay', () {
+      final b = body([nelDelay], segments: [seg('NEL', '', bus: 'NE9,NE8,NE7,NE6', shuttle: 'NE9,NE8,NE7,NE6', dir: 'HarbourFront')]);
+      expect(mrtDelays(b, evening), isEmpty);
+      expect(down(b), isEmpty);
+    });
+
+    test('one message about several lines: each line has its own part', () {
+      final st = [for (final x in lineStatuses(body([twoDown], status: 2), trainLines.keys.toSet())) if (x.disrupted) x];
+      expect(st.map((x) => x.line), ['EWL', 'NSL']);
+      expect(st.first.detail, 'No train service between Paya Lebar and Pasir Ris stations due to a track fault.');
+      expect(st.last.detail, startsWith('No train service between Bishan and Woodlands'));
+
+      final late = mrtDelays(
+          body(['0710hrs: EWL - Additional travelling time of 10 minutes. 0711hrs: NSL - Delay of 20 minutes.']), evening);
+      expect({for (final d in late.values) d.line: d.text},
+          {'EWL': 'Additional travelling time of 10 minutes.', 'NSL': 'Delay of 20 minutes.'});
+    });
+
+    test('two lines are back, one is still down', () {
+      expect(down(body([twoDown, twoBack], status: 2)), ['DTL']);
+      expect(down(body([nelDelay, nelBack], status: 2)), isEmpty, reason: 'the only line named is back');
+      expect(
+          down(body([twoDown, twoBack], status: 2, segments: [
+            seg('DTL', 'DT17,DT16,DT5', bus: 'Free bus service island wide'),
+            seg('NSL', '', bus: 'Free bus service island wide'),
+          ])),
+          ['DTL']);
+      expect(down(body([twoDown], status: 2, segments: [seg('NSL', '', bus: 'NS17')])), ['NSL'],
+          reason: 'nothing says it is back');
+    });
+
+    test('a shuttle in four areas is named by the ends of each', () {
+      final st = lineStatuses(
+          body(const [], status: 2, segments: [
+            seg('EWL', 'EW8,EW7,EW6',
+                shuttle: 'EW21|CC22,EW23,EW24|NS1,EW27;NS9,NS13,NS16,NS17|CC15;EW8|CC9,EW5,EW2;NS1|EW24,NS4|BP1'),
+          ]),
+          {'EWL'}).single;
+      expect(mrtAffected(s, st, const {'EW21': 'Buona Vista', 'EW27': 'Boon Lay'}).last,
+          'Free shuttle in 4 areas: Buona Vista to Boon Lay; NS9 to NS17; EW8 to EW2; NS1 to NS4');
+    });
+
+    test('not back yet', () {
+      for (final t in [
+        'Train service resumes progressively.',
+        'Train service resumes with additional travelling time of 10 minutes.',
+        'No train service at Bishan. Train service resumes at Woodlands.',
+        'Free buses until train service resumes.',
+        'Train service will resume at 6 pm.',
+      ]) {
+        expect(isResumed(t), isFalse, reason: t);
+      }
+      expect(isResumed('Bus service 10 resumes its normal route.'), isTrue);
+    });
+  });
+
   group('bus diversions', () {
     List<BusNotice> read(List<String> m) => busNotices(trainNotice(m));
 

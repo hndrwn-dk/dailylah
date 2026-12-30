@@ -180,6 +180,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       taxiStandsProvider,
       busStopsProvider,
       busRoutesProvider,
+      busTimesProvider,
+      trainTimesProvider,
       mrtStationsProvider,
       bicycleRacksProvider,
       aroundProvider,

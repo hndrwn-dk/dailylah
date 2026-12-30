@@ -242,9 +242,12 @@ List<LineStatus> lineStatuses(Map<String, dynamic> apiBody, Set<String> lines, {
   final affected = <String, String>{};
   final segments = <String, List<MrtSegment>>{};
   if (value is Map && '${value['Status']}' == '2') {
+    // A line without a stretch whose trains run again, listed for its free buses while another line is down.
+    final back = linesWithoutStretch(apiBody).intersection(resumedLines(apiBody));
     for (final seg in (value['AffectedSegments'] as List? ?? const [])) {
       final m = seg as Map;
       final line = lineFromLta('${m['Line']}');
+      if (back.contains(line)) continue;
       (segments[line] ??= []).add(MrtSegment.fromLta(m));
       final parts = [
         if ((m['Stations'] ?? '').toString().isNotEmpty) s.mrtStations('${m['Stations']}'),
@@ -257,10 +260,11 @@ List<LineStatus> lineStatuses(Map<String, dynamic> apiBody, Set<String> lines, {
     // Disruption without segment detail: the lines its message names, or else all chosen lines, as possibly affected.
     final messages = [for (final m in serviceMessages(apiBody)) if (!isBusNotice(m.text)) m];
     if (messages.isNotEmpty && affected.isEmpty) {
-      final (lines: named, :body) = messageLines(messages.last.text);
-      for (final l in named.isEmpty ? lines : named) {
-        affected[l] = body;
-      }
+      final named = linesInLastMessage(messages);
+      final (lines: last, :body) = messageLines(messages.last.text);
+      // It names lines and says all of them are back: nothing is down.
+      final back = named.isEmpty && last.isNotEmpty && isResumed(body);
+      if (!back) affected.addAll(named.isNotEmpty ? named : {for (final l in lines) l: body});
     }
   }
   final sorted = lines.toList()..sort();
@@ -296,7 +300,15 @@ List<String> mrtAffected(S s, LineStatus st, Map<String, String> names) {
           ? s.freeBusesThere
           : s.freeBusesAt(s.nameList(named(seg.freeBus))));
     }
-    if (seg.shuttle.isNotEmpty) out.add(s.freeShuttleAt(s.nameList(named(seg.shuttle))));
+    if (seg.shuttleAreas.isNotEmpty) {
+      // One long list of stations says little: each area by its ends.
+      out.add(s.freeShuttleAreas([
+        for (final a in seg.shuttleAreas)
+          if (named(a) case final n) n.length == 1 ? n.single : s.mrtFromTo(n.first, n.last),
+      ]));
+    } else if (seg.shuttle.isNotEmpty) {
+      out.add(s.freeShuttleAt(s.nameList(named(seg.shuttle))));
+    }
   }
   if (out.isEmpty && st.detail?.isNotEmpty == true) return [st.detail!];
   return out.toSet().toList();

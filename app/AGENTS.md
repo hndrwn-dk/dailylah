@@ -246,9 +246,18 @@ feature, screen, provider or rule moves, appears or goes away.
   and on By MRT (`MrtDelayBox`, `MrtStatusPill.slow`), for the service day it was posted. `busNotices` / `busNoticesFor`:
   diversions, matched to the services of the stop's routes (a bus that skips the stop has no arrivals there), said by
   `BusNotices` (`ui/bus_notice.dart`) under a trip's board and Nearby's boards, with `BusNoticeSheet` for the whole
-  message. A message that says "resumed" ends the earlier one. A line or bus that cannot be told from the text is not
+  message. A message that says "resumed" or "resumes" ends the earlier one (`isResumed`); one message about several lines
+  is split into a part per line (`serviceMessages`); a line listed without a stretch runs again and only keeps its free
+  buses (`linesWithoutStretch`). A line or bus that cannot be told from the text is not
   shown. No alert goes out for either: only disruptions (`lineStatuses`) notify. Where a disruption is: `mrtAffected`
   (station names, free buses, shuttle); it says "Affected", never "no trains", because status 2 is also a major delay.
+- Last and first bus and train (`lib/last_ride.dart`, pure Dart; bundles `bus_times` and `train_times`, no API call):
+  minutes count from the day of service, which runs until 4 am (`serviceClock`). `busNightWay` (direct buses of the trip's
+  stops) and `trainNightWay` (`TrainTimes.ends`: the last train that still makes every change) feed `nightState`:
+  `LastRideCard` (`ui/last_ride.dart`) on the trip home from 10 pm, "have gone" with the first ones and Taxi instead after
+  them, and "First bus and train" on any trip before service starts. Also "Last bus" on a trip's board row and a line and
+  the closed pill on By MRT. A time that is not known is never guessed: a day the timetable does not list, a disrupted
+  line or a bus without times leaves that way out, and then the card speaks only of the other one.
 - Lifts under maintenance at MRT stations (LTA `v2/FacilitiesMaintenance` through `/v1/lifts`: the whole list, asked
   with no station, so nothing about the trip is sent; `liftsBodyProvider` cached 1 h, `liftsProvider` null while not
   known, `parseLifts`, `LiftNotice`). `liftsAt` matches station codes and says a lift once at an interchange. Shown as

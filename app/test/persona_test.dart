@@ -23,6 +23,7 @@ import 'package:dailylah/providers.dart';
 import 'package:dailylah/trip_nav.dart';
 import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
+import 'package:dailylah/ui/last_ride.dart';
 import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/setup.dart';
@@ -495,11 +496,11 @@ void main() {
 
   /// Opens the app afresh at [now], as on the next look at the phone, [at] a position.
   Future<ProviderContainer> open(WidgetTester tester, Favorites fav, DateTime now,
-      {({double lat, double lng})? at}) async {
+      {({double lat, double lng})? at, bool nightTimes = false, FakeApi? api}) async {
     await applyCondition(tester, _normal);
     if (at != null) GeolocatorPlatform.instance = FakeGeolocator(_normal.location, at: at);
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(appUnder(_normal, fav, now));
+    await tester.pumpWidget(appUnder(_normal, fav, now, api: api, bundles: nightTimes ? NightBundles() : null));
     await settle(tester);
     return containerOf(tester);
   }
@@ -549,6 +550,30 @@ void main() {
       await open(tester, night, DateTime(2026, 10, 24, 15), at: atHome);
       expect(find.byType(TripSection), findsNothing);
       expect(find.text(_s.dayPlanRow(_s.dayPlanDayOff)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Late shift: the last way home; early shift: the first bus and train', (tester) async {
+      Favorites shift(int go, int back) => night.copyWith(places: {
+            ...night.places,
+            PlaceKind.work: night.places[PlaceKind.work]!.copyWith(go: TimeOfDayHM(go, 0), back: TimeOfDayHM(back, 0)),
+          });
+      Future<LastRideCard> card(Favorites fav, DateTime now, {required ({double lat, double lng}) at, FakeApi? api}) async {
+        await open(tester, fav, now, nightTimes: true, api: api, at: at);
+        await tester.scrollUntilVisible(find.byType(LastRideCard), 200, scrollable: find.byType(Scrollable).first);
+        return tester.widget<LastRideCard>(find.byType(LastRideCard));
+      }
+
+      final late = await card(shift(14, 23), DateTime(2026, 10, 20, 23, 5), at: atWork);
+      expect(tripOf(tester), toHome);
+      expect(find.text(_s.lastWayHomeTonight), findsOneWidget);
+      expect(late.bus!.last!.at, DateTime(2026, 10, 20, 23, 52));
+      // From home at 4:40 am: nothing runs yet.
+      final early = await card(shift(5, 13), DateTime(2026, 10, 21, 4, 40), at: atHome, api: NoBusesApi());
+      expect(tripOf(tester), toWork);
+      expect(find.text(_s.firstRides(bus: true, train: true)), findsOneWidget);
+      expect(early.bus!.next!.at, DateTime(2026, 10, 21, 5, 35));
+      expect(early.train!.next!.at, DateTime(2026, 10, 21, 5, 33));
       expect(tester.takeException(), isNull);
     });
 

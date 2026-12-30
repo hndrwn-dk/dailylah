@@ -25,6 +25,7 @@ import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/mrt_ride.dart';
 import 'package:dailylah/ui/home.dart';
+import 'package:dailylah/ui/last_ride.dart';
 import 'package:dailylah/ui/nearby.dart';
 import 'package:dailylah/ui/theme.dart';
 import 'package:dailylah/ui/today.dart';
@@ -276,11 +277,6 @@ Future<void> _scrollTo(WidgetTester tester, Finder target, {required Type page})
 Object? _bundle(String name) => jsonDecode(File('../web/data/$name.json').readAsStringSync());
 
 /// No bus is listed at any stop.
-class _NoTimesApi extends FakeApi {
-  @override
-  Future<Map<String, dynamic>> busArrival(String stopCode) async => {'data': {'Services': []}};
-}
-
 void main() {
   testWidgets('The weekend card on Today is one card with its heading and See all inside', (tester) async {
     await applyCondition(tester, _normal);
@@ -1726,10 +1722,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('The last way home', () {
+    Future<void> open(WidgetTester tester, DateTime now, {FakeApi? api, BundleRepository? bundles, Favorites fav = householdFavorites}) async {
+      await applyCondition(tester, _normal);
+      // At the office: at home there is no trip home to show.
+      final work = fav.places[PlaceKind.work]!;
+      GeolocatorPlatform.instance = FakeGeolocator(_normal.location, at: (lat: work.lat, lng: work.lng));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(appUnder(_normal, fav, now, api: api, bundles: bundles ?? NightBundles()));
+      await settle(tester);
+    }
+
+    Future<void> to(WidgetTester tester, Finder f) async {
+      await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+      await Scrollable.ensureVisible(tester.element(f), alignment: 0.5);
+      await tester.pump();
+    }
+
+    Finder inCard(Finder f) => find.descendant(of: find.byType(LastRideCard), matching: f);
+
+    testWidgets('is on the trip home from 10 pm, with when to leave, and on the board and the MRT card', (tester) async {
+      await open(tester, DateTime(2026, 10, 20, 21, 30));
+      expect(find.byType(LastRideCard), findsNothing);
+      await open(tester, DateTime(2026, 10, 20, 22, 50));
+      await to(tester, find.text(_s.lastWayHomeTonight));
+      expect(inCard(find.text('11:52 PM')), findsOneWidget);
+      expect(inCard(find.text(_s.leaveByFrom('11:46 PM', 'Fullerton Sq'))), findsOneWidget);
+      expect(inCard(find.text('11:38 PM')), findsOneWidget);
+      expect(inCard(find.text(_s.leaveByFrom('11:33 PM', 'Raffles Place'))), findsOneWidget);
+      expect(inCard(find.text(_s.taxiInstead)), findsNothing);
+      await to(tester, find.textContaining(_s.lastBusAt('11:52 PM')));
+      await to(tester, find.text(_s.lastTrainFrom('Raffles Place', '11:38 PM')));
+      // The train has left, the bus not yet.
+      await open(tester, DateTime(2026, 10, 20, 23, 50));
+      await to(tester, find.text(_s.lastWayHomeTonight));
+      expect(inCard(find.text(_s.lastRideGone('Raffles Place'))), findsOneWidget);
+      expect(inCard(find.text(_s.lastRideIn(2, 'Fullerton Sq'))), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('after the last ones: when the first ones start, and a taxi', (tester) async {
+      await open(tester, DateTime(2026, 10, 20, 23, 56), api: NoBusesApi());
+      await to(tester, find.text(_s.lastRidesGone(bus: true, train: true)));
+      expect(inCard(find.text(_s.firstBusAt('5:30 AM'))), findsOneWidget);
+      expect(inCard(find.text(_s.firstTrainAt('5:41 AM'))), findsOneWidget);
+      await tester.tap(inCard(find.text(_s.taxiInstead)));
+      await settle(tester);
+      expect(find.byType(TaxiSheet), findsOneWidget);
+      Navigator.of(tester.element(find.byType(TaxiSheet))).pop();
+      await settle(tester);
+      await to(tester, find.text(_s.lastBusLeft('11:52 PM')));
+      await to(tester, find.text(_s.lastTrainLeft('Raffles Place', '11:38 PM')));
+      expect(find.text(_s.mrtResting), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a late last bus still on the board has not gone', (tester) async {
+      await open(tester, DateTime(2026, 10, 20, 23, 56));
+      await to(tester, find.text(_s.lastWayHomeTonight));
+      expect(inCard(find.text(_s.lastRideLate('Fullerton Sq'))), findsOneWidget);
+    });
+
+    testWidgets('without train times it speaks of the bus only; without any times there is no card', (tester) async {
+      await open(tester, DateTime(2026, 10, 20, 23, 56), api: NoBusesApi(), bundles: NightBundles(trains: false));
+      await to(tester, find.text(_s.lastRidesGone(bus: true, train: false)));
+      expect(find.text(_s.firstTrainAt('5:41 AM')), findsNothing);
+      expect(find.text(_s.mrtRunning), findsWidgets);
+      await open(tester, DateTime(2026, 10, 20, 22, 50), bundles: FileBundles());
+      expect(find.byType(LastRideCard), findsNothing);
+    });
+
+    testWidgets('a disrupted line has no last train on the card', (tester) async {
+      await open(tester, DateTime(2026, 10, 20, 22, 50), api: FakeApi(disruptedLine: 'EWL'));
+      await to(tester, find.text(_s.lastWayHomeTonight));
+      expect(inCard(find.text('11:52 PM')), findsOneWidget);
+      expect(inCard(find.text('11:38 PM')), findsNothing);
+    });
+  });
+
   group('A diverted bus', () {
     Future<void> open(WidgetTester tester, String message, {bool noTimes = false}) async {
       await applyCondition(tester, _normal);
-      final api = (noTimes ? _NoTimesApi() : FakeApi())..trainBody = trainNotice([message]);
+      final api = (noTimes ? NoBusesApi() : FakeApi())..trainBody = trainNotice([message]);
       await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning, api: api));
       await settle(tester);
     }

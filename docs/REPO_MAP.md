@@ -5,7 +5,7 @@ after adding, moving, renaming or removing a file, a public class or function, a
 or an endpoint. CI (`docs` workflow) fails when this file is out of date. What each
 feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 
-## App: `app/lib` (48 files)
+## App: `app/lib` (50 files)
 
 ### `lib/api.dart`
 - Types: `DailyLahApi`, `OneMapApi`, `PlacesApi`, `BundleRepository`, `BusStopRepository`, `MapsLinks`
@@ -30,6 +30,10 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 - Types: `AirLevel (enum)`, `OrderInReason (enum)`, `ParkTime (enum)`, `TripAdvice (enum)`, `S`
 - Functions: `noOrphan`
 
+### `lib/last_ride.dart`
+- Types: `RideEnds`, `BusTimes`, `TrainRun (typedef)`, `TrainTimes`, `NightRide (typedef)`, `NightWay`, `NightState (enum)`
+- Functions: `lastRideSoon`, `busNightWay`, `trainNightWay`, `nightState`
+
 ### `lib/logic.dart`
 - Types: `AreaForecast`, `LiveGap (enum)`, `LiveAge (typedef)`, `WakeEvent (enum)`, `LineStatus`, `CardKind (enum)`, `DayEnds (typedef)`, `Visit (typedef)`, `WayMinutes (typedef)`, `TripEnd (typedef)`, `DueTrip (typedef)`, `BlockScore`, `ShareChoice`, `ShareImport`, `AlertKind (enum)`, `TodayAlert`, `AirQuality`, `BusRoutes`, `DirectRide`, `BusStrip`, `ParkingLot`, `ExtraSpot`, `TripExtras`, `NavTool (enum)`, `StepAction (enum)`, `TripStops`, `StopChoice`, `LegLive`, `MrtPlan`, `MrtRide`, `ToiletStop`, `FeederBus`, `MrtChoice`, `CrowdSlot (typedef)`, `LiftNotice`, `MrtRideLeg (typedef)`, `FoodKind (enum)`, `LunchPick`, `LeaveBy`, `StopPlan (typedef)`, `TripLeave (typedef)`, `TodayTripSlot (enum)`, `BusWatchEvent (enum)`, `BusTrack`, `BusWatchResult (typedef)`, `TripBoardRow (typedef)`, `EarlyTip (typedef)`, `HistoryKind (enum)`, `HistoryEntry`, `HistoryPeriod (enum)`, `ExportRange (enum)`, `HistorySummary`, `SpendBar`, `SpendInsight`, `MealNudge`, `Holiday`, `SchoolHoliday`, `DaysOff`, `SharedPlace`, `WtlMode (enum)`, `WtlChoice`, `WtlGroup (enum)`, `WtlReason (enum)`, `WtlRow`, `WtlLineKey (enum)`, `WtlCellKind (enum)`, `WtlCell`, `WtlLine`, `TownRent (typedef)`, `WtlSort (enum)`
 - Functions: `distanceMeters`, `nearestStops`, `searchStops`, `forecastNear`, `isRainyForecast`, `liveStaleSince`, `withLiveGap`, `fetchedAt`, `liveAge`, `oldestLiveAge`, `wakeEvent`, `parseBusArrival`, `lineStatuses`, `mrtAffected`, `highCrowdShare`, `shiftOn`, `shiftOf`, `nextShift`, `isOvernight`, `shiftDay`, `restsAfterShift`, `hasNightShift`, `commutePlace`, `planOn`, `pickedOn`, `planDay`, `todayPlan`, `withoutStalePlan`, `workingFromHome`, `dayStops`, `dayPlace`, `dayEnds`, `visitsOf`, `visitsToday`, `leavesLater`, `liveFrom`, `visitDue`, `noteFromPlace`, `cardFor`, `todayBackToTop`, `isCommuteDay`, `watchedLines`, `planChipKeys`, `extrasForToday`, `originFor`, `destinationFor`, `savedPlaceAt`, `restingAt`, `restingPlace`, `homeFromHere`, `arrivalLogMinutes`, `tripEndNote`, `atTripEnd`, `arrivalUsualMinutes`, `isQuietHour`, `isMrtQuietHour`, `nearestTime`, `dueTrip`, `inRainWindow`, `dayKey`, `dateOnly`, `shortDate`, `sgd`, `monthLabel`, `taxisWithin`, `heatStressNear`, `isHighHeat`, `lightningNear`, `preferIndoor`, `nextPrayerIndex`, `scoreBlock`, `searchBlocks`, `encodeShareCode`, `readShareCode`, `shareConflicts`, `applyShare`, `decodeShareCode`, `todayAlerts`, `parseOneMap`, `looksLikeAddress`, `parsePlaces`, `blockForAddress`, `isPostalCode`, `uvIndex`, `psiLevel`, `pm25Level`, `airNear`, `taxiEase`, `taxisAround`, `compass8`, `peakOnlyService`, `servicesAt`, `directRides`, `busWhere`, `busPick`, `busStrip`, `tripRides`, `usableStops`, `destinationStops`, `parseParking`, `extrasCoord`, `parseTripExtras`, `localTripExtras`, `distanceToSegment`, `stepAfter`, `remainingMinutes`, `nextRideIndex`, `mrtRunEnd`, `navGetOffDue`, `navRideOver`, `stepAction`, `stepLabel`, `choiceMinutes`, `stopChoices`, `tripStops`, `fixGoodEnough`, `withoutWebAddress`, `shortPlaceName`, `routeMetres`, `walkIsDefault`, `defaultTripMode`, `plannedModeKey`, `tripModes`, `modeMinutes`, `busDoorToDoor`, `legLive`, `busNotFaster`, `lineOfCode`, `mrtPlan`, `mrtTracks`, `mrtPlanBetween`, `mrtLeg`, `mrtRide`, `toiletRank`, `toiletsAheadBus`, `toiletsAheadMrt`, `busHopMinutes`, `routeMinutes`, `stationOnLine`, `feederBus`, `mrtDoorMinutes`, `usualMrtChoice`, `lineMrtChoice`, `pickedMrtChoice`, `mrtChoices`, `stationCrowd`, `crowdAhead`, `parseLifts`, `liftsAt`, `liftStations`, `rideMinutesTo`, `rideIndexAt`, `rideEta`, `rideFixIndex`, `mrtRideLegs`, `rideLineAt`, `rideAlertDue`, `homeBlock`, `projectEnded`, `distanceToProject`, `upgradingAtHome`, `foodKindOf`, `titleCase`, `privateProjectFor`, `lunchPick`, `alertsOn`, `alertOn`, `withAlerts`, `withAlertsOff`, `underAlertLimit`, `lunchPlace`, `placeShortName`, `dayRouteKey`, `inLunchWindow`, `lunchCardDue`, `orderInReason`, `isParkNight`, `parkTime`, `transitResting`, `mrtPlanLines`, `walkMinutesTo`, `leaveBy`, `stopPlan`, `tripLeave`, `todayTripSlot`, `plannerPlace`, `busWatchStep`, `tripBoard`, `inLeaveWindow`, `stopBefore`, `wakeRadius`, `tripRouteKey`, `placeTitle`, `mrtRouteKey`, `alreadyLeft`, `tripMinutes`, `mealPlaceId`, `halalPlaceId`, `mealTimeOn`, `mealOnDay`, `mealFirstDay`, `addMeal`, `mealPriceToOffer`, `parseMealCents`, `lastMealPrice`, `parkMinutes`, `adultCardFare`, `cardFare`, `tripFareEstimate`, `earlyFare`, `stepsEarlyFare`, `earlyFareTip`, `hdbParkingCost`, `parkingEstimate`, `historyOfKinds`, `parseCents`, `historySince`, `historyEntries`, `exportEntries`, `csvField`, `historyCsv`, `historySummary`, `historySpendBars`, `historySpendInsight`, `historyPreviousCents`, `mealNudge`, `parkReminderDue`, `weeklyDigest`, `inDigestWindow`, `tripAdvice`, `clockLabel`, `sinceLabel`, `servicesToPlaces`, `schoolHolidayOn`, `isSchoolDay`, `extrasDueNow`, `shortAddress`, `daysToWeekendEnd`, `whatsNewDue`, `evPlugMatches`, `evLiveFor`, `shortForecast`, `weatherKind`, `widgetTrip`, `widgetData`, `tabForWidgetUri`, `nearbySectionForUri`, `mapsLinkIn`, `isMapsLinkHost`, `parseSharedPlace`, `mapsLinkPlace`, `wtlFlatTypes`, `wtlBudgetLimit`, `wtlChecked`, `wtlChangeMode`, `wtlAnchorPlace`, `wtlRank`, `wtlCompareIds`, `wtlToggleCompare`, `wtlTownFor`, `townRents`, `wtlSorted`, `wtlBlockLines`, `withRecentBlock`, `compareCandidates`, `crowdLevel`, `rainNote`, `hazeNote`, `leaveNote`, `visitNote`, `homeNote`, `mrtNote`, `wakeNote`, `hawkerNote`, `lunchNote`, `heatNote`, `digestNote`, `parkNote`, `dengueNote`, `lightningNote`, `homesNote`, `holidayRichNote`, `rideNextNote`, `rideDisruptedNote`, `wakeWatchNote`, `betterWayNote`, `liftNote`, `busWatchNote`, `busNearNote`, `busArrivingNote`, `rideWatchNote`, `sampleNotes`
@@ -48,12 +52,12 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 
 ### `lib/notices.dart`
 - Types: `ServiceMessage`, `MrtDelay`, `BusNotice`, `BusNoticeEffect (enum)`, `MrtSegment`
-- Functions: `lineFromLta`, `withoutStamp`, `isResumed`, `isBusNotice`, `serviceMessages`, `mrtDelays`, `busNotices`, `stationNames`, `isRun`
+- Functions: `lineFromLta`, `withoutStamp`, `isResumed`, `isBusNotice`, `serviceMessages`, `linesWithoutStretch`, `resumedLines`, `linesInLastMessage`, `mrtDelays`, `busNotices`, `stationNames`, `isRun`
 
 ### `lib/providers.dart`
 - Types: `FavoritesNotifier`, `HabitsNotifier`, `ExtrasQuery (typedef)`
 - Functions: `noRetry`, `wayMinutesWith`, `openWayIndex`, `nowOf`, `liveGapOf`, `asyncLiveAge`
-- Providers: 98 (listed below)
+- Providers: 100 (listed below)
 
 ### `lib/share_intake.dart`
 - Functions: `sharedPlaces`
@@ -111,6 +115,9 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 
 ### `lib/ui/keyboard.dart`
 - Types: `KeyboardNavigatorObserver`, `KeyboardRepaint`
+
+### `lib/ui/last_ride.dart`
+- Types: `LastRideCard`
 
 ### `lib/ui/live_age.dart`
 - Types: `LiveAgeLine`, `LotsAgeLine`
@@ -186,7 +193,7 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 - Types: `WalkStart (typedef)`, `WalkTurn (enum)`, `WalkStep`, `WalkRoute`
 - Functions: `walkFromStop`, `walkFromStation`, `walkFromNode`, `walkGuideFor`, `parseWalk`, `walkSteps`, `bearingTo`, `walkCourse`
 
-## Riverpod providers (109)
+## Riverpod providers (111)
 
 | Provider | Kind | File |
 | --- | --- | --- |
@@ -221,6 +228,8 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 | `rentProvider` | `FutureProvider` | `lib/providers.dart` |
 | `whereToLiveProvider` | `FutureProvider` | `lib/providers.dart` |
 | `busRoutesProvider` | `FutureProvider` | `lib/providers.dart` |
+| `busTimesProvider` | `FutureProvider` | `lib/providers.dart` |
+| `trainTimesProvider` | `FutureProvider` | `lib/providers.dart` |
 | `transitNetProvider` | `FutureProvider` | `lib/providers.dart` |
 | `transitOptionsProvider` | `Provider.autoDispose.family` | `lib/providers.dart` |
 | `tripWaysProvider` | `Provider.autoDispose.family` | `lib/providers.dart` |

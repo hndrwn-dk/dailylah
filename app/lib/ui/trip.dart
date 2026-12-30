@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../data.dart';
 import '../l10n.dart';
+import '../last_ride.dart';
 import '../logic.dart';
 import '../models.dart';
 import '../notices.dart';
@@ -25,6 +26,7 @@ import 'wake.dart';
 import 'bus_notice.dart';
 import 'bus_sheet.dart';
 import 'ev.dart';
+import 'last_ride.dart';
 import 'mrt_ride.dart';
 import '../mrt_ride.dart';
 import '../bus_watch.dart';
@@ -647,10 +649,12 @@ class _TransitBlock extends ConsumerWidget {
     // For a rider who needs lifts: the stations with a lift out on the MRT way By MRT shows.
     final out = ref.watch(liftStationsProvider);
     final picked = ref.watch(favoritesProvider.select((f) => f.mrtLines[mrtRouteKey(s, from, to)]));
+    final choice = straight < walkInsteadMetres
+        ? null
+        : pickedMrtChoice(stations, from, to, picked, routes: routes, stops: all);
     final liftsOut = out.isEmpty || straight < walkInsteadMetres
         ? const <String>[]
-        : liftsInTheWay(pickedMrtChoice(stations, from, to, picked, routes: routes, stops: all)?.plan,
-            ref.watch(transitOptionsProvider(ends)), out);
+        : liftsInTheWay(choice?.plan, ref.watch(transitOptionsProvider(ends)), out);
     final wayAround = anyDirect || options.any((o) => stationsUsed(o, out).isEmpty)
         ? true
         : ref.watch(transitNetProvider).hasValue
@@ -677,12 +681,45 @@ class _TransitBlock extends ConsumerWidget {
         if (_waitedBusCard(s, h, ref.watch(busStopsByCodeProvider)) case final card?) card,
       ]);
     }
+    // The last bus and train of the night, or the first ones after it.
+    final at = leavesAt ?? ref.watch(clockProvider).value ?? DateTime.now();
+    Widget? night;
+    if (straight >= walkInsteadMetres) {
+      final direct = [
+        for (final st in trip.stops)
+          if (tripRides(routes, st, to, destStops) case final r when r.isNotEmpty)
+            (
+              stop: st,
+              walk: walkMinutesTo(distanceMeters(from.lat, from.lng, st.lat, st.lng)),
+              services: {for (final e in r.entries) e.key: e.value.routeKey},
+            ),
+      ];
+      final bus = busNightWay(
+          ref.watch(busTimesProvider).value ?? BusTimes.empty, direct, at, ref.watch(daysOffProvider),
+          // The last bus can be late: while one is on the board, nothing has gone.
+          coming: leavesAt == null &&
+              direct.any((d) => (ref.watch(busArrivalProvider(d.stop.code)).value ?? const <BusEta>[])
+                  .any((e) => d.services.containsKey(e.service))));
+      // Not on a disrupted line, nor after a bus to the station: when to leave for it is not known then.
+      final train = bad.lines.isNotEmpty || choice == null || choice.feeder != null
+          ? null
+          : trainNightWay(ref.watch(trainTimesProvider).value ?? TrainTimes.empty, choice, at);
+      final state = nightState(at,
+          bus: bus,
+          train: train,
+          home: to.kind == PlaceKind.home,
+          complete: (direct.isEmpty || bus != null) && (choice == null || train != null));
+      if (state != null) {
+        night = LastRideCard(state: state, from: from, now: at, bus: bus, train: train, planned: leavesAt != null);
+      }
+    }
     // With direct buses on their own cards, a "way" of one bus and no change only repeats them.
     final otherWays = anyDirect ? [for (final o in options) if (o.changes > 0) o] : options;
 
     return CardColumns(
       children: [
         if (lead != null) lead!,
+        if (night != null) night,
         if (straight < walkInsteadMetres) _WalkCard(to: to, straight: straight),
         // No direct bus anywhere near: the train is the real answer, so show it first.
         // Within walking distance the train is never the better answer.
@@ -1141,14 +1178,27 @@ class _MrtOption extends ConsumerWidget {
         ? const <String>[]
         : [for (final l in lineStatuses(alerts, lines)) if (l.disrupted) l.line];
     final now = ref.watch(clockProvider).value ?? DateTime.now();
-    final resting = transitResting(leavesAt ?? now);
+    // The trains of this way by the timetable; without it, closed at the usual hours.
+    final wayRide = choice?.ride ?? mrtRide(stations, plan);
+    final at = leavesAt ?? now;
+    final ends = wayRide == null ? null : (ref.watch(trainTimesProvider).value ?? TrainTimes.empty).ends(wayRide, at);
+    final resting = ends == null ? transitResting(at) : !ends.running(at);
+    final nightLine = ends == null
+        ? null
+        : ends.gone(at)
+            ? s.lastTrainLeft(plan.board.name, s.clock12(ends.last!))
+            : resting
+                ? (ends.next == null ? null : s.firstTrainFrom(plan.board.name, s.clock12(ends.next!)))
+                : lastRideSoon(ends.last!, at)
+                    ? s.lastTrainFrom(plan.board.name, s.clock12(ends.last!))
+                    : null;
     // What leaving early still saves, until it is too late or the trip has started.
     final tip = feeder != null || leavesAt != null || ref.watch(habitsProvider.select((h) => h.tripStart != null))
         ? null
         : earlyFareTip(plan.board.codes, walkMinutesTo(plan.walkToBoard), now, ref.watch(daysOffProvider));
     final lifts = ref.watch(liftsProvider) ?? const <LiftNotice>[];
     List<String> liftsOut(MrtStation st) => [for (final l in liftsAt(lifts, st.codes)) s.liftOut(l.where)];
-    final ride = choice?.ride ?? mrtRide(stations, plan);
+    final ride = wayRide;
     final riding = ref.watch(rideProvider);
     // How busy the boarding station is now (LTA platform crowd, every 10 min).
     final boarding = mrtBoarding(plan, ride);
@@ -1254,11 +1304,11 @@ class _MrtOption extends ConsumerWidget {
                                 : s.mrtRunning,
                     bad: statuses.isNotEmpty,
                     slow: statuses.isEmpty && delays.isNotEmpty,
-                    old: age != null,
+                    old: age != null || resting,
                   ),
               ],
             ),
-            if (resting && statuses.isEmpty)
+            if (resting && statuses.isEmpty && nightLine == null)
               Padding(padding: const EdgeInsets.only(top: 6), child: Text(s.trainsResting, style: t.bodySmall)),
             for (final st in statuses) MrtDisruptionBox(status: st, s: s, names: ref.watch(stationNamesProvider)),
             for (final d in delays) MrtDelayBox(delay: d, s: s, now: now),
@@ -1301,6 +1351,18 @@ class _MrtOption extends ConsumerWidget {
                               before: tip.before.format()),
                           style: t.bodyMedium),
                     ),
+                  ],
+                ),
+              ),
+            if (nightLine != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.nights_stay_outlined, size: 20, color: DL.goText(context)),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(nightLine, style: t.bodyMedium)),
                   ],
                 ),
               ),
@@ -1853,6 +1915,14 @@ class TripBusCard extends ConsumerWidget {
     final all = ref.watch(busStopsProvider).value ?? const <BusStop>[];
     final names = {for (final x in all) x.code: x.name};
     final byCode = ref.watch(busStopsByCodeProvider);
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final times = ref.watch(busTimesProvider).value ?? BusTimes.empty;
+    final off = ref.watch(daysOffProvider);
+    // "Last bus 11:52 PM" under a bus, late in the evening.
+    String lastBus(DirectRide r) => switch (times.ends(r.routeKey, stop.code, now, off)?.last) {
+          final last? when lastRideSoon(last, now) => '\n${s.lastBusAt(s.clock12(last))}',
+          _ => '',
+        };
     String? live(BusEta e) => s.busLive(e, busWhere(e, stop.code, routes, byCode));
     final rides = routes.routes.isEmpty ? null : tripRides(routes, stop, to, destinationStops(to, all));
     // Diversions of the buses that go there, also when none is listed: a bus that skips this stop has no times here.
@@ -1918,7 +1988,15 @@ class TripBusCard extends ConsumerWidget {
                 data: (list) {
                   // Nothing at the stop (late at night, or a gap): say so, not "no direct bus".
                   if (list.isEmpty) {
-                    final note = EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now()) ? s.busesResting : s.noBusesNow);
+                    final way = rides == null
+                        ? null
+                        : busNightWay(times, [(stop: stop, walk: 0, services: {for (final e in rides.entries) e.key: e.value.routeKey})],
+                            now, off);
+                    final note = EmptyNote(switch (nightState(now, bus: way, home: true, complete: true)) {
+                      NightState.gone => s.lastBusLeft(s.clock12(way!.last!.at)),
+                      NightState.notYet => s.firstBusAt(s.clock12(way!.next!.at)),
+                      _ => transitResting(now) ? s.busesResting : s.noBusesNow,
+                    });
                     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [note, notices]);
                   }
                   if (rides == null) {
@@ -2045,7 +2123,7 @@ class TripBusCard extends ConsumerWidget {
                                 rides[r.eta.service]!.stops,
                                 rides[r.eta.service]!.km,
                                 names[rides[r.eta.service]!.alightAt] ?? rides[r.eta.service]!.alightAt,
-                              ),
+                              ) + lastBus(rides[r.eta.service]!),
                               onTap: () => showWhereBus(context,
                                   stop: stop,
                                   service: r.eta.service,

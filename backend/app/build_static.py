@@ -18,6 +18,8 @@ Writes (all compact JSON, keys documented in app/lib/data.dart):
     taxi_stands.json LTA taxi stands and stops
     ev.json          LTA EV charging locations with plugs, speed and price (live status via API)
     bus_routes.json  stop order per bus service and direction (for "buses that go home")
+    bus_times.json   first and last bus per service and stop (weekdays, Saturday, Sunday)
+    train_times.json the late and early trains of the next two weeks (first and last train)
     bicycle_racks.json LTA bicycle racks
     mrt_stations.json MRT/LRT stations with line codes (for the MRT part of a trip)
     emergency.json   AEDs, A&E hospitals, fire stations, CHAS clinics, CD shelters
@@ -42,7 +44,15 @@ from . import bundles as b
 from .config import get_settings
 from .events import build_events
 from .onemap import OneMap
-from .sources import Sources, compact_bus_stops, compact_ev_sites, compact_taxi_stands
+from .sources import (
+    Sources,
+    compact_bus_routes,
+    compact_bus_stops,
+    compact_bus_times,
+    compact_ev_sites,
+    compact_taxi_stands,
+)
+from .train_times import build_train_times
 from .ura import build_private
 
 log = logging.getLogger(__name__)
@@ -58,6 +68,7 @@ MIN_COUNTS = {
     "taxi_stands": 100,
     "ev": 200,
     "bus_routes": 300,
+    "bus_times": 10000,
     "bicycle_racks": 50,
     "hawkers": 80,
     "carparks": 1500,
@@ -77,7 +88,7 @@ def _count(obj) -> int:
     if isinstance(obj, list):
         return len(obj)
     if isinstance(obj, dict):
-        for k in ("clusters", "blocks", "towns", "days"):
+        for k in ("clusters", "blocks", "towns", "days", "runs"):
             if k in obj:
                 return len(obj[k])
         return sum(len(v) for v in obj.values() if isinstance(v, list))
@@ -134,12 +145,30 @@ async def build(
 
             await attempt("ev", ev())
 
+            route_rows: list[dict] = []
+
             async def bus_routes() -> dict:
-                return await Sources(settings, client).bus_routes()
+                route_rows.extend(await Sources(settings, client).bus_route_rows())
+                return compact_bus_routes(route_rows)
+
+            async def bus_times() -> dict:
+                return compact_bus_times(route_rows)
 
             await attempt("bus_routes", bus_routes())
+            await attempt("bus_times", bus_times())
             await attempt("bicycle_racks", b.build_racks(dg))
             await attempt("mrt_stations", b.build_mrt_stations(dg))
+
+            async def train_times() -> dict:
+                stations = results.get("mrt_stations")
+                if not isinstance(stations, list):
+                    stations = json.loads((out_dir / "mrt_stations.json").read_text())
+                gtfs = await Sources(settings, client).train_gtfs()
+                notes: dict = {}
+                report["train_times"] = notes
+                return build_train_times(gtfs, stations, today or date.today(), notes)
+
+            await attempt("train_times", train_times())
             await attempt("hawkers", b.build_hawkers(dg))
             await attempt("dengue", b.build_dengue(dg))
             await attempt("carparks", b.build_carparks(dg))
