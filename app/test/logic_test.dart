@@ -37,6 +37,35 @@ Map<String, dynamic> forecastBody() => {
     };
 
 void main() {
+  test('crowdChange: quieter only when it stays so, else busier, else nothing', () {
+    List<CrowdSlot> slots(String levels) => [
+          for (final (i, l) in levels.split('').indexed)
+            (start: DateTime(2026, 10, 20, 18).add(Duration(minutes: 30 * i)), level: l),
+        ];
+    ({bool quieter, DateTime from})? change(String levels) => crowdChange(slots(levels));
+    expect(change('mhhll'), (quieter: true, from: DateTime(2026, 10, 20, 19, 30)));
+    expect(change('hlhml'), (quieter: true, from: DateTime(2026, 10, 20, 19, 30))); // not the dip at 18:30
+    expect(change('lmhhh'), (quieter: false, from: DateTime(2026, 10, 20, 18, 30)));
+    expect(change('mmmmm'), isNull);
+    expect(change('llllh'), (quieter: false, from: DateTime(2026, 10, 20, 20)));
+    expect(change('h'), isNull);
+    expect(change(''), isNull);
+  });
+
+  test('crowdAhead survives answers it does not know', () {
+    final now = DateTime(2026, 10, 20, 18, 10);
+    for (final body in <Map<String, dynamic>?>[
+      null,
+      {},
+      {'data': []},
+      {'data': {'value': 'x'}},
+      {'data': {'value': [{'Stations': null}, 3]}},
+      {'data': {'value': [{'Stations': [{'Station': 'EW14', 'Interval': [{'Start': 'soon', 'CrowdLevel': 'l'}, 1]}]}]}},
+    ]) {
+      expect(crowdAhead(body, 'EW14', now), isEmpty, reason: '$body');
+    }
+  });
+
   test('forecastNear picks the closest area and detects rain', () {
     final t = forecastNear(forecastBody(), tampines.lat, tampines.lng)!;
     expect(t.area, 'Tampines');

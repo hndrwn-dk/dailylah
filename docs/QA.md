@@ -417,10 +417,12 @@ arrival times (its number now grows up to 130%), the load meter, the EV charger 
 
 ## Known PRD gaps (tests marked `skip`)
 
-Remove the `skip` when the gap is fixed (or change the PRD and delete the test).
-The PRD is the owner's product requirements document; it is kept outside this repository.
+None. A new one: a test marked `skip` and a line here; remove both when the gap is fixed (or change the
+PRD and delete the test). The PRD is the owner's product requirements document; it is kept outside this
+repository.
 
-- No "last updated" label on real-time data when offline. `screens_matrix_test.dart`
+Closed in 2.41.0: real-time data on Today says when it was last updated when offline
+(`screens_matrix_test.dart`, "live data on Today is labelled").
 
 Closed in 2.39.0, all tested in `background_rules_test.dart`: "Don't show this again" on alerts, MRT
 disruptions from 5 am, the daily limit, and heat stress on by default (the PRD changed: one switch with

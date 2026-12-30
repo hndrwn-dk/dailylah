@@ -13,6 +13,7 @@ import 'app_frame.dart' show isWide, kColumnGap;
 import 'bus_sheet.dart';
 import 'ev.dart';
 import 'home.dart' show NearGroup, NearItem;
+import 'live_age.dart';
 import 'place_sheet.dart';
 import 'today.dart' show TaxiSheet, foodApps, openApp;
 import 'theme.dart';
@@ -182,7 +183,7 @@ class _NearbyPageState extends ConsumerState<NearbyPage> {
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(carparkLiveProvider);
+          ref.invalidate(carparkBodyProvider);
           ref.invalidate(parkingLiveProvider);
           ref.invalidate(taxiProvider);
           ref.invalidate(rainfallProvider);
@@ -779,7 +780,7 @@ class _ParkSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
-    final lots = ref.watch(carparkLiveProvider).value ?? const <String, (int, int)>{};
+    final lots = ref.watch(carparkLiveProvider);
     final all = ref.watch(carparkInfoProvider).value ?? const [];
     final list = within(all, place.lat, place.lng, 800, latOf: (c) => c.lat, lngOf: (c) => c.lng, limit: 3);
     // In town there are few HDB car parks: use LTA's live list (malls, URA, HDB) as well.
@@ -831,6 +832,7 @@ class _ParkSection extends ConsumerWidget {
                   warn: lots[c.id]?.$2 == 0,
                   onTap: () => _showCarpark(context, s, c, d, lots[c.id]?.$2),
                 ),
+              if (list.isNotEmpty) const LotsAgeLine(padding: EdgeInsets.fromLTRB(14, 4, 14, 12)),
             ],
           ),
         ),
@@ -993,7 +995,8 @@ class _TaxiSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
-    final body = ref.watch(taxiProvider).value;
+    final taxis = ref.watch(taxiProvider);
+    final body = taxis.value;
     final pts = body == null ? const <(double, double)>[] : taxiPoints(body);
     final (_, n500, n1k) = taxiBands(pts, place.lat, place.lng);
     final stand = nearestPoints(ref.watch(taxiStandsProvider).value ?? const <EPoint>[], place.lat, place.lng,
@@ -1030,13 +1033,21 @@ class _TaxiSection extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(body == null ? s.taxisNearby : s.taxiEaseTitle(level), style: t.titleMedium),
+                        Text(
+                            body != null
+                                ? s.taxiEaseTitle(level)
+                                : taxis.hasError
+                                    ? s.noTaxiCount
+                                    : s.taxisNearby,
+                            style: t.titleMedium),
                         Text(
                           body == null
-                              ? '–'
+                              ? (taxis.hasError ? s.noTaxiCountHint : '–')
                               : s.taxiNearLine(n500, stand == null ? null : s.metres(stand.$2)),
                           style: t.bodySmall,
                         ),
+                        LiveAgeLine(asyncLiveAge(taxis, ref.watch(clockProvider).value ?? DateTime.now()),
+                            padding: const EdgeInsets.only(top: 2)),
                       ],
                     ),
                   ),
@@ -1488,7 +1499,7 @@ class _ParkingTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final fav = ref.watch(favoritesProvider);
-    final lots = ref.watch(carparkLiveProvider).value ?? const <String, (int, int)>{};
+    final lots = ref.watch(carparkLiveProvider);
     return _loadingOr(ref.watch(carparkInfoProvider), s, (all) {
       final list = within(all, lat, lng, 800, latOf: (c) => c.lat, lngOf: (c) => c.lng, limit: 20);
       final t = Theme.of(context).textTheme;
@@ -1507,6 +1518,7 @@ class _ParkingTab extends ConsumerWidget {
               ),
             ),
           Text(s.parkingHint, style: t.bodySmall),
+          const LotsAgeLine(),
           const SizedBox(height: 10),
           if (list.isEmpty) Panel(child: EmptyNote(all.isEmpty ? s.bundlesLoading : s.notAvailable)),
           for (final (c, d) in list)

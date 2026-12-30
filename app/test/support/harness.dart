@@ -16,6 +16,7 @@ import 'package:dailylah/models.dart';
 import 'package:dailylah/providers.dart';
 import 'package:dailylah/ui/app_frame.dart';
 import 'package:dailylah/ui/theme.dart';
+import 'package:dailylah/store.dart';
 import 'package:dailylah/ui/widgets.dart' show foodIcon;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -257,7 +258,11 @@ class FakeApi extends DailyLahApi {
   }
 
   @override
-  Future<Map<String, dynamic>> crowd(String line, {String kind = 'realtime'}) async => {'data': {}};
+  Future<Map<String, dynamic>> crowd(String line, {String kind = 'realtime'}) async =>
+      kind == 'forecast' ? crowdForecast : {'data': {}};
+
+  /// The answer of /v1/crowd/{line}?kind=forecast; see [crowdForecastFor].
+  Map<String, dynamic> crowdForecast = {'data': {}};
 
   @override
   Future<Map<String, dynamic>> agent(String regNo) async => {'data': {}};
@@ -276,6 +281,45 @@ class FakeApi extends DailyLahApi {
           },
         ],
       };
+}
+
+/// LTA's crowd forecast for [stations] on [day]: quiet, but for [levels] by half-hour ('19:30': 'h').
+Map<String, dynamic> crowdForecastFor(DateTime day, List<String> stations, Map<String, String> levels) {
+  String two(int n) => '$n'.padLeft(2, '0');
+  final date = '${day.year}-${two(day.month)}-${two(day.day)}';
+  return {
+    'fetched_at': 0,
+    'data': {
+      'value': [
+        {
+          'Date': '${date}T00:00:00+08:00',
+          'Stations': [
+            for (final st in stations)
+              {
+                'Station': st,
+                'Interval': [
+                  for (var i = 0; i < 48; i++)
+                    if ('${two(i ~/ 2)}:${i.isEven ? '00' : '30'}' case final time)
+                      {'Start': '${date}T$time:00+08:00', 'CrowdLevel': levels[time] ?? 'l'},
+                ],
+              },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/// Saves the forecast, train alerts and UV of [at] on the phone, as if the app had been open then.
+Future<void> seedLiveCache(DateTime at) async {
+  final api = FakeApi(), cache = LiveCache();
+  for (final (name, body) in [
+    ('forecast', await api.forecast()),
+    ('train-alerts', await api.trainAlerts()),
+    ('weather-uv', await api.weather('uv')),
+  ]) {
+    await cache.write(name, {...body, 'fetched_at': at.millisecondsSinceEpoch ~/ 1000});
+  }
 }
 
 /// No network at all: every call fails the way dio fails without a connection.
@@ -465,24 +509,24 @@ const sampleLiftsOut = [
 ];
 
 List<Override> overridesFor(Condition c, Favorites fav, DateTime now,
-        {String? disruptedLine, List<Map<String, String>> liftsOut = const []}) => [
+        {String? disruptedLine, List<Map<String, String>> liftsOut = const [], FakeApi? api}) => [
       toiletsProvider.overrideWith((ref) async => c.cachedBundles ? harnessToilets : const <Toilet>[]),
       initialFavoritesProvider.overrideWithValue(fav),
-      apiProvider.overrideWithValue(c.offline ? OfflineApi() : FakeApi(disruptedLine: disruptedLine, liftsOut: liftsOut)),
+      apiProvider.overrideWithValue(api ?? (c.offline ? OfflineApi() : FakeApi(disruptedLine: disruptedLine, liftsOut: liftsOut))),
       bundleRepoProvider.overrideWithValue(c.cachedBundles ? FileBundles() : NoBundles()),
       clockProvider.overrideWith((ref) => Stream.value(now)),
     ];
 
 /// The whole app (setup or tabs, depending on [fav.onboarded]).
 Widget appUnder(Condition c, Favorites fav, DateTime now,
-        {String? disruptedLine, List<Map<String, String>> liftsOut = const []}) => ProviderScope(retry: noRetry,
-      overrides: overridesFor(c, fav, now, disruptedLine: disruptedLine, liftsOut: liftsOut),
+        {String? disruptedLine, List<Map<String, String>> liftsOut = const [], FakeApi? api}) => ProviderScope(retry: noRetry,
+      overrides: overridesFor(c, fav, now, disruptedLine: disruptedLine, liftsOut: liftsOut, api: api),
       child: const DailyLahApp(),
     );
 
 /// A single page, themed like the app.
-Widget pageUnder(Condition c, Favorites fav, DateTime now, Widget page) => ProviderScope(retry: noRetry,
-      overrides: overridesFor(c, fav, now),
+Widget pageUnder(Condition c, Favorites fav, DateTime now, Widget page, {FakeApi? api}) => ProviderScope(retry: noRetry,
+      overrides: overridesFor(c, fav, now, api: api),
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),

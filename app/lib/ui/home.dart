@@ -8,6 +8,7 @@ import '../models.dart';
 import '../providers.dart';
 import 'ev.dart';
 import 'homes.dart';
+import 'live_age.dart';
 import 'place_sheet.dart';
 import 'setup.dart';
 import 'theme.dart';
@@ -1028,7 +1029,7 @@ class _Parking extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final carparks = ref.watch(carparkInfoProvider).value ?? const <Carpark>[];
-    final lots = ref.watch(carparkLiveProvider).value ?? const <String, (int, int)>{};
+    final lots = ref.watch(carparkLiveProvider);
     return CardColumns(
       children: [
         FullWidth(child: _Heading(s.parkingTitle, Icons.local_parking)),
@@ -1051,6 +1052,7 @@ class _Parking extends ConsumerWidget {
               ),
           ],
         ),
+        if (carparks.isNotEmpty) const LotsAgeLine(padding: EdgeInsets.fromLTRB(4, 0, 4, 12)),
         if (ref.watch(favoritesProvider.select((f) => f.drivesEv)))
           EvChargers(lat: home.lat, lng: home.lng, title: s.evChargersTitle, chevron: true),
       ],

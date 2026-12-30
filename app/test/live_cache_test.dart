@@ -74,6 +74,52 @@ void main() {
     expect((await settle(c)).hasError, isTrue);
   });
 
+  test('a saved answer says it could not be refreshed, does not blink at a retry, and is fresh again after', () async {
+    final saved = DateTime.now().subtract(const Duration(minutes: 7));
+    await LiveCache().write('forecast', {'data': {'cached': true}}, saved);
+    final api = SleepyApi();
+    final c = ProviderContainer(retry: noRetry, overrides: [apiProvider.overrideWithValue(api)]);
+    addTearDown(c.dispose);
+    final seen = <LiveAge?>[];
+    final sub = c.listen(forecastProvider, (_, v) {
+      if (v.value != null) seen.add(liveAge(v.value, DateTime.now()));
+    });
+    addTearDown(sub.close);
+
+    final age = liveAge((await settle(c)).value, DateTime.now())!;
+    expect(age.why, LiveGap.noAnswer);
+    expect(age.at.millisecondsSinceEpoch, saved.millisecondsSinceEpoch); // no fetched_at: when it was saved
+
+    seen.clear();
+    c.invalidate(forecastProvider);
+    await settle(c);
+    expect(seen, isNotEmpty);
+    expect(seen.map((a) => a?.why), everyElement(LiveGap.noAnswer));
+
+    api.up = true;
+    c.invalidate(forecastProvider);
+    expect(liveAge((await settle(c)).value, DateTime.now()), isNull);
+    // The mark is for the screen only: it is never saved.
+    expect((await LiveCache().read('forecast'))!.$1.keys, {'fetched_at', 'data'});
+  });
+
+  test('liveGapOf and the oldest of several readings', () {
+    DioException e(DioExceptionType t) => DioException(requestOptions: RequestOptions(), type: t);
+    expect(liveGapOf(e(DioExceptionType.connectionError)), LiveGap.noConnection);
+    expect(liveGapOf(e(DioExceptionType.badResponse)), LiveGap.noAnswer);
+    final a = (at: DateTime(2026, 1, 1, 7), why: LiveGap.waiting);
+    final b = (at: DateTime(2026, 1, 1, 6), why: LiveGap.noConnection);
+    expect(oldestLiveAge([null, a, b]), b);
+    expect(oldestLiveAge([null]), isNull);
+  });
+
+  test('UV and air read half an hour ago are not old; the forecast is', () {
+    final now = DateTime(2026, 10, 25, 7);
+    final body = {'fetched_at': now.subtract(const Duration(minutes: 31)).millisecondsSinceEpoch ~/ 1000};
+    expect(liveAge(body, now, after: readingsStaleAfter), isNull);
+    expect(liveAge(body, now)?.why, LiveGap.waiting);
+  });
+
   test('liveStaleSince', () {
     final now = DateTime(2026, 10, 25, 7);
     int unix(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;

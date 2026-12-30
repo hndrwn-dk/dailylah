@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'logic.dart' show withAlertsOff;
+import 'logic.dart' show LiveGap, withAlertsOff;
 import 'models.dart';
 
 /// Favourites live only on the device (SharedPreferences). Readable from the
@@ -114,6 +114,10 @@ class AlertLog {
 /// background check, so a morning open usually finds data from the last 15 minutes.
 class LiveCache {
   static const _prefix = 'live.v1.';
+
+  /// Endpoints whose last call failed, and why: their saved answer is marked from its first frame, so the
+  /// mark does not blink at every retry. In memory only.
+  final gaps = <String, LiveGap>{};
 
   /// The cached body and when it was saved, or null. [reload] picks up writes made by the
   /// background isolate since this isolate last read the preferences.

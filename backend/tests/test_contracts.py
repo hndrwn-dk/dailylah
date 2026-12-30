@@ -42,6 +42,7 @@ UPSTREAM = {
     "bus_arrival": (f"{LTA}/v3/BusArrival", None),
     "ev": (f"{LTA}/EVChargingPoints", None),
     "crowd": (f"{LTA}/PCDRealTime", None),
+    "crowd_forecast": (f"{LTA}/PCDForecast", None),
     "lifts": (f"{LTA}/v2/FacilitiesMaintenance", None),
     "carpark": ("https://api.data.gov.sg/v1/transport/carpark-availability", None),
     "taxi": (f"{LTA}/Taxi-Availability", None),

@@ -1149,11 +1149,11 @@ class _MrtOption extends ConsumerWidget {
     final ride = choice?.ride ?? mrtRide(stations, plan);
     final riding = ref.watch(rideProvider);
     // How busy the boarding station is now (LTA platform crowd, every 10 min).
-    final boardLine = ride != null ? rideLineAt(ride, 0) : (plan.line ?? lineOfCode(plan.board.codes.firstOrNull ?? ''));
-    final boardCode = [for (final c in plan.board.codes) if (lineOfCode(c) == boardLine) c].firstOrNull;
-    final crowd = boardLine == null || boardCode == null || resting || leavesAt != null
+    final boarding = mrtBoarding(plan, ride);
+    final crowd = boarding == null || resting || leavesAt != null
         ? null
-        : ref.watch(stationCrowdProvider(boardLine)).value?[boardCode];
+        : ref.watch(stationCrowdProvider(boarding.$1)).value?[boarding.$2];
+    final age = resting ? null : liveAge(alerts, now);
 
     final statuses = alerts == null ? const <LineStatus>[] : [for (final l in lineStatuses(alerts, lines)) if (l.disrupted) l];
     final minutes = mrtDoorMinutes(plan, ride, feeder);
@@ -1242,6 +1242,7 @@ class _MrtOption extends ConsumerWidget {
                             ? s.mrtResting
                             : s.mrtRunning,
                     bad: statuses.isNotEmpty,
+                    old: age != null,
                   ),
               ],
             ),

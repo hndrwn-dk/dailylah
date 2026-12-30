@@ -146,6 +146,14 @@ Future<void> _pickFareCard(WidgetTester tester, FareCard card, {required int bef
   expect(tester.takeException(), isNull);
 }
 
+/// The taxi count is down until [up] is set.
+class _NoTaxiCount extends FakeApi {
+  bool up = false;
+
+  @override
+  Future<Map<String, dynamic>> taxis() async => up ? super.taxis() : throw StateError('taxis down');
+}
+
 void main() {
   group('Office worker', () {
     testWidgets('Rain on the way to work: one card says it, and switching to Taxi changes its tip', (tester) async {
@@ -330,6 +338,47 @@ void main() {
       expect(trip.route, 'home>work');
       expect(trip.minutes, inInclusiveRange(10, 11));
       expect(arrived, findsNothing);
+    });
+  });
+
+  group('Office worker, no signal', () {
+    testWidgets('Underground: Today says how old it is; the taxi sheet asks again, then has its count', (tester) async {
+      await applyCondition(tester, _normal);
+      await seedLiveCache(DateTime(2026, 10, 20, 6, 48));
+      final api = _NoTaxiCount();
+      await tester.pumpWidget(appUnder(const Condition('offline', offline: true), householdFavorites, tuesdayMorning));
+      await settle(tester);
+      expect(find.text('No connection · updated 6:48 AM'), findsWidgets);
+
+      await tester.pumpWidget(KeyedSubtree(
+          key: UniqueKey(),
+          child: pageUnder(_normal, householdFavorites, tuesdayMorning,
+              Scaffold(body: TaxiSheet(origin: householdFavorites.places[PlaceKind.home]!)),
+              api: api)));
+      await settle(tester);
+      // No bar that never ends and no empty radar; the stand and the booking apps are there.
+      expect(find.text(_s.noTaxiCount), findsOneWidget);
+      expect(find.text(_s.noTaxiCountStand), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(TaxiRadar), findsNothing);
+      expect(find.text('Grab'), findsOneWidget);
+
+      api.up = true;
+      await tester.tap(find.text(_s.retryShort));
+      await settle(tester);
+      expect(find.text(_s.noTaxiCount), findsNothing);
+      expect(find.byType(TaxiEaseCard), findsOneWidget);
+    });
+
+    testWidgets('Saved car parks say when free lots cannot be loaded', (tester) async {
+      await applyCondition(tester, _normal);
+      final park = (await FileBundles().load('carparks') as List).first as Map;
+      await tester.pumpWidget(appUnder(const Condition('offline', offline: true),
+          householdFavorites.copyWith(carparks: {'${park['id']}'}), tuesdayMorning));
+      await settle(tester);
+      await tester.scrollUntilVisible(find.text(_s.lotsUnavailable), 300,
+          scrollable: find.byType(Scrollable).hitTestable().first);
+      expect(find.text(_s.parkingAt), findsOneWidget);
     });
   });
 

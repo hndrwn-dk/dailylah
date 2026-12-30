@@ -1,0 +1,124 @@
+{
+  "request": "/v1/crowd/EWL?kind=forecast",
+  "upstream": {
+    "value": [
+      {
+        "Date": "2026-11-05T00:00:00+08:00",
+        "Stations": [
+          {
+            "Station": "EW13",
+            "Interval": [
+              {
+                "Start": "2026-11-05T18:00:00+08:00",
+                "CrowdLevel": "m"
+              },
+              {
+                "Start": "2026-11-05T18:30:00+08:00",
+                "CrowdLevel": "h"
+              },
+              {
+                "Start": "2026-11-05T19:00:00+08:00",
+                "CrowdLevel": "l"
+              },
+              {
+                "Start": "2026-11-05T19:30:00+08:00",
+                "CrowdLevel": "l"
+              },
+              {
+                "Start": "2026-11-05T20:00:00+08:00",
+                "CrowdLevel": "NA"
+              }
+            ]
+          },
+          {
+            "Station": "EW14",
+            "Interval": [
+              {
+                "Start": "2026-11-05T18:00:00+08:00",
+                "CrowdLevel": "m"
+              },
+              {
+                "Start": "2026-11-05T18:30:00+08:00",
+                "CrowdLevel": "h"
+              },
+              {
+                "Start": "2026-11-05T19:00:00+08:00",
+                "CrowdLevel": "l"
+              },
+              {
+                "Start": "2026-11-05T19:30:00+08:00",
+                "CrowdLevel": "l"
+              },
+              {
+                "Start": "2026-11-05T20:00:00+08:00",
+                "CrowdLevel": "NA"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "response": {
+    "fetched_at": 1793850000,
+    "data": {
+      "value": [
+        {
+          "Date": "2026-11-05T00:00:00+08:00",
+          "Stations": [
+            {
+              "Station": "EW13",
+              "Interval": [
+                {
+                  "Start": "2026-11-05T18:00:00+08:00",
+                  "CrowdLevel": "m"
+                },
+                {
+                  "Start": "2026-11-05T18:30:00+08:00",
+                  "CrowdLevel": "h"
+                },
+                {
+                  "Start": "2026-11-05T19:00:00+08:00",
+                  "CrowdLevel": "l"
+                },
+                {
+                  "Start": "2026-11-05T19:30:00+08:00",
+                  "CrowdLevel": "l"
+                },
+                {
+                  "Start": "2026-11-05T20:00:00+08:00",
+                  "CrowdLevel": "NA"
+                }
+              ]
+            },
+            {
+              "Station": "EW14",
+              "Interval": [
+                {
+                  "Start": "2026-11-05T18:00:00+08:00",
+                  "CrowdLevel": "m"
+                },
+                {
+                  "Start": "2026-11-05T18:30:00+08:00",
+                  "CrowdLevel": "h"
+                },
+                {
+                  "Start": "2026-11-05T19:00:00+08:00",
+                  "CrowdLevel": "l"
+                },
+                {
+                  "Start": "2026-11-05T19:30:00+08:00",
+                  "CrowdLevel": "l"
+                },
+                {
+                  "Start": "2026-11-05T20:00:00+08:00",
+                  "CrowdLevel": "NA"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

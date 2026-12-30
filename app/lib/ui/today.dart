@@ -11,6 +11,7 @@ import '../models.dart';
 import '../providers.dart';
 import 'bus_sheet.dart';
 import 'day_plan.dart';
+import 'live_age.dart';
 import 'place_sheet.dart';
 import 'stop_picker.dart';
 import 'theme.dart';
@@ -224,7 +225,7 @@ class TodayPage extends ConsumerWidget {
       ref.invalidate(uvProvider);
       ref.invalidate(psiProvider);
       ref.invalidate(pm25Provider);
-      ref.invalidate(carparkLiveProvider);
+      ref.invalidate(carparkBodyProvider);
       ref.invalidate(taxiProvider);
       ref.invalidate(parkingLiveProvider);
       ref.invalidate(tripExtrasProvider);
@@ -351,7 +352,16 @@ class TodayPage extends ConsumerWidget {
       else if (wfh)
         const WfhCard(),
       if (resting == null && (!commute || (tripMode ?? TravelMode.transit) == TravelMode.transit))
-        _MrtCard(showCrowd: kind == CardKind.evening),
+        _MrtCard(
+          showCrowd: kind == CardKind.evening,
+          trip: leavesAt != null
+              ? null
+              : herePlace != null && home != null
+                  ? (herePlace, home)
+                  : origin != null && dest != null
+                      ? (origin, dest)
+                      : null,
+        ),
       if (!commute && fav.places[PlaceKind.home] != null) _WeekendCard(home: fav.places[PlaceKind.home]!),
       // One card like the others: on a wide window it fills the shorter column under the trip.
       if (planned == null) const PlanTripCard(),
@@ -513,7 +523,7 @@ class _HeroWeather extends ConsumerWidget {
         ],
       )),
       data: (json) {
-        final stale = liveStaleSince(json, ref.watch(clockProvider).value ?? DateTime.now());
+        final age = liveAge(json, ref.watch(clockProvider).value ?? DateTime.now());
         final here = forecastNear(json, origin.lat, origin.lng);
         final there = destPlace == null ? null : forecastNear(json, destPlace.lat, destPlace.lng);
         if (here == null) return withRainNow(Text(s.notAvailable, style: dim));
@@ -569,11 +579,7 @@ class _HeroWeather extends ConsumerWidget {
                       Text('${s.weather2h} · ${s.validUntil(here.validText!)}',
                           style: t.bodySmall?.copyWith(color: DL.ink.withValues(alpha: 0.7))),
                     ],
-                    if (stale != null) ...[
-                      const SizedBox(height: 2),
-                      Text(s.updatedAt(clockLabel(stale)),
-                          style: t.bodySmall?.copyWith(color: DL.ink.withValues(alpha: 0.7))),
-                    ],
+                    LiveAgeLine(age, ink: true, padding: const EdgeInsets.only(top: 4)),
                   ],
                 ),
               ),
@@ -607,8 +613,11 @@ class _ForecastLine extends StatelessWidget {
 /// All MRT/LRT lines at a glance. Disruptions float to the top; up to three starred lines
 /// get a full row (with crowd levels in the evening) and alerts.
 class _MrtCard extends ConsumerWidget {
-  const _MrtCard({required this.showCrowd});
+  const _MrtCard({required this.showCrowd, this.trip});
   final bool showCrowd;
+
+  /// The trip shown on Today when it leaves now, for the crowd ahead where it boards.
+  final (Place, Place)? trip;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -616,7 +625,8 @@ class _MrtCard extends ConsumerWidget {
     final starred = ref.watch(favoritesProvider.select((f) => f.lines));
     final alerts = ref.watch(trainAlertsProvider);
     final t = Theme.of(context).textTheme;
-    final resting = transitResting(ref.watch(clockProvider).value ?? DateTime.now());
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final resting = transitResting(now);
 
     void toggle(String line) {
       if (!starred.contains(line) && starred.length >= 3) {
@@ -640,6 +650,7 @@ class _MrtCard extends ConsumerWidget {
           data: (json) {
             final all = lineStatuses(json, trainLines.keys.toSet());
             final down = all.where((x) => x.disrupted).toList();
+            final age = resting ? null : liveAge(json, now);
             final mine = [
               for (final st in all)
                 if (starred.contains(st.line)) st,
@@ -664,9 +675,11 @@ class _MrtCard extends ConsumerWidget {
                               ? s.mrtResting
                               : s.mrtAllRunning(all.length),
                       bad: down.isNotEmpty,
+                      old: age != null,
                     ),
                   ],
                 ),
+                LiveAgeLine(age),
                 if (resting && down.isEmpty) ...[
                   const SizedBox(height: 6),
                   Text(s.trainsResting, style: t.bodySmall),
@@ -678,10 +691,12 @@ class _MrtCard extends ConsumerWidget {
                   _StarredLineTiles(
                     lines: mine,
                     resting: resting,
+                    old: age != null,
                     showCrowd: showCrowd,
                     onTap: toggle,
                   ),
                 ],
+                if (showCrowd && !resting && trip != null) _CrowdAhead(from: trip!.$1, to: trip!.$2),
                 if (rest.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   const Divider(height: 1),
@@ -817,9 +832,11 @@ class LiftsSheet extends ConsumerWidget {
 /// (crowd in the evening, the night, a disruption). As many in a row as fit, at least 96 dp
 /// each at the text scale, so large text gives two or one a row. A tap unstars the line.
 class _StarredLineTiles extends ConsumerWidget {
-  const _StarredLineTiles({required this.lines, required this.resting, required this.showCrowd, required this.onTap});
+  const _StarredLineTiles(
+      {required this.lines, required this.resting, required this.old, required this.showCrowd, required this.onTap});
   final List<LineStatus> lines;
   final bool resting;
+  final bool old;
   final bool showCrowd;
   final void Function(String line) onTap;
 
@@ -853,6 +870,7 @@ class _StarredLineTiles extends ConsumerWidget {
                               ? _LineTile(
                                   status: row[c],
                                   resting: resting,
+                                  old: old,
                                   showCrowd: showCrowd,
                                   s: s,
                                   onTap: () => onTap(row[c].line),
@@ -872,9 +890,18 @@ class _StarredLineTiles extends ConsumerWidget {
 }
 
 class _LineTile extends ConsumerWidget {
-  const _LineTile({required this.status, required this.resting, required this.showCrowd, required this.s, required this.onTap});
+  const _LineTile(
+      {required this.status,
+      required this.resting,
+      required this.old,
+      required this.showCrowd,
+      required this.s,
+      required this.onTap});
   final LineStatus status;
   final bool resting;
+
+  /// A saved reading that may no longer hold: no green dot.
+  final bool old;
   final bool showCrowd;
   final S s;
   final VoidCallback onTap;
@@ -903,7 +930,7 @@ class _LineTile extends ConsumerWidget {
       state = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.circle, size: 8, color: Color(0xFF2E9E5B)),
+          Icon(Icons.circle, size: 8, color: old ? DL.muted(context) : const Color(0xFF2E9E5B)),
           const SizedBox(width: 5),
           Flexible(child: Text(stateText, style: t.bodySmall)),
         ],
@@ -967,6 +994,88 @@ class _LineTile extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// On the way home: when the station the trip boards at gets quieter or busier within `crowdAheadWindow`, with
+/// a bar per half-hour. Nothing when it stays the same, the forecast is not known or the line is disrupted.
+class _CrowdAhead extends ConsumerWidget {
+  const _CrowdAhead({required this.from, required this.to});
+  final Place from;
+  final Place to;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    const none = SizedBox.shrink();
+    final s = ref.watch(stringsProvider);
+    final stations = ref.watch(mrtStationsProvider).value ?? const <MrtStation>[];
+    // The line picked under By MRT counts, as on that card.
+    final picked = ref.watch(favoritesProvider.select((f) => f.mrtLines[mrtRouteKey(s, from, to)]));
+    final choice = picked == null
+        ? null
+        : lineMrtChoice(stations, from, to, picked,
+            routes: ref.watch(busRoutesProvider).value ?? BusRoutes.empty,
+            stops: ref.watch(busStopsProvider).value ?? const <BusStop>[]);
+    final plan = choice?.plan ?? mrtPlan(stations, from, to);
+    if (plan == null) return none;
+    final boarding = mrtBoarding(plan, choice?.ride ?? mrtRide(stations, plan));
+    if (boarding == null) return none;
+    final (line, code) = boarding;
+    final alerts = ref.watch(trainAlertsProvider).value;
+    if (alerts != null && lineStatuses(alerts, {line}).any((x) => x.disrupted)) return none;
+    final slots =
+        crowdAhead(ref.watch(crowdForecastProvider(line)).value, code, ref.watch(clockProvider).value ?? DateTime.now());
+    final change = crowdChange(slots);
+    if (change == null) return none;
+
+    final t = Theme.of(context).textTheme;
+    final at = s.clock12(change.from);
+    Color bar(String level) => switch (level) {
+          'h' => DL.amber,
+          'm' => DL.amber.withValues(alpha: 0.45),
+          _ => DL.muted(context).withValues(alpha: 0.25),
+        };
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 4),
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(change.quieter ? s.quieterFrom(at) : s.busierFrom(at), style: t.titleMedium),
+            Text(s.crowdForecastAt(plan.board.name), style: t.bodySmall),
+            const SizedBox(height: 10),
+            LayoutBuilder(builder: (context, box) {
+              const gap = 6.0;
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              // At large text a second row, instead of words cut in half.
+              final cols = ((box.maxWidth + gap) / (52 * scale + gap)).floor().clamp(1, slots.length);
+              final width = (box.maxWidth - gap * (cols - 1)) / cols;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 8,
+                children: [
+                  for (final (i, slot) in slots.indexed)
+                    SizedBox(
+                      width: width,
+                      child: Column(
+                        children: [
+                          Container(
+                            height: 10,
+                            decoration: BoxDecoration(color: bar(slot.level), borderRadius: BorderRadius.circular(5)),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(i == 0 ? s.crowdNowSlot : s.clock12(slot.start, half: false), style: t.labelMedium),
+                          Text(s.crowdLevelWord(slot.level), style: t.bodySmall),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            }),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1168,6 +1277,16 @@ class _WeatherTiles extends ConsumerWidget {
     final air = airNear(ref.watch(psiProvider).value, ref.watch(pm25Provider).value, origin.lat, origin.lng);
     final u = uv == null ? null : uvIndex(uv);
     final w = wbgt == null ? null : wbgtNear(wbgt, origin.lat, origin.lng);
+    // One line for all of them: the oldest reading that shows.
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final age = oldestLiveAge([
+      for (final body in [
+        if (u != null) uv,
+        if (w != null) wbgt,
+        if (air != null) ...[ref.watch(psiProvider).value, ref.watch(pm25Provider).value],
+      ])
+        liveAge(body, now, after: readingsStaleAfter),
+    ]);
     if (u == null && w == null && air == null) return const SizedBox.shrink();
     final readings = [
       if (u != null) _Reading(Icons.wb_sunny_outlined, '$u', '${s.uvLabel} · ${s.uvLevel(u)}', u >= 8),
@@ -1188,6 +1307,7 @@ class _WeatherTiles extends ConsumerWidget {
             ),
           if (air != null && readings.isNotEmpty) const SizedBox(height: 12),
           if (readings.isNotEmpty) _ReadingStrip(readings),
+          LiveAgeLine(age, padding: const EdgeInsets.fromLTRB(4, 8, 4, 0)),
         ],
       ),
     );
@@ -1479,7 +1599,7 @@ class _SavedParking extends ConsumerWidget {
     final s = ref.watch(stringsProvider);
     final fav = ref.watch(favoritesProvider);
     final info = ref.watch(carparkInfoProvider).value ?? const <Carpark>[];
-    final lots = ref.watch(carparkLiveProvider).value ?? const <String, (int, int)>{};
+    final lots = ref.watch(carparkLiveProvider);
     final saved = info.where((c) => fav.carparks.contains(c.id)).toList();
     if (saved.isEmpty) return const SizedBox.shrink();
     final t = Theme.of(context).textTheme;
@@ -1498,6 +1618,7 @@ class _SavedParking extends ConsumerWidget {
                 title: Text(c.address, maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: Text(lots[c.id] == null ? '–' : s.lotsFree(lots[c.id]!.$2), style: t.labelLarge),
               ),
+            const LotsAgeLine(padding: EdgeInsets.only(bottom: 6)),
           ],
         ),
       ),
@@ -1603,7 +1724,8 @@ class TaxiSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
-    final body = ref.watch(taxiProvider).value;
+    final taxis = ref.watch(taxiProvider);
+    final body = taxis.value;
     final pts = body == null ? const <(double, double)>[] : taxiPoints(body);
     final (_, n500, n1k) = taxiBands(pts, origin.lat, origin.lng);
     final stands = ref.watch(taxiStandsProvider).value ?? const <EPoint>[];
@@ -1623,10 +1745,14 @@ class TaxiSheet extends ConsumerWidget {
           Text(where, style: t.bodySmall),
           const SizedBox(height: 14),
           // 1. The answer: is it easy to get a taxi here now?
-          if (body == null)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: LinearProgressIndicator())
-          else
+          if (body != null) ...[
             TaxiEaseCard(level: taxiEase(n500, n1k), count: n1k),
+            LiveAgeLine(asyncLiveAge(taxis, ref.watch(clockProvider).value ?? DateTime.now()),
+                padding: const EdgeInsets.only(left: 4, bottom: 8)),
+          ] else if (taxis.hasError)
+            _NoTaxiCount(stand: best != null, onRetry: () => ref.invalidate(taxiProvider))
+          else
+            const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: LinearProgressIndicator()),
           // 2. The fastest way: the nearest stand and the taxis around it.
           if (best != null) ...[
             _Tag(s.fastestWay),
@@ -1645,7 +1771,10 @@ class TaxiSheet extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(s.taxiStandAt(best.$1.name), style: t.titleMedium),
-                              Text(s.standLine(best.$2, taxisAround(pts, best.$1.lat, best.$1.lng)),
+                              Text(
+                                  body == null
+                                      ? s.metres(best.$2)
+                                      : s.standLine(best.$2, taxisAround(pts, best.$1.lat, best.$1.lng)),
                                   style: t.bodyMedium?.copyWith(color: DL.muted(context))),
                             ],
                           ),
@@ -1664,12 +1793,15 @@ class TaxiSheet extends ConsumerWidget {
             ),
           ],
           // 3. Where the taxis are: a live radar, stands and taxis tappable.
-          _Tag(s.taxisWhereNow),
-          TaxiRadar(
-            origin: origin,
-            taxis: pts,
-            stands: [for (final (p, _) in nearestPoints(stands, origin.lat, origin.lng, limit: 30, radius: 1000)) p],
-          ),
+          // Not without a count: an empty radar would say there are none.
+          if (body != null) ...[
+            _Tag(s.taxisWhereNow),
+            TaxiRadar(
+              origin: origin,
+              taxis: pts,
+              stands: [for (final (p, _) in nearestPoints(stands, origin.lat, origin.lng, limit: 30, radius: 1000)) p],
+            ),
+          ],
           // 4. Or book one.
           _Tag(s.bookTaxi),
           GridView.count(
@@ -1777,6 +1909,51 @@ class _StandBadge extends StatelessWidget {
         ),
         child: Text('T', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.45)),
       );
+}
+
+/// The taxi count could not be loaded: says so and asks again, while the stands and booking below still work.
+class _NoTaxiCount extends ConsumerWidget {
+  const _NoTaxiCount({required this.stand, required this.onRetry});
+
+  /// Whether a taxi stand shows below.
+  final bool stand;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final t = Theme.of(context).textTheme;
+    final retry = TextButton(onPressed: onRetry, child: Text(s.retryShort));
+    // At large text the button goes under the words, instead of squeezing them.
+    final beside = MediaQuery.textScalerOf(context).scale(1) < 1.4;
+    return Panel(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 14, 6, beside ? 14 : 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              children: [
+                ExcludeSemantics(child: Icon(Icons.cloud_off_outlined, size: 28, color: DL.muted(context))),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.noTaxiCount, style: t.titleMedium),
+                      Text(stand ? s.noTaxiCountStand : s.noTaxiCountHint, style: t.bodySmall),
+                    ],
+                  ),
+                ),
+                if (beside) retry,
+              ],
+            ),
+            if (!beside) retry,
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// "Easy to get one now": teal when easy (go), amber when hard or none (look now), with a

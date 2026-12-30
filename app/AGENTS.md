@@ -340,7 +340,16 @@ feature, screen, provider or rule moves, appears or goes away.
   alerts 30 min, weather 1 h), then the server's answer. A failed call is retried once (it wakes
   Render) and then every `liveRetryEvery`; coming back to the app after `liveRefreshAfter`
   refetches all `liveProviders`. The background check also writes forecast and train alerts to the
-  cache. An old reading shows "Updated HH:MM" (`liveStaleSince`).
+  cache. How old a reading is: `liveAge` (logic.dart) and one line for every card, `LiveAgeLine`
+  (`ui/live_age.dart`): "Updated 7:12 AM · refreshing" from 20 minutes (`liveStaleSince`;
+  `readingsStaleAfter` for the strip, whose sources the server reads every half hour), and as soon as a call
+  failed "No connection · updated …" or, for a server that does not answer, "Cannot refresh now · updated …"
+  (`LiveGap`, `liveGapOf`). `_live` marks the saved answer (`withLiveGap`; `LiveCache.gaps` keeps the mark across
+  retries, in memory only, and the mark is never saved). On the weather card, under the readings strip
+  (the oldest one, `oldestLiveAge`) and on the MRT & LRT card, whose pill (`MrtStatusPill.old`) and dots go grey.
+  Free lots (`carparkBodyProvider`: the one to invalidate; `carparkLiveProvider` is its map) and taxis are kept
+  in memory only and asked for again every `liveRetryEvery` while they fail (`_retrying`, `asyncLiveAge`,
+  `LotsAgeLine`).
 - Alerts run on-device: WorkManager every 15 min (`lib/background.dart`) calls the API and
   reads the cached bundles, then shows local notifications. Keep the alert rules (quiet
   hours, one per event, the daily limit) in `logic.dart` / `AlertLog`. Daily limit: `Favorites.alertLimit` (3; More > Alerts, 0 is none)
@@ -425,7 +434,8 @@ feature, screen, provider or rule moves, appears or goes away.
   (`TaxiSheet` in `ui/today.dart`) answers first (`TaxiEaseCard`, `taxiEase`), then the nearest stand with
   Walk there (`taxisAround`), then `TaxiRadar` on the dark board (tap a taxi: distance and `compass8`
   direction; stands are 48 dp `TaxiStandPin`s that open the stand; for TalkBack the radar has a label
-  and its tap picks the nearest taxi), then booking apps. Eat offers GrabFood/foodpanda only
+  and its tap picks the nearest taxi), then booking apps. When the count cannot load, `_NoTaxiCount` says so with
+  Retry, the radar is hidden and the stand and booking stay. Eat offers GrabFood/foodpanda only
   when it rains, the air is unhealthy or the nearest hawker is closed (`orderInReason`).
 - Trip extras (`ui/trip.dart`, rules in logic.dart): Plan B when the trip's MRT line is disrupted
   (`planDisruption`), "Leave in N min" (`leaveBy`, plus one background reminder), weather tips per
@@ -480,7 +490,9 @@ feature, screen, provider or rule moves, appears or goes away.
   bus_routes bundle (`feederBus`, never a peak-only or night service); options that ride the same stations as the usual one are dropped. The pick is
   saved per trip key (`Favorites.mrtLines`, `mrtRouteKey`, max 20) and the card shows "Today: Green line" with
   Change. The card also shows the boarding station's crowd now (`stationCrowd`, `stationCrowdProvider` on
-  `/v1/crowd/{line}`, `CrowdPeople`). No live train positions: LTA does not publish them.
+  `/v1/crowd/{line}`, `CrowdPeople`). On the evening MRT & LRT card `_CrowdAhead` (today.dart) shows that station
+  (`mrtBoarding`) for the next two hours from the forecast (`?kind=forecast`, `crowdForecastProvider`,
+  `crowdAhead`), only when it gets quieter or busier (`crowdChange`) and the line is not disrupted. No live train positions: LTA does not publish them.
 - Need a toilet?: `ToiletSheet` / `showToiletSheet` (`ui/toilets.dart`) from a button on
   `WakeMePage` (`ToiletRide.bus`) and `MrtRidePage` (`ToiletRide.train`), and Nearby's Toilets chip
   (`ToiletsNearby`, a section like the others, for the place picked). Data: the `toilets` bundle (`Toilet`,

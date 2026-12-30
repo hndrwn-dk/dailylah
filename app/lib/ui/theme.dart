@@ -23,6 +23,7 @@ class DL {
   static const stop = Color(0xFFDC4A37); // disruptions
   static const mint = Color(0xFFCFEDEA); // quiet tinted surfaces
   static const sky = Color(0xFFBFE4F1); // weather panel when dry
+  static const faded = Color(0xFFDDE5E7); // a saved reading that may no longer hold
   static const mist = Color(0xFF50646A); // secondary text (5:1 or more on light surfaces)
   static const tealText = Color(0xFF0A7068); // teal for text links (4.5:1 or more)
   static const stopDeep = Color(0xFFC0392B); // red fill under white text (5.4:1)
