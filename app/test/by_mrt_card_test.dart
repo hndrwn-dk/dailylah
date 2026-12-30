@@ -78,7 +78,7 @@ void main() {
       await _open(tester, c: c, favorites: _twoChanges);
       expect(_inCard(find.textContaining(RegExp(r'^~\d+ min · \d+ stops$'))), findsOneWidget);
       expect(_inCard(find.text(s.changeAt('Sengkang'))), findsOneWidget);
-      expect(_inCard(find.textContaining(RegExp('^Change at '))), findsNWidgets(2));
+      expect(_inCard(find.textContaining(RegExp('^Change trains at '))), findsNWidgets(2));
       expect(_inCard(find.text(s.imOnTrain)), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
