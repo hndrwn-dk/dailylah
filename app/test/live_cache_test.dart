@@ -113,6 +113,13 @@ void main() {
     expect(oldestLiveAge([null]), isNull);
   });
 
+  test('UV and air read half an hour ago are not old; the forecast is', () {
+    final now = DateTime(2026, 10, 25, 7);
+    final body = {'fetched_at': now.subtract(const Duration(minutes: 31)).millisecondsSinceEpoch ~/ 1000};
+    expect(liveAge(body, now, after: readingsStaleAfter), isNull);
+    expect(liveAge(body, now)?.why, LiveGap.waiting);
+  });
+
   test('liveStaleSince', () {
     final now = DateTime(2026, 10, 25, 7);
     int unix(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;

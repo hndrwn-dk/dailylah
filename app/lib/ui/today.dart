@@ -1280,9 +1280,12 @@ class _WeatherTiles extends ConsumerWidget {
     // One line for all of them: the oldest reading that shows.
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final age = oldestLiveAge([
-      if (u != null) liveAge(uv, now),
-      if (w != null) liveAge(wbgt, now),
-      if (air != null) ...[liveAge(ref.watch(psiProvider).value, now), liveAge(ref.watch(pm25Provider).value, now)],
+      for (final body in [
+        if (u != null) uv,
+        if (w != null) wbgt,
+        if (air != null) ...[ref.watch(psiProvider).value, ref.watch(pm25Provider).value],
+      ])
+        liveAge(body, now, after: readingsStaleAfter),
     ]);
     if (u == null && w == null && air == null) return const SizedBox.shrink();
     final readings = [

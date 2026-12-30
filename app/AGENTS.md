@@ -341,7 +341,8 @@ feature, screen, provider or rule moves, appears or goes away.
   Render) and then every `liveRetryEvery`; coming back to the app after `liveRefreshAfter`
   refetches all `liveProviders`. The background check also writes forecast and train alerts to the
   cache. How old a reading is: `liveAge` (logic.dart) and one line for every card, `LiveAgeLine`
-  (`ui/live_age.dart`): "Updated 7:12 AM · refreshing" from 20 minutes (`liveStaleSince`), and as soon as a call
+  (`ui/live_age.dart`): "Updated 7:12 AM · refreshing" from 20 minutes (`liveStaleSince`;
+  `readingsStaleAfter` for the strip, whose sources the server reads every half hour), and as soon as a call
   failed "No connection · updated …" or, for a server that does not answer, "Cannot refresh now · updated …"
   (`LiveGap`, `liveGapOf`). `_live` marks the saved answer (`withLiveGap`; `LiveCache.gaps` keeps the mark across
   retries, in memory only, and the mark is never saved). On the weather card, under the readings strip

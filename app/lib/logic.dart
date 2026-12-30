@@ -111,12 +111,16 @@ const liveRetryEvery = Duration(seconds: 20);
 /// Coming back to the app after this long refreshes every live reading.
 const liveRefreshAfter = Duration(minutes: 2);
 
-/// When a live answer is older than 20 minutes (shown from the phone's cache while the
+/// How old UV, heat stress and air quality may be: the server reads some of them only every half hour
+/// (`NEA_DATASETS` in the backend), and the air stations report by the hour.
+const readingsStaleAfter = Duration(minutes: 75);
+
+/// When a live answer is older than [after] (shown from the phone's cache while the
 /// server wakes up): its time, for an "Updated 07:12" note. Null when recent or unknown.
-DateTime? liveStaleSince(Map<String, dynamic>? body, DateTime now) {
+DateTime? liveStaleSince(Map<String, dynamic>? body, DateTime now, {Duration after = const Duration(minutes: 20)}) {
   final at = fetchedAt(body);
   if (at == null) return null;
-  return now.difference(at) > const Duration(minutes: 20) ? at : null;
+  return now.difference(at) > after ? at : null;
 }
 
 /// Why a reading may no longer hold: an old one shown while the server is asked again, a phone with no
@@ -140,14 +144,14 @@ DateTime? fetchedAt(Map<String, dynamic>? body) {
 }
 
 /// How old a live answer is, when the rider should know: always once it cannot be refreshed, else only when
-/// it is older than 20 minutes ([liveStaleSince]). Null for a fresh one.
-LiveAge? liveAge(Map<String, dynamic>? body, DateTime now) {
+/// it is older than [after] ([liveStaleSince]). Null for a fresh one.
+LiveAge? liveAge(Map<String, dynamic>? body, DateTime now, {Duration after = const Duration(minutes: 20)}) {
   final why = LiveGap.values.asNameMap()['${body?[_gapKey]}'];
   if (body != null && why != null) {
     final saved = DateTime.fromMillisecondsSinceEpoch((body[_gapAtKey] as num).toInt());
     return (at: fetchedAt(body) ?? saved, why: why);
   }
-  final stale = liveStaleSince(body, now);
+  final stale = liveStaleSince(body, now, after: after);
   return stale == null ? null : (at: stale, why: LiveGap.waiting);
 }
 
