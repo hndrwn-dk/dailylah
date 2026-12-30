@@ -206,6 +206,8 @@ order (01 sets up the household the others use) and stops at the first failure.
   wakes the API on Render (`/health`, up to 90 s), so a cold start does not land inside a flow.
   The flows run with notifications denied (no live alerts on screen); `common/decline_notifications.yaml`
   answers Android's prompt after Setup's Done/Save.
+  Each attempt first closes the notification shade: an attempt that stops in the sample alerts flow leaves it
+  over the app.
 - One retry: when a flow fails, the log shows why (each failed flow's message from `report.xml`,
   the last steps before the failure from the debug output, `adb logcat -b crash`, the app's log
   and the texts on screen), then every flow runs once more on a fresh install (01 sets up the

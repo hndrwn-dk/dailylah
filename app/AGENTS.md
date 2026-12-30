@@ -192,7 +192,8 @@ feature, screen, provider or rule moves, appears or goes away.
   starts only on it. While a trip with steps to the card's destination runs, `_TransitBlock` shows the trip
   (`BetterWayCard`, `TripStepsCard`, `_waitedBusCard`) instead of a fresh plan from where the phone is. Tests: `test/transit_test.dart`,
   "ways with changes" in `test/features_test.dart` and the screens matrix. Bus/MRT also shows the quickest MRT
-  way between stations near each end from the `mrt_stations.json` bundle (`mrtPlan`). "Plan a trip" (`TripPlannerPage`,
+  way between stations near each end from the `mrt_stations.json` bundle (`mrtPlan`: at most `mrtMaxRides` trains, on the
+  same line lists as the ways with changes, `mrtTracks`, so both give the same minutes). "Plan a trip" (`TripPlannerPage`,
   `GoSomewhere`) is one route card: From on top, To below, both with the same choices (Current location = `S.hereNow`, called Here below, Home, Work,
   School, saved places, and a search field, `goAdhocFromProvider`/`goAdhocDestProvider`) and a
   swap button between. That search (`AddressPickerPage(places: true)`, `placeSearchProvider`) also finds
@@ -274,9 +275,13 @@ feature, screen, provider or rule moves, appears or goes away.
 - The last walk (`lib/walk.dart`, pure Dart, and `ui/walk_guide.dart`): `WalkGuideButton` where a trip gets off (the direct bus
   card, By MRT, an open way with changes, the running trip's steps, the train ride), only when `walkGuideFor` says so: never to
   Home, Work, School or "Current location", whose points must not go to the server. `WalkGuidePage` asks `/v1/walk`
-  (`walkRouteProvider`) from the stop or the nearest station exit (`MrtStation.exits`, bundle key `e`) to the place, draws the
-  route (`WalkMapPainter`) and names the next turn from one-off position fixes while it is open (`walkProgress`); off the route,
-  or without an answer, it shows the direction and distance alone. The position never leaves the phone; no compass plugin.
+  (`walkRouteProvider`) from the stop or the nearest station exit (`MrtStation.exits`, bundle key `e`) to the place. The page is a
+  street map from edge to edge (`WalkMap` in `ui/walk_map.dart`: OneMap map tiles, no map SDK; `walkFrame` fits them to the route
+  alone, so what is asked for never says where the rider is) under a sheet with the time and the steps; while walking the next
+  turn stays on top (in the list on a small screen or with large text) and the part behind turns grey (`walkProgress`, one-off
+  position fixes while it is open). The steps are the turns a person makes (`walkSteps`), read from the shape of the line, not
+  OneMap's own, which has one at every kerb and no street names. Off the route, or without an answer, it shows the direction and
+  distance alone. The position never leaves the phone; no compass plugin.
 - EV charging (opt-in, `Favorites.evPlug`: '' none, 'any', 'Type 2', 'CCS2', 'CHAdeMO'; More > Extras
   "My car is electric", a full-width tile that holds its "Charger plug" row, which opens the plug list, or "Electric car? Show EV chargers" in Nearby > Park): `EvChargers`
   (`ui/ev.dart`) in Nearby > Park, Home > Parking and car trips (`_DriveBlock`). Locations, plugs, kW and
@@ -453,10 +458,10 @@ feature, screen, provider or rule moves, appears or goes away.
   MRT: the trip's By MRT card (`_MrtOption` in ui/trip.dart) leads with the same status pill and red disruption box
   as Today's MRT & LRT card (`MrtStatusPill`, `MrtDisruptionBox` in widgets.dart), then the minutes door to door
   (`mrtDoorMinutes`) and the route drawn as a line (`_RouteStep`: start, the walk or feeder bus dotted, the boarding
-  station with its crowd, the ride in the line's colour, one leg per line with `mrtRideLegs`, striped red when that
+  station with its crowd, the ride in the line's colour, one leg per train with `mrtRideLegs`, striped red when that
   line is disrupted, the last station, the walk, the end), then "I'm on the train" with Change line and the Maps
   route as links (`mrtRide`/`mrtLeg`: every station from
-  board to alight, change station included). The ride (`lib/mrt_ride.dart`, `rideProvider`, like the wake
+  board to alight, change stations included). The ride (`lib/mrt_ride.dart`, `rideProvider`, like the wake
   session) estimates the position from the time (`rideMinutesPerStop`, `rideTransferMinutes`,
   `rideIndexAt`; GPS fixes near a station correct it, `rideFixIndex`), checks LTA train alerts every
   `rideCheckEvery` and notifies once on a disruption, and alerts one stop before (`rideAlertDue`).
@@ -464,7 +469,7 @@ feature, screen, provider or rule moves, appears or goes away.
   "Change line" on the MRT card opens `MrtLineSheet` (ui/trip.dart): the quickest route (`mrtPlan`: every pair of stations within 1.2 km of the ends, by minutes door to door) plus one
   option per line (`mrtChoices`, `lineMrtChoice`): that line's nearest station within `lineChoiceMaxMetres`, boarded
   on that line only (`stationOnLine`), walked or, beyond `feederWalkMetres`, reached by a direct bus from the
-  bus_routes bundle (`feederBus`); options that ride the same stations as the usual one are dropped. The pick is
+  bus_routes bundle (`feederBus`, never a peak-only or night service); options that ride the same stations as the usual one are dropped. The pick is
   saved per trip key (`Favorites.mrtLines`, `mrtRouteKey`, max 20) and the card shows "Today: Green line" with
   Change. The card also shows the boarding station's crowd now (`stationCrowd`, `stationCrowdProvider` on
   `/v1/crowd/{line}`, `CrowdPeople`). No live train positions: LTA does not publish them.

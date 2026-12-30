@@ -9,10 +9,6 @@ const transferWalkMetres = 250.0;
 
 enum LegKind { walk, bus, mrt }
 
-/// Services that run only at peak hours or at night (express "e", City Direct 640-699,
-/// NightRider, Nite): the routes bundle has no hours, so options never rely on them.
-bool peakOnlyService(String service) => RegExp(r'^(6[4-9]\d[A-Z]?|\d+e|NR\d+|\d+N)$').hasMatch(service);
-
 /// The direct [rides] for a trip that leaves later, without live times: the quickest first, those of
 /// [peakOnlyService] last, at most six; [only] one service when given.
 List<DirectRide> plannedRides(Map<String, DirectRide> rides, {String? only}) => ([
@@ -145,7 +141,7 @@ class TransitNet {
       }
       if (nodes.length >= 2) patterns.add(_Pattern(LegKind.bus, service, key, nodes, at));
     });
-    for (final (prefix, line) in _mrtLines(stations)) {
+    for (final MapEntry(key: prefix, value: line) in mrtTracks(stations).entries) {
       final nodes = [for (final s in line) index['mrt:${s.name}']!];
       final service = lineOfCode(prefix) ?? prefix;
       patterns.add(_Pattern(LegKind.mrt, service, '$prefix|1', nodes));
@@ -204,34 +200,6 @@ class TransitNet {
   }
 }
 
-/// MRT and LRT lines as station lists in travel order, one per code prefix. Stations are sorted
-/// by the number in their code; short extensions join their trunk station (CE from Promenade,
-/// CG from Tanah Merah), loops close on their hub (BP back to Bukit Panjang, the Sengkang and
-/// Punggol LRT loops start and end at their hub).
-List<(String, List<MrtStation>)> _mrtLines(List<MrtStation> stations) {
-  final byCode = <String, MrtStation>{};
-  final byPrefix = <String, List<(int, MrtStation)>>{};
-  for (final s in stations) {
-    for (final c in s.codes) {
-      byCode[c] = s;
-      final m = RegExp(r'^([A-Z]+)(\d+)').firstMatch(c);
-      if (m == null) continue;
-      byPrefix.putIfAbsent(m.group(1)!, () => []).add((int.parse(m.group(2)!), s));
-    }
-  }
-  const joinAtStart = {'CE': 'CC4', 'CG': 'EW4', 'SE': 'STC', 'SW': 'STC', 'PE': 'PTC', 'PW': 'PTC'};
-  const joinAtEnd = {'BP': 'BP6', 'SE': 'STC', 'SW': 'STC', 'PE': 'PTC', 'PW': 'PTC'};
-  final out = <(String, List<MrtStation>)>[];
-  byPrefix.forEach((prefix, list) {
-    list.sort((a, b) => a.$1.compareTo(b.$1));
-    final line = [for (final (_, s) in list) s];
-    if (byCode[joinAtStart[prefix]] case final s?) line.insert(0, s);
-    if (byCode[joinAtEnd[prefix]] case final s?) line.add(s);
-    if (line.length >= 2) out.add((prefix, line));
-  });
-  return out;
-}
-
 // ---------------------------------------------------------------- the search
 
 /// Waits before a ride, in minutes: the first bus (until live arrivals replace it), a later
@@ -241,7 +209,7 @@ const firstBusWaitMinutes = 5;
 const busChangeWaitMinutes = 6;
 
 /// Most rides in one option (two changes).
-const transitMaxRides = 3;
+const transitMaxRides = mrtMaxRides;
 
 /// An option this much slower than the fastest one is left out.
 const transitSlackMinutes = 40;
@@ -590,7 +558,7 @@ bool ridesResting(DateTime leave, DateTime at) {
 /// (no station near enough) the first of the [usual] ways.
 List<String> liftsInTheWay(MrtPlan? plan, List<TransitOption> usual, Set<String> out) => plan != null
     ? [
-        for (final st in {plan.board.name, if (plan.via case final via?) via.name, plan.alight.name})
+        for (final st in {plan.board.name, for (final via in plan.vias) via.name, plan.alight.name})
           if (out.contains(st)) st,
       ]
     : usual.isEmpty
