@@ -16,12 +16,15 @@ from .limits import RefusalPause
 log = logging.getLogger("dailylah.sources")
 
 
+_SIGNED = re.compile(r"[?&](?:x-amz-|signature=|awsaccesskeyid=)", re.IGNORECASE)
+
+
 class _HideSignature(logging.Filter):
     """Drops the query of DataMall's download links from httpx's request log line."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         msg = record.getMessage()
-        if "amazonaws.com" in msg or "X-Amz-" in msg:
+        if _SIGNED.search(msg):
             record.msg = re.sub(r"(https?://[^\s?\"]+)\?[^\s\"]*", r"\1?***", msg)
             record.args = ()
         return True

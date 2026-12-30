@@ -124,9 +124,10 @@ def zipped(files: dict[str, str]) -> bytes:
 
 
 @respx.mock
-async def test_the_signed_link_gets_no_key_and_stays_out_of_the_log(caplog):
+@pytest.mark.parametrize("query", ["X-Amz-Signature=sss", "AWSAccessKeyId=a&Signature=sss"])
+async def test_the_signed_link_gets_no_key_and_stays_out_of_the_log(caplog, query):
     respx.get(f"{LTA}/GTFSScheduleTrain").mock(
-        return_value=httpx.Response(200, json={"value": [{"Link": f"{S3}?X-Amz-Signature=sss"}]})
+        return_value=httpx.Response(200, json={"value": [{"Link": f"{S3}?{query}"}]})
     )
     body = zipped({"gtfs/routes.txt": "\ufeffroute_id\nEWL\n", "../evil.py": "x"})
     route = respx.get(url__startswith=S3).mock(return_value=httpx.Response(200, content=body))
