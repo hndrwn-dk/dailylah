@@ -64,6 +64,13 @@ wait_for_device() {
   echo "::warning::The emulator was not fully online after 2 min; running the flows anyway."
 }
 
+# The sample alerts flow opens the notification shade. When an attempt stops there (30 Dec 2026: Maestro
+# lost the emulator), the shade stays over the app and a new install does not close it.
+close_shade() {
+  timeout 10 "${ADB[@]}" shell cmd statusbar collapse >/dev/null 2>&1 \
+    || echo "::warning::Could not close the notification shade; it may cover the app."
+}
+
 # Render's free tier sleeps; wake the API here so a cold start does not land inside a flow.
 warm_api() {
   local start=$SECONDS
@@ -124,6 +131,7 @@ run_attempt() {
   start_video
   "${ADB[@]}" uninstall "$PKG" >/dev/null 2>&1 || true
   "${ADB[@]}" install "$APK" >/dev/null
+  close_shade
   "${ADB[@]}" logcat -c 2>/dev/null || true
   # Screenshots go to --test-output-dir (Maestro 2 ignores the working directory).
   "${ADB[@]}" shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
