@@ -80,7 +80,7 @@ class MorePage extends ConsumerWidget {
                   s.alertsTitle,
                   trailing: Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: Text(s.alertsOn(alertsOn(fav), alertKinds), style: t.bodySmall),
+                    child: Text(s.alertsOn(alertsOn(fav), NoteKind.values.length), style: t.bodySmall),
                   ),
                 ),
                 Column(
@@ -128,7 +128,19 @@ class MorePage extends ConsumerWidget {
                             (f, v) => f.copyWith(busAlerts: v), sub: s.alertBusSub),
                       ],
                     ),
-                    // Not a kind of alert but a rule for them all, and only for who works nights.
+                    // Not kinds of alert but rules for them all; the second only for who works nights.
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: SettingTile(
+                        icon: Icons.filter_list,
+                        title: s.alertLimit(fav.alertLimit),
+                        subtitle: s.alertLimitSub,
+                        onTap: () async {
+                          final limit = await showAlertLimitPicker(context, s, fav.alertLimit);
+                          if (limit != null) notifier.update((f) => f.copyWith(alertLimit: limit));
+                        },
+                      ),
+                    ),
                     if (hasNightShift(fav))
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
@@ -766,6 +778,35 @@ Future<String?> showEvPlugPicker(BuildContext context, S s, String current) => s
                   trailing: plug == current ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : null,
                   selected: plug == current,
                   onTap: () => Navigator.of(context).pop(plug),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+/// How many alerts a day at most ([alertLimits]); null when closed without a choice.
+Future<int?> showAlertLimitPicker(BuildContext context, S s, int current) => showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(s.alertLimitAsk, style: Theme.of(context).textTheme.titleMedium),
+              ),
+              for (final n in alertLimits)
+                ListTile(
+                  title: Text(s.alertLimit(n)),
+                  trailing: n == current ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : null,
+                  selected: n == current,
+                  onTap: () => Navigator.of(context).pop(n),
                 ),
             ],
           ),

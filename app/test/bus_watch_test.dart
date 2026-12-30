@@ -236,7 +236,7 @@ void main() {
       expect(const Favorites().busAlerts, isTrue);
       expect(Favorites.fromJson(const Favorites().copyWith(busAlerts: false).toJson()).busAlerts, isFalse);
       expect(Favorites.fromJson(const {'onboarded': true}).busAlerts, isTrue);
-      expect(alertKinds, 10);
+      expect(NoteKind.values.length, 10);
       final off = const Favorites().copyWith(busAlerts: false);
       expect(alertsOn(const Favorites()) - alertsOn(off), 1);
     });

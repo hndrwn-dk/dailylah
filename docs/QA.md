@@ -420,11 +420,11 @@ arrival times (its number now grows up to 130%), the load meter, the EV charger 
 Remove the `skip` when the gap is fixed (or change the PRD and delete the test).
 The PRD is the owner's product requirements document; it is kept outside this repository.
 
-1. Notifications have no "don't show this type again" action. `background_rules_test.dart`
-2. No "last updated" label on real-time data when offline. `screens_matrix_test.dart`
-3. In quiet hours MRT alerts come only around the rider's usual trip (`dueTrip`), but the PRD exempts all morning MRT disruptions. `background_rules_test.dart`
-4. The PRD caps all non-MRT alerts at 3 a day; the app caps only rain. Not tested yet.
-5. Heat-stress alerts default to on; the PRD says off. `background_rules_test.dart`
+- No "last updated" label on real-time data when offline. `screens_matrix_test.dart`
+
+Closed in 2.39.0, all tested in `background_rules_test.dart`: "Don't show this again" on alerts, MRT
+disruptions from 5 am, the daily limit, and heat stress on by default (the PRD changed: one switch with
+lightning and haze).
 
 ## Production release (automatic)
 

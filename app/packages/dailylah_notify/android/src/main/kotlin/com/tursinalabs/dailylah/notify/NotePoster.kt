@@ -34,7 +34,13 @@ internal object NotePoster {
 
     private class Pill(val text: String, val tone: String, val lineColor: Int?)
 
-    fun post(ctx: Context, note: Map<String, Any?>, channelName: String, channelDescription: String): Boolean {
+    fun post(
+        ctx: Context,
+        note: Map<String, Any?>,
+        channelName: String,
+        channelDescription: String,
+        off: Map<String, Any?>?,
+    ): Boolean {
         val manager = ctx.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
         val id = (note["id"] as? Number)?.toInt() ?: return false
@@ -45,7 +51,7 @@ internal object NotePoster {
                 },
             )
         }
-        val builder = builder(ctx, note, CHANNEL, id, headsUp = true) ?: return false
+        val builder = builder(ctx, note, CHANNEL, id, headsUp = true, off = off) ?: return false
         manager.notify(id, builder.build())
         return true
     }
@@ -69,6 +75,18 @@ internal object NotePoster {
         return true
     }
 
+    /** Sends the first button of the notification [id], as a tap does (the emulator test). */
+    fun pressOff(ctx: Context, id: Int?): Boolean {
+        val shown = ctx.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty()
+        val button = shown.firstOrNull { it.id == id }?.notification?.actions?.firstOrNull() ?: return false
+        return try {
+            button.actionIntent.send()
+            true
+        } catch (e: PendingIntent.CanceledException) {
+            false
+        }
+    }
+
     /** The notification for [note] with the pill layout; null when the note has no title. */
     private fun builder(
         ctx: Context,
@@ -76,6 +94,7 @@ internal object NotePoster {
         channel: String,
         id: Int,
         headsUp: Boolean,
+        off: Map<String, Any?>? = null,
     ): Notification.Builder? {
         val title = note["title"] as? String ?: return null
         val body = note["body"] as? String ?: ""
@@ -90,12 +109,13 @@ internal object NotePoster {
             (note["artValue"] as? Number)?.toDouble(),
             (note["bars"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toDouble() },
         )
+        val offLabel = off?.get("label") as? String
         val large = ctx.resources.configuration.fontScale >= 1.3f
 
         // The shade cuts a custom view from the bottom, where the pills are. So the text gives
         // way to them: two body lines fewer for each row of pills, and two fewer at large text.
         // A note with no pills keeps 9 lines (7 at large text), so a long digest is not cut
-        // short; one row leaves 7, two 5, three 3, never under 2. The pop-up is short: title,
+        // short; one row leaves 7, two 5, three 3, never under 2. The button under them takes two more. The pop-up is short: title,
         // one line of text and the first row only.
         fun views(popUp: Boolean) = RemoteViews(ctx.packageName, R.layout.dl_note).apply {
             setTextViewText(R.id.dl_note_title, title)
@@ -112,7 +132,7 @@ internal object NotePoster {
                 setViewVisibility(R.id.dl_note_row_2, View.GONE)
                 setViewVisibility(R.id.dl_note_row_3, View.GONE)
             } else {
-                val lines = (if (large) 7 else 9) - 2 * used
+                val lines = (if (large) 7 else 9) - 2 * used - (if (offLabel == null) 0 else 2)
                 setInt(R.id.dl_note_body, "setMaxLines", lines.coerceAtLeast(2))
             }
         }
@@ -126,6 +146,10 @@ internal object NotePoster {
             .setAutoCancel(true)
             .setShowWhen(true)
         if (headsUp) builder.setCustomHeadsUpContentView(views(popUp = true))
+        if (offLabel != null) {
+            val press = AlertOffReceiver.intent(ctx, id, off["key"] as? String, off["done"] as? String ?: "")
+            builder.addAction(Notification.Action.Builder(null, offLabel, press).build())
+        }
         launch(ctx, id, note["link"] as? String)?.let { builder.setContentIntent(it) }
         return builder
     }

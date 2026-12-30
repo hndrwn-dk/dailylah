@@ -31,6 +31,10 @@ class DailylahNotifyPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "pressOff") {
+            result.success(context?.let { NotePoster.pressOff(it, call.argument<Number>("id")?.toInt()) } ?: false)
+            return
+        }
         if (call.method != "show" && call.method != "showOngoing") {
             result.notImplemented()
             return
@@ -45,6 +49,7 @@ class DailylahNotifyPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     note,
                     call.argument<String>("channelName") ?: "DailyLah alerts",
                     call.argument<String>("channelDescription") ?: "",
+                    call.argument<Map<String, Any?>>("off"),
                 )
                 else -> NotePoster.postOngoing(
                     ctx,

@@ -27,6 +27,21 @@ void main() {
     expect(args['channelDescription'], 'Rain, MRT and more');
   });
 
+  test('the off button goes along with its key, label and message; pressOff asks for a press', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    await DailylahNotify.show(note,
+        channelName: 'a', channelDescription: 'b', off: const AlertOff(key: 'alerts.off.rain', label: 'L', done: 'D'));
+    expect((calls.first.arguments as Map)['off'], {'key': 'alerts.off.rain', 'label': 'L', 'done': 'D'});
+    expect(await DailylahNotify.pressOff(2), isTrue);
+    expect(calls.last.arguments, {'id': 2});
+    messenger.setMockMethodCallHandler(channel, null);
+    expect(await DailylahNotify.pressOff(2), isFalse);
+  });
+
   test('false when Android says it did not post', () async {
     messenger.setMockMethodCallHandler(channel, (call) async => false);
     expect(await show(), isFalse);

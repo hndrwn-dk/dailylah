@@ -311,7 +311,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `SettingTile` with a `value` is a switch (mint with a solid outline when on, dashed when off, flat either way, "On"/"Off" in words,
   `toggled` for TalkBack), without one it opens something (raised, a chevron, a button for TalkBack): on More too a shadow
   means the tile opens something. Your setup and The app are link tiles, Alerts
-  and Extras switch tiles; Alerts shows "9 of 10 on" beside its title (`alertsOn`, `alertKinds`). Lunch is the ninth
+  and Extras switch tiles; Alerts shows "9 of 10 on" beside its title (`alertsOn`, `NoteKind`), and under the tiles a link tile opens the daily limit (`showAlertLimitPicker`, `alertLimits`). Lunch is the ninth
   alert tile, and while it is on the tile beside it is the link "Lunch time: 12.00" (the time picker); Bus arriving
   (`Favorites.busAlerts`, on by default) is the tenth and last, so Lunch keeps its time beside it. Extras is two tiles
   side by side, then Learn my habits, My fare card (`showFareCardPicker`, a link tile), I need lifts and My car is electric at full width; while the car
@@ -342,7 +342,14 @@ feature, screen, provider or rule moves, appears or goes away.
   cache. An old reading shows "Updated HH:MM" (`liveStaleSince`).
 - Alerts run on-device: WorkManager every 15 min (`lib/background.dart`) calls the API and
   reads the cached bundles, then shows local notifications. Keep the alert rules (quiet
-  hours, one per event, max 3 rain alerts a day) in `logic.dart` / `AlertLog`. Quiet hours (22:00 to 06:00, `isQuietHour`)
+  hours, one per event, the daily limit) in `logic.dart` / `AlertLog`. Daily limit: `Favorites.alertLimit` (3; More > Alerts, 0 is none)
+  counts the kinds with `NoteKind.counted` (not MRT, When to leave, Bus arriving; notes without a kind never count) in
+  `AlertLog.shownOn`; `runChecks` sends them through `alert`, and one held back is not marked as sent.
+  "Don't show this again": every note with a `NoteKind` has the button. `AlertOffReceiver.kt` (not exported) writes
+  `alerts.off.<kind>` without starting the app; `FavoritesStore.load` counts it at once (`AlertsOff`), and
+  `FavoritesNotifier.takeAlertsOff` turns it into the switch when the app opens. A new alert needs a `NoteKind` when
+  More > Alerts has its switch. An example's button only says what it would do. Quiet hours (22:00 to 06:00, `isQuietHour`;
+  MRT disruptions on any starred line from 05:00, `isMrtQuietHour`)
   let through only alerts about the rider's own trip: `dueTrip` is the trip whose usual time is from an hour ahead to 30 minutes
   ago, with the moment (`at`) whose card and day it follows when it leaves on the other side of midnight. Rain, MRT and the
   leave notes read it, and log under the day the trip leaves on (`nearestTime`), so midnight never sends one twice. Custom

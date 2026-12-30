@@ -446,6 +446,7 @@ class Favorites {
     this.hawkerAlerts = true,
     this.dengueAlerts = true,
     this.heatAlerts = true,
+    this.alertLimit = 3,
     this.homesAlerts = true,
     this.lunchAlerts = false,
     this.busAlerts = true,
@@ -488,6 +489,9 @@ class Favorites {
   final bool hawkerAlerts;
   final bool dengueAlerts;
   final bool heatAlerts;
+
+  /// Most alerts a day of the kinds that count ([NoteKind.counted]); 0 for no limit.
+  final int alertLimit;
   final bool homesAlerts;
 
   /// Lunch suggestion on work and school days (off until switched on), at [lunchAt].
@@ -596,6 +600,7 @@ class Favorites {
     bool? hawkerAlerts,
     bool? dengueAlerts,
     bool? heatAlerts,
+    int? alertLimit,
     bool? homesAlerts,
     bool? lunchAlerts,
     bool? busAlerts,
@@ -641,6 +646,7 @@ class Favorites {
         hawkerAlerts: hawkerAlerts ?? this.hawkerAlerts,
         dengueAlerts: dengueAlerts ?? this.dengueAlerts,
         heatAlerts: heatAlerts ?? this.heatAlerts,
+        alertLimit: alertLimit ?? this.alertLimit,
         homesAlerts: homesAlerts ?? this.homesAlerts,
         lunchAlerts: lunchAlerts ?? this.lunchAlerts,
         busAlerts: busAlerts ?? this.busAlerts,
@@ -687,6 +693,7 @@ class Favorites {
         'hawkerAlerts': hawkerAlerts,
         'dengueAlerts': dengueAlerts,
         'heatAlerts': heatAlerts,
+        'alertLimit': alertLimit,
         'homesAlerts': homesAlerts,
         'lunchAlerts': lunchAlerts,
         'busAlerts': busAlerts,
@@ -743,6 +750,7 @@ class Favorites {
       hawkerAlerts: (j['hawkerAlerts'] ?? true) as bool,
       dengueAlerts: (j['dengueAlerts'] ?? true) as bool,
       heatAlerts: (j['heatAlerts'] ?? true) as bool,
+      alertLimit: j['alertLimit'] is int ? j['alertLimit'] as int : 3,
       homesAlerts: (j['homesAlerts'] ?? true) as bool,
       lunchAlerts: (j['lunchAlerts'] ?? false) as bool,
       busAlerts: (j['busAlerts'] ?? true) as bool,
@@ -1297,6 +1305,24 @@ class NotePill {
   Map<String, Object?> toMap() => {'text': text, 'tone': tone.name, 'lineColor': lineColor};
 }
 
+/// The kinds of alert More > Alerts can switch. [counted]: held back once the day's limit
+/// ([Favorites.alertLimit]) is reached; MRT disruptions and the alerts a trip depends on never are.
+enum NoteKind {
+  mrt(counted: false),
+  rain,
+  leave(counted: false),
+  heat,
+  dengue,
+  homes,
+  hawker,
+  digest,
+  lunch,
+  bus(counted: false);
+
+  const NoteKind({this.counted = true});
+  final bool counted;
+}
+
 /// One alert as the notification shows it: plain title and body, plus pills and a picture
 /// for the custom layout (the dailylah_notify plugin). Built by the `...Note` functions in
 /// logic.dart.
@@ -1305,6 +1331,7 @@ class RichNote {
     required this.id,
     required this.title,
     required this.body,
+    this.kind,
     this.pills = const [],
     this.art = NoteArt.none,
     this.artValue,
@@ -1316,6 +1343,10 @@ class RichNote {
   final int id;
   final String title;
   final String body;
+
+  /// The switch in More > Alerts that stops it, for "Don't show this again"; null for what the rider
+  /// started (a ride, parking) or that has no switch there.
+  final NoteKind? kind;
 
   /// At most three, in the order shown.
   final List<NotePill> pills;
@@ -1332,7 +1363,7 @@ class RichNote {
 
   /// The same note as a sample: [title] instead of its own, under its own id (this one + 100).
   RichNote asSample(String title) => RichNote(
-      id: id + 100, title: title, body: body, pills: pills, art: art, artValue: artValue, bars: bars, link: link);
+      id: id + 100, title: title, body: body, kind: kind, pills: pills, art: art, artValue: artValue, bars: bars, link: link);
 
   /// Plain data for the method channel.
   Map<String, Object?> toMap() => {

@@ -3295,6 +3295,38 @@ void main() {
       expect(lineMrtChoice(stations, tampines, raffles, 'EWL'), isNull); // that is the usual ride
     });
 
+    test('no line choice goes out and back through a station already passed', () {
+      Place beside(MrtStation st) =>
+          Place(kind: PlaceKind.other, addrLat: st.lat + 0.0015, addrLng: st.lng + 0.001);
+      const lines = ['NSL', 'EWL', 'NEL', 'CCL', 'DTL', 'TEL'];
+      var offered = 0;
+      for (var i = 0; i < stations.length; i += 5) {
+        for (var j = 2; j < stations.length; j += 9) {
+          final from = beside(stations[i]), to = beside(stations[j]);
+          for (final line in lines) {
+            final ride = lineMrtChoice(stations, from, to, line)?.ride;
+            if (ride == null) continue;
+            offered++;
+            final names = [for (final st in ride.stations) st.name];
+            expect(names.toSet(), hasLength(names.length), reason: '$line: ${names.join(', ')}');
+          }
+        }
+      }
+      expect(offered, greaterThan(100));
+    });
+
+    test('each train of a ride keeps its own line where two lines share its stations', () {
+      final byName = {for (final st in stations) st.name: st};
+      // Lines that both stop at two stations in a row: the stations alone cannot tell which train it is.
+      final leg = [byName['Bayfront']!, byName['Promenade']!];
+      for (final line in ['CCL', 'DTL']) {
+        final ride = MrtRide(stations: leg, lines: {line}, legLines: [line]);
+        expect(rideLineAt(ride, 0), line);
+        expect(rideLineAt(ride, 1), line);
+        expect(mrtRideLegs(ride).single.line, line);
+      }
+    });
+
     test('the usual route is the quickest door to door, not the nearest stations', () {
       Place at(double lat, double lng) => Place(kind: PlaceKind.other, addrLat: lat, addrLng: lng);
       final marineParade = at(1.3052, 103.9095), robinson = at(1.2808, 103.8492);
@@ -4600,12 +4632,12 @@ void main() {
     });
 
     test('alertsOn counts the ten alerts More can switch', () {
-      expect(alertsOn(const Favorites()), lessThanOrEqualTo(alertKinds));
+      expect(alertsOn(const Favorites()), lessThanOrEqualTo(NoteKind.values.length));
       final all = const Favorites().copyWith(
           mrtAlerts: true, rainAlerts: true, leaveAlerts: true, heatAlerts: true, dengueAlerts: true,
           homesAlerts: true, hawkerAlerts: true, digestAlerts: true, lunchAlerts: true, busAlerts: true);
-      expect(alertsOn(all), alertKinds);
-      expect(alertsOn(all.copyWith(lunchAlerts: false, rainAlerts: false)), alertKinds - 2);
+      expect(alertsOn(all), NoteKind.values.length);
+      expect(alertsOn(all.copyWith(lunchAlerts: false, rainAlerts: false)), NoteKind.values.length - 2);
     });
 
     test('the note names the place, never says where the user is, and opens Nearby on Eat', () {
@@ -4623,4 +4655,21 @@ void main() {
       expect(n.art, NoteArt.lunch);
     });
   });
+
+  test('each kind of alert can be ended alone, and the limit counts', () {
+    const all = Favorites(lunchAlerts: true);
+    expect(alertsOn(all), NoteKind.values.length);
+    for (final k in NoteKind.values) {
+      final f = withAlertsOff(all, {k});
+      expect(alertOn(f, k), isFalse, reason: k.name);
+      expect(alertsOn(f), NoteKind.values.length - 1, reason: k.name);
+    }
+    expect({for (final k in NoteKind.values) if (!k.counted) k}, {NoteKind.mrt, NoteKind.leave, NoteKind.bus});
+    expect(underAlertLimit(all, 2), isTrue);
+    expect(underAlertLimit(all, 3), isFalse);
+    expect(underAlertLimit(all.copyWith(alertLimit: 0), 99), isTrue);
+    expect(Favorites.fromJson(all.copyWith(alertLimit: 5).toJson()).alertLimit, 5);
+    expect(Favorites.fromJson(const {}).alertLimit, 3, reason: 'saved by an older version');
+  });
+
 }

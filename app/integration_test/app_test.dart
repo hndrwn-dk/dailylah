@@ -10,7 +10,7 @@ import 'dart:convert';
 
 import 'package:dailylah/background.dart';
 import 'package:dailylah/l10n.dart';
-import 'package:dailylah/logic.dart' show locationServiceNoteId, sampleNotes, wakeWatchNote;
+import 'package:dailylah/logic.dart' show AreaForecast, locationServiceNoteId, rainNote, sampleNotes, wakeWatchNote;
 import 'package:dailylah/main.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/providers.dart';
@@ -207,6 +207,54 @@ void main() {
     expect(active.map((n) => n.id), containsAll(want));
     expect(active.map((n) => n.title ?? ''), contains('Example: Rain before you leave.'));
     await notifications.cancelAll();
+  });
+
+  testWidgets("Don't show this again on a real notification ends that kind and removes it", (tester) async {
+    const s = S();
+    final android = notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()!;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('alerts.off.rain');
+    await initNotifications();
+    await notifications.cancelAll();
+    const f = AreaForecast(area: 'Bishan', forecast: 'Showers', validText: '5 PM to 7 PM');
+    final note = rainNote(s, placeKind: 'work', f: f);
+
+    Future<void> until(Future<bool> Function() ok) async {
+      for (var i = 0; i < 40 && !await ok(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+
+    Future<bool> showing(int id) async => (await android.getActiveNotifications()).any((n) => n.id == id);
+    Future<bool> marked() async {
+      await prefs.reload();
+      return prefs.getBool('alerts.off.rain') ?? false;
+    }
+
+    // cancelAll returns before Android has cleared the shade: the samples of the test above, posted
+    // without a button, must be gone first.
+    await until(() async => (await android.getActiveNotifications()).isEmpty);
+    expect(await android.getActiveNotifications(), isEmpty);
+
+    // An example only says what the button does.
+    await showNote(note.asSample('Example'), s: s, example: true);
+    await until(() => showing(note.id + 100));
+    expect(await DailylahNotify.pressOff(note.id + 100), isTrue);
+    await until(() async => !await showing(note.id + 100));
+    expect(await marked(), isFalse);
+
+    await showNote(note, s: s);
+    await until(() => showing(note.id));
+    expect(await DailylahNotify.pressOff(note.id), isTrue);
+    await until(marked);
+    expect(await marked(), isTrue);
+    await until(() async => !await showing(note.id));
+    expect(await showing(note.id), isFalse);
+    // It stays away.
+    await showNote(note, s: s);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(await showing(note.id), isFalse);
+    await prefs.remove('alerts.off.rain');
   });
 
   testWidgets('the ongoing layout is only put on a notification that is showing', (tester) async {
