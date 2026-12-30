@@ -108,6 +108,12 @@ relative to `backend/` when they start with `app/`. Endpoint index: `docs/REPO_M
   Optional bundles are best effort: a failing upstream keeps yesterday's file.
   On the phone `BundleRepository.load` runs one load per bundle at a time, saves a download only when
   it is valid JSON (temp file + rename) and re-downloads a saved copy that does not decode.
+- `bus_times.json` (first and last bus per service and stop, from the same `BusRoutes` pages as `bus_routes.json`, whose
+  format older app versions read and must not change) and `train_times.json` (`app/train_times.py`, from LTA's train
+  timetable `GTFSScheduleTrain`: late and early trains for the next two weeks by date). The timetable is a zip behind a
+  signed link: fetched without the AccountKey, its query never logged nor put in an error, only its `.txt` files are read,
+  in memory. A feed that does not read like Singapore's trains is refused and the app shows no train times; counts and
+  unknown stops are in `backend/data/build_report.json` under `train_times`.
 - "Where to live?" (dailylah.sg page): `app/where_to_live.py` builds
   `web/data/where-to-live.json` weekly in `.github/workflows/where-to-live.yml` from the HDB quarterly
   median rent and resale datasets and OneMap transit routes (weekday 08:30) from 26 town centres to

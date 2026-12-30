@@ -19,6 +19,7 @@ on:
       - "backend/app/bundles.py"
       - "backend/app/datagov.py"
       - "backend/app/geoapify.py"
+      - "backend/app/train_times.py"
       # Written by hand; the build lists it in the manifest, and with the data on its own
       # branch this run is what carries a change of it there.
       - "web/data/school_holidays.json"

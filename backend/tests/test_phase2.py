@@ -386,3 +386,42 @@ def test_search_failure_says_when_no_token_went_out(monkeypatch, caplog):
     said = [r.getMessage() for r in caplog.records if "OneMap search failed" in r.getMessage()]
     assert said == ["OneMap search failed: HTTP 401 (no token)"]
     get_settings.cache_clear()
+
+
+def test_bus_times_count_from_the_day_of_service():
+    from app.sources import compact_bus_times
+
+    def row(seq, stop, wd, sat, sun, service="10"):
+        return {
+            "ServiceNo": service,
+            "Direction": 1,
+            "StopSequence": seq,
+            "BusStopCode": stop,
+            "WD_FirstBus": wd[0],
+            "WD_LastBus": wd[1],
+            "SAT_FirstBus": sat[0],
+            "SAT_LastBus": sat[1],
+            "SUN_FirstBus": sun[0],
+            "SUN_LastBus": sun[1],
+        }
+
+    none = ("-", "-")
+    got = compact_bus_times(
+        [
+            row(2, "76059", ("0540", "0012"), ("0540", "2359"), none),
+            row(1, "75009", ("0530", "2352"), ("0530", "2352"), ("0600", "2400")),
+            row(3, "77777", ("0545", "2355"), ("0545", "2355"), ("0545", "2355")),
+            row(1, "11111", none, none, none, "11"),  # never runs: left out
+            row(1, "22222", ("0030", "0345"), ("abcd", "2300"), ("2560", ""), "NR1"),
+            {"ServiceNo": "10"},
+        ]
+    )
+    assert got == {
+        "10|1": [
+            ["75009", 330, 1432, 330, 1432, 360, 1440],
+            # 0012 is the night after: later than the first bus.
+            ["76059", 340, 1452, 340, 1439, None, None],
+            ["77777", 345, 1435],
+        ],
+        "NR1|1": [["22222", 1470, 1665, None, None]],
+    }

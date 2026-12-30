@@ -1,8 +1,10 @@
 """Thin async clients for data.gov.sg and LTA DataMall."""
 
+import io
 import json
 import logging
 import re
+import zipfile
 from dataclasses import dataclass
 
 import httpx
@@ -12,6 +14,20 @@ from .datagov import DataGovKey
 from .limits import RefusalPause
 
 log = logging.getLogger("dailylah.sources")
+
+
+class _HideSignature(logging.Filter):
+    """Drops the query of DataMall's download links from httpx's request log line."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        if "amazonaws.com" in msg or "X-Amz-" in msg:
+            record.msg = re.sub(r"(https?://[^\s?\"]+)\?[^\s\"]*", r"\1?***", msg)
+            record.args = ()
+        return True
+
+
+logging.getLogger("httpx").addFilter(_HideSignature())
 
 
 @dataclass(frozen=True)
@@ -110,9 +126,39 @@ class Sources:
         link = links[0].get("Link") if isinstance(links, list) and links else None
         if not link:
             raise RuntimeError("EVCBatch returned no download link")
-        r = await self.http.get(link)
-        r.raise_for_status()
-        return r.json()
+        return json.loads(await self._download(link))
+
+    async def _download(self, link: str, max_bytes: int = 60_000_000) -> bytes:
+        """The file behind a DataMall download link. The link is signed: it stays out of the logs
+        (`_HideSignature`) and out of errors, which go into the published build report."""
+        try:
+            r = await self.http.get(link)
+        except httpx.HTTPError as e:
+            raise RuntimeError(f"DataMall download failed: {type(e).__name__}") from None
+        if r.status_code != 200:
+            raise RuntimeError(f"DataMall download failed: HTTP {r.status_code}")
+        if len(r.content) > max_bytes:
+            raise RuntimeError(f"DataMall download too large: {len(r.content)} bytes")
+        return r.content
+
+    async def train_gtfs(self) -> dict[str, str]:
+        """The train timetable (GTFS Schedule): the text of each file in LTA's zip, by name."""
+        body = await self.lta("GTFSScheduleTrain")
+        value = body.get("value") if isinstance(body, dict) else None
+        first = value[0] if isinstance(value, list) and value else value or body
+        link = first.get("Link") if isinstance(first, dict) else None
+        if not link:
+            raise RuntimeError("GTFSScheduleTrain returned no download link")
+        files: dict[str, str] = {}
+        with zipfile.ZipFile(io.BytesIO(await self._download(link))) as z:
+            for info in z.infolist():
+                name = info.filename.rsplit("/", 1)[-1]
+                if not name.endswith(".txt"):
+                    continue
+                if info.file_size > 200_000_000:
+                    raise RuntimeError(f"GTFS file too large: {name}")
+                files[name] = z.read(info).decode("utf-8-sig")
+        return files
 
     async def crowd(self, line: str, kind: str) -> dict:
         """Platform crowd density for one train line. kind: "realtime" or "forecast"."""
@@ -212,8 +258,9 @@ class Sources:
     async def traffic_incidents(self) -> list[list]:
         return compact_incidents((await self.lta("TrafficIncidents")).get("value", []))
 
-    async def bus_routes(self) -> dict:
-        return compact_bus_routes(await self._lta_all("BusRoutes", max_pages=80))
+    async def bus_route_rows(self) -> list[dict]:
+        """Every stop of every bus route, with its first and last bus."""
+        return await self._lta_all("BusRoutes", max_pages=80)
 
     async def bus_stops(self, page_size: int = 500, max_pages: int = 40) -> list[dict]:
         """All bus stops. LTA pages results 500 at a time via $skip."""
@@ -326,6 +373,43 @@ def compact_bus_routes(rows: list[dict]) -> dict:
             continue
         routes.setdefault(key, []).append((seq, str(r.get("BusStopCode", "")), dist))
     return {k: [[code, dist] for _, code, dist in sorted(v)] for k, v in sorted(routes.items())}
+
+
+def _bus_minutes(first: object, last: object) -> tuple[int, int] | tuple[None, None]:
+    """ "0530", "0012" -> minutes from the start of the day of service (0:00). A time before 4 am
+    belongs to the night of the day before, so it counts on from 24:00. No service: (None, None)."""
+    out = []
+    for v in (first, last):
+        m = re.fullmatch(r"(\d{2})(\d{2})", str(v or "").strip())
+        if not m or int(m[1]) > 24 or int(m[2]) > 59:
+            return None, None
+        x = int(m[1]) * 60 + int(m[2])
+        out.append(x + 1440 if x < 240 else x)
+    if out[1] < out[0]:
+        return None, None
+    return out[0], out[1]
+
+
+def compact_bus_times(rows: list[dict]) -> dict:
+    """First and last bus: {"<service>|<direction>": [[stop_code, first, last (weekdays), first,
+    last (Saturday), first, last (Sunday and public holidays)], ...]} in stop order, in minutes
+    (`_bus_minutes`), null on a day without service. Days at the end that are the same as the day
+    before them are left out, which halves the file."""
+    routes: dict[str, list[tuple[int, list]]] = {}
+    for r in rows:
+        try:
+            key = f"{r['ServiceNo']}|{int(r['Direction'])}"
+            seq = int(r["StopSequence"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        times: list[int | None] = []
+        for day in ("WD", "SAT", "SUN"):
+            times += _bus_minutes(r.get(f"{day}_FirstBus"), r.get(f"{day}_LastBus"))
+        while len(times) > 2 and times[-2:] == times[-4:-2]:
+            del times[-2:]
+        if any(x is not None for x in times):
+            routes.setdefault(key, []).append((seq, [str(r.get("BusStopCode", "")), *times]))
+    return {k: [x for _, x in sorted(v, key=lambda e: e[0])] for k, v in sorted(routes.items())}
 
 
 EV_POSTAL_RE = re.compile(r"\b(\d{6})\b")

@@ -5,10 +5,13 @@ library;
 
 import 'data.dart';
 
-/// One message of the train alerts.
+/// One message of the train alerts, or one line's part of it ([serviceMessages]).
 class ServiceMessage {
-  const ServiceMessage(this.text, this.at);
+  const ServiceMessage(this.text, this.at, {this.of = 0});
   final String text;
+
+  /// Which of LTA's messages it is from.
+  final int of;
 
   /// When LTA posted it; null when it did not say.
   final DateTime? at;
@@ -87,10 +90,14 @@ String withoutStamp(String text) => text.replaceFirst(_stamp, '').trim();
   );
 }
 
-/// Service is back: ends an earlier message about the same line or bus. "Will be resumed at 5 pm" does not.
+/// Service is back: ends an earlier message about the same line or bus. "Will be resumed at 5 pm" does not, nor
+/// does "resumes" next to a delay or a stretch still without trains.
 bool isResumed(String text) {
   final t = text.toLowerCase();
-  if (RegExp(r'\b(?:will|expected|until|till)\b[^.]{0,60}\b(?:resume|normal|restored)').hasMatch(t)) return false;
+  if (RegExp(r'\b(?:will|expected|until|till|once|when|before)\b[^.]{0,60}\b(?:resume|normal|restored)').hasMatch(t)) return false;
+  if (RegExp(r'\bresumes\b').hasMatch(t)) {
+    return !_isDelay(text) && !RegExp(r'\bno (?:train )?service\b|\bresumes (?:progressively|gradually|partially)').hasMatch(t);
+  }
   return RegExp(r'\bresumed\b|\brestored\b|back to normal|running normally|\bnormal (?:train |bus )?service').hasMatch(t);
 }
 
@@ -103,7 +110,11 @@ bool isBusNotice(String text) =>
     RegExp(r'\bdivert|\bdiversion|\bskip|\bply along|\bdetour', caseSensitive: false).hasMatch(text) &&
     _services(text).isNotEmpty;
 
+/// Where another line's part starts inside a message: "... station. 1811hrs: NSL - No train service ...".
+final _partStart = RegExp('\\s(?=(?:\\d{1,2}:\\d{2}|\\d{3,4}\\s?hrs)\\s*[-–—:]\\s*\\[?${_code.pattern})');
+
 /// The messages in a train alerts answer, oldest first (those without a time keep their place at the front).
+/// One message can be about several lines, each with a time and a head of its own: every part is one entry.
 List<ServiceMessage> serviceMessages(Map<String, dynamic>? apiBody) {
   final data = apiBody?['data'];
   final value = data is Map ? data['value'] : null;
@@ -111,8 +122,10 @@ List<ServiceMessage> serviceMessages(Map<String, dynamic>? apiBody) {
   if (raw is! List) return const [];
   final out = [
     for (final (i, m) in raw.indexed)
-      if (m is Map && '${m['Content'] ?? ''}'.trim().isNotEmpty)
-        (i, ServiceMessage('${m['Content']}'.replaceAll(RegExp(r'\s+'), ' ').trim(), DateTime.tryParse('${m['CreatedDate'] ?? ''}'))),
+      if (m is Map)
+        for (final (k, part) in '${m['Content'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim().split(_partStart).indexed)
+          if (part.trim().isNotEmpty)
+            (i * 100 + k, ServiceMessage(part.trim(), DateTime.tryParse('${m['CreatedDate'] ?? ''}'), of: i)),
   ];
   // Kept in LTA's order where the times are the same: List.sort is not stable.
   out.sort((a, b) {
@@ -121,6 +134,43 @@ List<ServiceMessage> serviceMessages(Map<String, dynamic>? apiBody) {
     return c != 0 ? c : a.$1.compareTo(b.$1);
   });
   return [for (final (_, m) in out) m];
+}
+
+/// Lines LTA lists without a stretch: their trains run again and only the free buses or the shuttle go on.
+Set<String> linesWithoutStretch(Map<String, dynamic>? apiBody) {
+  final data = apiBody?['data'];
+  final value = data is Map ? data['value'] : null;
+  final raw = value is Map ? value['AffectedSegments'] : null;
+  if (raw is! List) return const {};
+  final all = <String>{}, down = <String>{};
+  for (final m in raw.whereType<Map<dynamic, dynamic>>()) {
+    ('${m['Stations'] ?? ''}'.trim().isEmpty ? all : down).add(lineFromLta('${m['Line']}'));
+  }
+  return all.difference(down);
+}
+
+/// The newest word on each line is that its trains run again.
+Set<String> resumedLines(Map<String, dynamic>? apiBody) {
+  final out = <String>{};
+  for (final m in serviceMessages(apiBody)) {
+    if (isBusNotice(m.text)) continue;
+    final (:lines, :body) = messageLines(m.text);
+    isResumed(body) ? out.addAll(lines) : out.removeAll(lines);
+  }
+  return out;
+}
+
+/// The lines the newest message calls down, each with its own part of the text; empty when it names no line.
+Map<String, String> linesInLastMessage(List<ServiceMessage> messages) {
+  final out = <String, String>{};
+  for (final m in messages) {
+    if (m.of != messages.last.of) continue;
+    final (:lines, :body) = messageLines(m.text);
+    for (final l in lines) {
+      isResumed(body) ? out.remove(l) : out[l] = body;
+    }
+  }
+  return out;
 }
 
 /// The day of service [t] belongs to: trains after midnight still run for the day before.
@@ -145,6 +195,7 @@ Map<String, MrtDelay> mrtDelays(Map<String, dynamic>? apiBody, DateTime now) {
       }
     }
   }
+  linesWithoutStretch(apiBody).forEach(out.remove);
   return out;
 }
 
@@ -225,7 +276,7 @@ List<({BusNotice notice, List<String> services, BusNoticeEffect effect})> busNot
 
 /// Where a disruption is, on one line and in one direction: station codes as LTA lists them.
 class MrtSegment {
-  const MrtSegment({this.direction = '', this.stations = const [], this.freeBus = const [], this.freeBusEverywhere = false, this.shuttle = const []});
+  const MrtSegment({this.direction = '', this.stations = const [], this.freeBus = const [], this.freeBusEverywhere = false, this.shuttle = const [], this.shuttleAreas = const []});
   final String direction;
   final List<String> stations;
   final List<String> freeBus;
@@ -234,12 +285,19 @@ class MrtSegment {
   final bool freeBusEverywhere;
   final List<String> shuttle;
 
+  /// [shuttle] by area, when the shuttle runs in more than one.
+  final List<List<String>> shuttleAreas;
+
   factory MrtSegment.fromLta(Map<dynamic, dynamic> m) {
     // "EW21|CC22,EW23;NS9": "|" joins the codes of one station, "," and ";" part stations and areas.
     List<String> codes(Object? v) => [
           for (final x in '${v ?? ''}'.split(RegExp(r'[,;]')))
             if (RegExp(r'^[A-Z]{2,3}\d*[A-Z]?$').firstMatch(x.split('|').first.trim()) case final c?) c[0]!,
         ];
+    final areas = [
+      for (final a in '${m['FreeMRTShuttle'] ?? ''}'.split(';'))
+        if (codes(a) case final c when c.isNotEmpty) c,
+    ];
     final bus = '${m['FreePublicBus'] ?? ''}';
     return MrtSegment(
       direction: '${m['Direction'] ?? ''}'.trim(),
@@ -247,6 +305,7 @@ class MrtSegment {
       freeBus: codes(bus),
       freeBusEverywhere: bus.toLowerCase().contains('island'),
       shuttle: codes(m['FreeMRTShuttle']),
+      shuttleAreas: areas.length > 1 && areas.every((a) => a.length > 1) ? areas : const [],
     );
   }
 }

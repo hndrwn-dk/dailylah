@@ -769,6 +769,7 @@ class S {
   String get freeBusesThere => 'Free buses at these stations';
   String freeBusesAt(String where) => 'Free buses at $where';
   String freeShuttleAt(String where) => 'Free shuttle at $where';
+  String freeShuttleAreas(List<String> areas) => 'Free shuttle in ${areas.length} areas: ${areas.join('; ')}';
   String mrtLinesDelayed(int n) => n == 1 ? '1 line delayed' : '$n lines delayed';
   String get mrtDelay => 'Delay';
   String noticePosted(DateTime at, DateTime now) => at.year == now.year && at.month == now.month && at.day == now.day
@@ -791,6 +792,29 @@ class S {
         busOk ? 'Take a direct bus below instead.' : 'No direct bus from here, so a taxi may be quicker.',
         if (freeBus) 'Free bridging buses run between the affected stations.',
       ].join(' ');
+  String get lastWayHomeTonight => 'Last way home tonight';
+  String get lastWayHome => 'Last way home';
+  String lastRidesGone({required bool bus, required bool train}) => bus && train
+      ? 'Last bus and train have gone'
+      : bus
+          ? 'Last bus has gone'
+          : 'Last train has gone';
+  String firstRides({required bool bus, required bool train}) => bus && train
+      ? 'First bus and train'
+      : bus
+          ? 'First bus'
+          : 'First train';
+  String leaveByFrom(String time, String from) => 'Leave by $time · $from';
+  String lastRideIn(int minutes, String from) => minutes < 1 ? 'Leaves now · $from' : 'Leaves in $minutes min · $from';
+  String lastRideLate(String from) => 'Still on its way · $from';
+  String lastRideGone(String from) => 'Gone · $from';
+  String lastBusAt(String time) => 'Last bus $time';
+  String lastBusLeft(String time) => 'Last bus left at $time';
+  String firstBusAt(String time) => 'First bus $time';
+  String firstTrainAt(String time) => 'First train $time';
+  String lastTrainFrom(String station, String time) => 'Last train from $station $time';
+  String lastTrainLeft(String station, String time) => 'Last train left $station at $time';
+  String firstTrainFrom(String station, String time) => 'First train from $station $time';
   String get taxiInstead => 'Taxi instead';
   String leaveIn(String service, int minutes, int walk) => minutes == 0
       ? 'Leave now to catch $service ($walk min walk)'
@@ -1465,9 +1489,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Sengkang and Punggol LRT: disruptions now show here and alert you, as for the MRT.',
-        'Train delay? The MRT card says which line, why and since when.',
-        'Bus diverted? The bus board says so, and if it skips your stop.',
+        'Out late? Your trip home shows the last way home and when to leave for it.',
+        'Missed it? See what starts first in the morning, or get a taxi.',
+        'A train delay now goes away as soon as service is back.',
       ];
 
   // about

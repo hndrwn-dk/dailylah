@@ -10,6 +10,7 @@ import 'api.dart';
 import 'data.dart';
 import 'export.dart';
 import 'l10n.dart';
+import 'last_ride.dart';
 import 'logic.dart';
 import 'models.dart';
 import 'notices.dart';
@@ -502,6 +503,18 @@ final whereToLiveProvider = FutureProvider<WhereToLive>((ref) async {
 final busRoutesProvider = FutureProvider<BusRoutes>((ref) async {
   final m = await _map(ref, 'bus_routes');
   return m == null ? BusRoutes.empty : BusRoutes.fromBundle(m);
+});
+
+/// First and last bus per service and stop; empty until loaded.
+final busTimesProvider = FutureProvider<BusTimes>((ref) async {
+  final m = await _map(ref, 'bus_times');
+  return m == null ? BusTimes.empty : BusTimes(m);
+});
+
+/// The late and early trains of the next days; empty until loaded.
+final trainTimesProvider = FutureProvider<TrainTimes>((ref) async {
+  final m = await _map(ref, 'train_times');
+  return m == null ? TrainTimes.empty : TrainTimes.fromBundle(m);
 });
 
 /// The bus, MRT and walk network for options with changes, built once from the three bundles

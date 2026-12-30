@@ -21,6 +21,7 @@ import 'package:dailylah/ui/bus_notice.dart';
 import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/homes.dart';
+import 'package:dailylah/ui/last_ride.dart';
 import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/mrt_ride.dart';
@@ -37,6 +38,7 @@ import 'package:dailylah/ui/theme.dart' show buildTheme;
 import 'package:dailylah/ui/widgets.dart' show AlertBanner, MrtStatusPill;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart' show GeolocatorPlatform;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/harness.dart';
@@ -401,6 +403,27 @@ void main() {
         await scrollThrough(tester, accessible: true);
         await expectAccessible(tester);
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('Today: the last way home, and after it has gone', skip: c.offline || !c.cachedBundles, (tester) async {
+        await applyCondition(tester, c);
+        final work = householdFavorites.places[PlaceKind.work]!;
+        GeolocatorPlatform.instance = FakeGeolocator(c.location, at: (lat: work.lat, lng: work.lng));
+        for (final (at, api) in [
+          (DateTime(2026, 10, 20, 22, 50), FakeApi()),
+          (DateTime(2026, 10, 20, 23, 56), NoBusesApi()),
+        ]) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(appUnder(c, householdFavorites, at, api: api, bundles: NightBundles()));
+          await settle(tester);
+          await tester.scrollUntilVisible(find.byType(LastRideCard), 200,
+              scrollable: find.byType(Scrollable).hitTestable().first);
+          await Scrollable.ensureVisible(tester.element(find.byType(LastRideCard)), alignment: 0.5);
+          await tester.pump();
+          await expectAccessible(tester);
+          await scrollThrough(tester, accessible: true);
+          expect(tester.takeException(), isNull);
+        }
       });
 
       testWidgets('Today: a train delay and a diverted bus', skip: c.offline || !c.cachedBundles, (tester) async {

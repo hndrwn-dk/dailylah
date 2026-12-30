@@ -392,6 +392,39 @@ class FileBundles extends BundleRepository {
       });
 }
 
+/// Late at night: no bus at any stop.
+class NoBusesApi extends FakeApi {
+  @override
+  Future<Map<String, dynamic>> busArrival(String stopCode) async => {'data': {'Services': []}};
+}
+
+/// The bundles with last and first rides: bus 10 at Fullerton Sq 5:30 am to 11:52 pm on weekdays, the East-West Line
+/// from Raffles Place 5:41 am to 11:38 pm on Tuesday 20 and Wednesday 21 October 2026.
+class NightBundles extends FileBundles {
+  NightBundles({this.trains = true});
+  final bool trains;
+
+  @override
+  Future<Object?> load(String name) async => switch (name) {
+        'bus_times' => {
+            for (final d in const [1, 2])
+              '10|$d': [
+                ['03011', 330, 1432, 335, 1420, 360, 1400],
+                ['75009', 335, 1425],
+              ],
+          },
+        'train_times' when trains => {
+            'dates': {'2026-10-20': 0, '2026-10-21': 0},
+            'runs': [
+              [0, 'EWL', ['EW14', 'EW13', 'EW2', 'EW1'], [0, 2, 24, 27], [341, 1410, 1418]],
+              [0, 'EWL', ['EW1', 'EW2', 'EW13', 'EW14'], [0, 3, 25, 27], [330, 1405]],
+            ],
+          },
+        'train_times' => null,
+        _ => await super.load(name),
+      };
+}
+
 /// First install with no network: no bundle has ever been downloaded.
 class NoBundles extends BundleRepository {
   @override
@@ -530,24 +563,24 @@ const sampleLiftsOut = [
 ];
 
 List<Override> overridesFor(Condition c, Favorites fav, DateTime now,
-        {String? disruptedLine, List<Map<String, String>> liftsOut = const [], FakeApi? api}) => [
+        {String? disruptedLine, List<Map<String, String>> liftsOut = const [], FakeApi? api, BundleRepository? bundles}) => [
       toiletsProvider.overrideWith((ref) async => c.cachedBundles ? harnessToilets : const <Toilet>[]),
       initialFavoritesProvider.overrideWithValue(fav),
       apiProvider.overrideWithValue(api ?? (c.offline ? OfflineApi() : FakeApi(disruptedLine: disruptedLine, liftsOut: liftsOut))),
-      bundleRepoProvider.overrideWithValue(c.cachedBundles ? FileBundles() : NoBundles()),
+      bundleRepoProvider.overrideWithValue(bundles ?? (c.cachedBundles ? FileBundles() : NoBundles())),
       clockProvider.overrideWith((ref) => Stream.value(now)),
     ];
 
 /// The whole app (setup or tabs, depending on [fav.onboarded]).
 Widget appUnder(Condition c, Favorites fav, DateTime now,
-        {String? disruptedLine, List<Map<String, String>> liftsOut = const [], FakeApi? api}) => ProviderScope(retry: noRetry,
-      overrides: overridesFor(c, fav, now, disruptedLine: disruptedLine, liftsOut: liftsOut, api: api),
+        {String? disruptedLine, List<Map<String, String>> liftsOut = const [], FakeApi? api, BundleRepository? bundles}) => ProviderScope(retry: noRetry,
+      overrides: overridesFor(c, fav, now, disruptedLine: disruptedLine, liftsOut: liftsOut, api: api, bundles: bundles),
       child: const DailyLahApp(),
     );
 
 /// A single page, themed like the app.
-Widget pageUnder(Condition c, Favorites fav, DateTime now, Widget page, {FakeApi? api}) => ProviderScope(retry: noRetry,
-      overrides: overridesFor(c, fav, now, api: api),
+Widget pageUnder(Condition c, Favorites fav, DateTime now, Widget page, {FakeApi? api, BundleRepository? bundles}) => ProviderScope(retry: noRetry,
+      overrides: overridesFor(c, fav, now, api: api, bundles: bundles),
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
