@@ -863,6 +863,10 @@ int? arrivalUsualMinutes(List<TripLog> logs, String route, {String? mode, double
 /// The night: no alerts, except the ones about the rider's own trip around then ([dueTrip]).
 bool isQuietHour(DateTime now) => now.hour >= 22 || now.hour < 6;
 
+/// Quiet for MRT disruptions: up to 5 am. From then on a rider with an early start hears of one on any
+/// of their lines, not only around the usual trip.
+bool isMrtQuietHour(DateTime now) => now.hour >= 22 || now.hour < 5;
+
 /// The time [t] nearest to [now]: today's, or yesterday's or tomorrow's across midnight.
 DateTime nearestTime(DateTime now, TimeOfDayHM t) {
   DateTime on(int plus) => DateTime(now.year, now.month, now.day + plus, t.hour, t.minute);
@@ -3335,20 +3339,44 @@ LunchPick? lunchPick(List<Hawker> all, Set<String> starred, double lat, double l
   return LunchPick(open.first.$1, open.first.$2);
 }
 
-/// The alerts More > Alerts can switch, and how many are on (the "8 of 9 on" beside the title).
-const alertKinds = 10;
-int alertsOn(Favorites f) => [
-      f.mrtAlerts,
-      f.rainAlerts,
-      f.leaveAlerts,
-      f.heatAlerts,
-      f.dengueAlerts,
-      f.homesAlerts,
-      f.hawkerAlerts,
-      f.digestAlerts,
-      f.lunchAlerts,
-      f.busAlerts,
-    ].where((on) => on).length;
+/// How many alerts are on (the "8 of 10 on" beside the title of More > Alerts).
+int alertsOn(Favorites f) => NoteKind.values.where((k) => alertOn(f, k)).length;
+
+bool alertOn(Favorites f, NoteKind kind) => switch (kind) {
+      NoteKind.mrt => f.mrtAlerts,
+      NoteKind.rain => f.rainAlerts,
+      NoteKind.leave => f.leaveAlerts,
+      NoteKind.heat => f.heatAlerts,
+      NoteKind.dengue => f.dengueAlerts,
+      NoteKind.homes => f.homesAlerts,
+      NoteKind.hawker => f.hawkerAlerts,
+      NoteKind.digest => f.digestAlerts,
+      NoteKind.lunch => f.lunchAlerts,
+      NoteKind.bus => f.busAlerts,
+    };
+
+/// [f] with the alerts of [kinds] switched off.
+Favorites withAlertsOff(Favorites f, Set<NoteKind> kinds) {
+  bool? off(NoteKind k) => kinds.contains(k) ? false : null;
+  return f.copyWith(
+    mrtAlerts: off(NoteKind.mrt),
+    rainAlerts: off(NoteKind.rain),
+    leaveAlerts: off(NoteKind.leave),
+    heatAlerts: off(NoteKind.heat),
+    dengueAlerts: off(NoteKind.dengue),
+    homesAlerts: off(NoteKind.homes),
+    hawkerAlerts: off(NoteKind.hawker),
+    digestAlerts: off(NoteKind.digest),
+    lunchAlerts: off(NoteKind.lunch),
+    busAlerts: off(NoteKind.bus),
+  );
+}
+
+/// Choices for the most alerts a day; 0 is no limit.
+const alertLimits = [1, 2, 3, 5, 10, 0];
+
+/// True when one more counted alert fits today, after [shown] of them.
+bool underAlertLimit(Favorites f, int shown) => f.alertLimit <= 0 || shown < f.alertLimit;
 
 /// The place to suggest lunch near today: where the day is spent ([dayPlace]: work or school on a
 /// day the user goes there, or the place planned for today), null when working from home, on
@@ -5618,6 +5646,7 @@ RichNote rainNote(S s, {required String placeKind, required AreaForecast f}) {
   final valid = f.validText?.trim() ?? '';
   return RichNote(
     id: 2,
+    kind: NoteKind.rain,
     title: s.rainNoteTitle,
     body: s.rainNoteBody(s.placeNear(placeKind), f.area, f.forecast),
     pills: [
@@ -5637,6 +5666,7 @@ RichNote hazeNote(S s, AirQuality air) {
   final level = s.airLevel(air.level);
   return RichNote(
     id: 8,
+    kind: NoteKind.heat,
     title: s.hazeNoteTitle(level.toLowerCase()),
     body: s.airAdviceShort(air.level),
     pills: [
@@ -5653,6 +5683,7 @@ RichNote leaveNote(S s, LeaveBy lb, {int id = 9, String? placeName, int? usualMi
   final line = s.leaveIn(lb.service, lb.leaveIn, lb.walk);
   return RichNote(
     id: id,
+    kind: NoteKind.leave,
     title: s.leaveTitle,
     body: placeName == null ? line : s.leaveForPlace(placeName, line),
     pills: [
@@ -5670,6 +5701,7 @@ RichNote visitNote(S s, Visit v, DateTime now) {
   final place = placeShortName(s, v.to), at = v.to.visitAt!.format();
   return RichNote(
     id: 28,
+    kind: NoteKind.leave,
     title: s.visitNoteTitle(place, at),
     body: s.visitNoteBody(placeShortName(s, v.from), v.minutes, TimeOfDayHM(v.leave.hour, v.leave.minute).format(), now: left == 0),
     pills: [NotePill(left == 0 ? s.leaveNowPill : s.leaveInPill(left), PillTone.teal)],
@@ -5680,6 +5712,7 @@ RichNote visitNote(S s, Visit v, DateTime now) {
 /// The evening note: the bus to leave for from today's place ([placeName]) to go home.
 RichNote homeNote(S s, LeaveBy lb, {required String placeName}) => RichNote(
       id: 26,
+      kind: NoteKind.leave,
       title: s.homeNoteTitle(placeName, lb.leaveIn),
       body: s.homeNoteBody(s.leaveIn(lb.service, lb.leaveIn, lb.walk)),
       pills: [
@@ -5695,6 +5728,7 @@ RichNote mrtNote(S s, List<LineStatus> bad, {({String line, String bus})? planB}
   final shown = planB == null ? bad.first : bad.firstWhere((x) => x.line == planB.line, orElse: () => bad.first);
   return RichNote(
     id: 1,
+    kind: NoteKind.mrt,
     title: s.mrtAlert([for (final x in bad) x.line].join(', ')),
     body: shown.detail?.isNotEmpty == true ? shown.detail! : s.checkAlternatives,
     pills: [
@@ -5741,6 +5775,7 @@ RichNote hawkerNote(S s, String name, {String? altName, double? altMetres}) {
   final closed = s.hawkerClosedTomorrow(name);
   return RichNote(
     id: 3,
+    kind: NoteKind.hawker,
     title: s.hawkerTomorrowTitle,
     body: altName == null || dist == null ? closed : '$closed. ${s.tryInstead(altName, dist)}',
     pills: [
@@ -5757,6 +5792,7 @@ RichNote hawkerNote(S s, String name, {String? altName, double? altMetres}) {
 /// looks like a plain notification.
 RichNote lunchNote(S s, {required String place, LunchPick? pick, bool rainy = false}) => RichNote(
       id: 23,
+      kind: NoteKind.lunch,
       title: s.lunchTitle,
       body: pick == null ? s.lunchBodyNone : s.lunchBody(place, pick.hawker.name, s.metres(pick.metres)),
       pills: [
@@ -5772,6 +5808,7 @@ RichNote lunchNote(S s, {required String place, LunchPick? pick, bool rainy = fa
 /// High heat stress near [place] ("School"); [level] as NEA names it, [uv] the UV index.
 RichNote heatNote(S s, {required String place, required String level, int? uv}) => RichNote(
       id: 5,
+      kind: NoteKind.heat,
       title: s.heatNoteTitle,
       body: s.heatNoteBody(place),
       pills: [
@@ -5788,6 +5825,7 @@ RichNote digestNote(S s, List<String> lines, {int? weekCents, List<int> tripsPer
   final most = tripsPerDay.fold(0, math.max);
   return RichNote(
     id: 12,
+    kind: NoteKind.digest,
     title: s.digestTitle,
     body: lines.join('\n'),
     pills: [if (weekCents != null && weekCents > 0) NotePill(s.weekCostPill(s.money(weekCents)), PillTone.sky)],
@@ -5811,6 +5849,7 @@ RichNote parkNote(S s, String placeName) => RichNote(
 /// A new dengue cluster within 1 km of [placeKind] ('home' or 'school').
 RichNote dengueNote(S s, {required String locality, required int cases, required String placeKind}) => RichNote(
       id: 4,
+      kind: NoteKind.dengue,
       title: s.dengueTitle,
       body: '$locality · ${s.dengueCases(cases)}',
       pills: [
@@ -5823,6 +5862,7 @@ RichNote dengueNote(S s, {required String locality, required int cases, required
 /// Lightning observed near [place] ("School").
 RichNote lightningNote(S s, {required String place}) => RichNote(
       id: 6,
+      kind: NoteKind.heat,
       title: s.lightningNoteTitle,
       body: s.lightningNoteBody(place),
       pills: [
@@ -5835,6 +5875,7 @@ RichNote lightningNote(S s, {required String place}) => RichNote(
 /// New resale transactions at a watched block.
 RichNote homesNote(S s, {required String block, required int count}) => RichNote(
       id: 7,
+      kind: NoteKind.homes,
       title: s.homesTitle,
       body: s.newSales(block, count),
       pills: [
@@ -5847,6 +5888,7 @@ RichNote homesNote(S s, {required String block, required int count}) => RichNote
 /// The public holiday note that replaces "Time to go" ([title] and [body] from `holidayNote`).
 RichNote holidayRichNote(S s, String title, String body) => RichNote(
       id: 20,
+      kind: NoteKind.leave,
       title: title,
       body: body,
       // One pill only: a second would need a second row and cost the events two lines.
@@ -6002,6 +6044,7 @@ RichNote busNearNote(
   final seats = s.loadLabel(load);
   return RichNote(
     id: busAlertNoteId,
+    kind: NoteKind.bus,
     title: s.busInTitle(service, minutes),
     body: monitored ? body : s.busTimetableBody(body),
     pills: [
@@ -6026,6 +6069,7 @@ RichNote busArrivingNote(
   final body = s.busAtStopTo(stop, to);
   return RichNote(
     id: busAlertNoteId,
+    kind: NoteKind.bus,
     title: s.busArrivingTitle(service),
     body: monitored ? body : s.busTimetableBody(body),
     pills: [

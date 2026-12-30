@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'logic.dart' show withAlertsOff;
 import 'models.dart';
 
 /// Favourites live only on the device (SharedPreferences). Readable from the
@@ -14,7 +15,7 @@ class FavoritesStore {
     final raw = prefs.getString(_key);
     if (raw == null) return const Favorites();
     try {
-      return Favorites.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return withAlertsOff(Favorites.fromJson(jsonDecode(raw) as Map<String, dynamic>), AlertsOff(prefs).read());
     } on Object {
       return const Favorites();
     }
@@ -55,6 +56,29 @@ class HabitsStore {
   }
 }
 
+/// "Don't show this again" on a notification. The button is handled by Android without starting the app
+/// (`AlertOffReceiver` in packages/dailylah_notify), which leaves a mark here; [FavoritesStore.load]
+/// counts it at once, and the app turns it into the switch in More > Alerts when it is next open
+/// (`FavoritesNotifier.takeAlertsOff`).
+class AlertsOff {
+  AlertsOff(this._prefs);
+  final SharedPreferences _prefs;
+
+  /// Followed by the kind's name. Android writes it as "flutter.alerts.off.rain".
+  static const prefix = 'alerts.off.';
+
+  Set<NoteKind> read() => {
+        for (final k in NoteKind.values)
+          if (_prefs.get('$prefix${k.name}') == true) k,
+      };
+
+  Future<void> clear(Set<NoteKind> kinds) async {
+    for (final k in kinds) {
+      await _prefs.remove('$prefix${k.name}');
+    }
+  }
+}
+
 /// Remembers which alerts were already sent so one event gives one notification.
 class AlertLog {
   AlertLog(this._prefs);
@@ -73,9 +97,15 @@ class AlertLog {
     await _prefs.setStringList(_sentKey, list.length > 50 ? list.sublist(list.length - 50) : list);
   }
 
-  /// Non-MRT notifications sent today (daily cap of 3).
-  int sentToday(String day) =>
-      (_prefs.getStringList(_sentKey) ?? const []).where((id) => id.startsWith('$day:')).length;
+  static const _countKey = 'alerts.count';
+
+  /// Alerts shown on [day] that count for the daily limit ([Favorites.alertLimit]).
+  int shownOn(String day) {
+    final parts = (_prefs.getString(_countKey) ?? '').split(' ');
+    return parts.length == 2 && parts.first == day ? int.tryParse(parts.last) ?? 0 : 0;
+  }
+
+  Future<void> countShown(String day) => _prefs.setString(_countKey, '$day ${shownOn(day) + 1}');
 }
 
 

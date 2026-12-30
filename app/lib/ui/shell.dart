@@ -59,7 +59,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _locate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _locate();
+      unawaited(ref.read(favoritesProvider.notifier).takeAlertsOff());
+    });
     _widgetTaps = widgetTabTaps().listen(_openFromWidget);
     _shares = sharedPlaces().listen(_openShared);
     for (final c in _scroll) {
@@ -134,6 +137,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       return;
     }
     if (state != AppLifecycleState.resumed) return;
+    unawaited(ref.read(favoritesProvider.notifier).takeAlertsOff());
     // Where the phone was before it went away says nothing about now.
     if (_awaySince case final since? when DateTime.now().difference(since) >= liveRefreshAfter) {
       ref.read(phoneAtProvider.notifier).state = null;

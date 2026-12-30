@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'data.dart';
@@ -38,6 +39,17 @@ class FavoritesNotifier extends Notifier<Favorites> {
     // A plan for an earlier day goes with the next save: it is kept only until its day is over.
     state = withoutStalePlan(change(state), ref.read(clockProvider).value ?? DateTime.now());
     await ref.read(favoritesStoreProvider).save(state);
+  }
+
+  /// Switches off the kinds of alert the rider ended with "Don't show this again" on a notification.
+  Future<void> takeAlertsOff() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final marks = AlertsOff(prefs);
+    final off = marks.read();
+    if (off.isEmpty) return;
+    await update((f) => withAlertsOff(f, off));
+    await marks.clear(off);
   }
 
   Future<void> setPlace(Place place) =>

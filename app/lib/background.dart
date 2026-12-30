@@ -47,8 +47,25 @@ Future<void> initNotifications() async {
 /// Shows an alert with its pills and picture (the dailylah_notify layout). When that cannot
 /// be posted (another platform, a phone that refuses it) the same title and body go out as
 /// a plain notification, so the alert is never lost.
-Future<void> showNote(RichNote n, {S s = const S()}) async {
-  if (await DailylahNotify.show(n.toMap(), channelName: s.channelName, channelDescription: s.channelDesc)) return;
+/// Nothing for a kind of alert just ended with "Don't show this again". The plain one has no such button:
+/// it is only the way out when the layout fails, and More > Alerts still switches it off.
+Future<void> showNote(RichNote n, {S s = const S(), bool example = false}) async {
+  final kind = n.kind;
+  if (kind != null && !example) {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    if (AlertsOff(prefs).read().contains(kind)) return;
+  }
+  final off = kind == null
+      ? null
+      : AlertOff(
+          key: example ? null : '${AlertsOff.prefix}${kind.name}',
+          label: s.alertOffButton,
+          done: example ? s.alertOffExample(s.alertName(kind)) : s.alertOffDone(s.alertName(kind)),
+        );
+  if (await DailylahNotify.show(n.toMap(), channelName: s.channelName, channelDescription: s.channelDesc, off: off)) {
+    return;
+  }
   await notifications.show(
     id: n.id,
     title: n.title,
@@ -77,7 +94,7 @@ Future<bool> showExampleAlerts(S s) async {
   final android = notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
   if (await android?.areNotificationsEnabled() == false) return false;
   for (final n in sampleNotes(s)) {
-    await showNote(n, s: s);
+    await showNote(n, s: s, example: true);
   }
   return true;
 }
@@ -128,6 +145,16 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
   const s = S();
   final log = AlertLog(await SharedPreferences.getInstance());
   final day = dayKey(now);
+  // Shows [n], or not (false) when it counts for the daily limit and the limit is reached. Then it is not
+  // marked as sent: what still holds tomorrow (a new dengue cluster) is told tomorrow.
+  Future<bool> alert(RichNote n, {bool? counted}) async {
+    final counts = counted ?? n.kind?.counted ?? false;
+    if (counts && !underAlertLimit(fav, log.shownOn(day))) return false;
+    await showNote(n, s: s);
+    if (counts) await log.countShown(day);
+    return true;
+  }
+
   final kind = cardFor(now, fav);
   final repo = bundles ?? BundleRepository();
   // Public and school holidays, loaded once for every check below.
@@ -175,7 +202,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     trainBody = train;
     lineList = lineStatuses(train, watchedLines(fav));
     final bad = lineList!.where((x) => x.disrupted).toList();
-    if (!fav.mrtAlerts || bad.isEmpty || (quiet && due == null)) return;
+    if (!fav.mrtAlerts || bad.isEmpty || (due == null && (resting || isMrtQuietHour(now)))) return;
     // Once a day, and at night once a trip: one that leaves on the other side of midnight is not told twice,
     // and does not use up the alert of the next day.
     final text = '${bad.map((x) => '${x.line}${x.detail}').join('|').hashCode}';
@@ -252,7 +279,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     }
   });
 
-  // Rain: only in the hour before the usual departure, once per window, max 3 a day.
+  // Rain: only in the hour before the usual departure, once per window.
   // Today's trip ends follow the plan for today (the office, another place, or none at home).
   final widgetFrom = dayEnds(kind, fav, now, off).from;
   await guard(() async {
@@ -267,13 +294,13 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     // No destination on a public holiday or day off: only the forecast at home counts.
     final checkPlaces = [trip.from, trip.to].nonNulls;
     final leaveDay = dayKey(nearestTime(now, leave));
-    if (!inRainWindow(now, leave) || log.sentToday(leaveDay) >= 3) return;
+    if (!inRainWindow(now, leave)) return;
     for (final p in checkPlaces) {
       final f = forecastNear(body, p.lat, p.lng);
       if (f == null || !f.isRainy) continue;
       final id = '$leaveDay:rain:${tripKind.name}';
       if (await log.alreadySent(id)) break;
-      await showNote(rainNote(s, placeKind: p.kind.name, f: f), s: s);
+      if (!await alert(rainNote(s, placeKind: p.kind.name, f: f))) return;
       await log.markSent(id);
       break;
     }
@@ -303,7 +330,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
                   if (PublicEvent.fromBundle(r) case final e?) e,
           ]);
       if (note == null) return;
-      await showNote(holidayRichNote(s, note.$1, note.$2), s: s);
+      // Not a reminder to leave, so it counts.
+      if (!await alert(holidayRichNote(s, note.$1, note.$2), counted: true)) return;
       await log.markSent('holiday:$day');
       return;
     }
@@ -459,10 +487,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     );
     if (lines.isEmpty) return;
     final week = habits == null ? null : weekHabits(habits, now, fav.fareCard);
-    await showNote(
-      digestNote(s, lines, weekCents: week?.cents, tripsPerDay: week?.tripsPerDay ?? const []),
-      s: s,
-    );
+    if (!await alert(digestNote(s, lines, weekCents: week?.cents, tripsPerDay: week?.tripsPerDay ?? const []))) return;
     await log.markSent('digest:$day');
   });
 
@@ -507,11 +532,9 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       final id = 'hawker:$day:${h.id}';
       if (await log.alreadySent(id)) continue;
       final alt = openAlternatives(all, h, tomorrow, limit: 1);
-      await showNote(
-        hawkerNote(s, h.name,
-            altName: alt.isEmpty ? null : alt.first.$1.name, altMetres: alt.isEmpty ? null : alt.first.$2),
-        s: s,
-      );
+      final note = hawkerNote(s, h.name,
+          altName: alt.isEmpty ? null : alt.first.$1.name, altMetres: alt.isEmpty ? null : alt.first.$2);
+      if (!await alert(note)) return;
       await log.markSent(id);
     }
   });
@@ -524,13 +547,11 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final raw = await repo.load('hawkers');
     final all = [if (raw is List) for (final r in raw) Hawker.fromBundle(r as Map<String, dynamic>)];
     final f = forecastBody == null ? null : forecastNear(forecastBody!, place.lat, place.lng);
-    await showNote(
-      lunchNote(s,
-          place: placeShortName(s, place),
-          pick: lunchPick(all, fav.hawkers, place.lat, place.lng, dateOnly(now)),
-          rainy: f != null && f.isRainy),
-      s: s,
-    );
+    final note = lunchNote(s,
+        place: placeShortName(s, place),
+        pick: lunchPick(all, fav.hawkers, place.lat, place.lng, dateOnly(now)),
+        rainy: f != null && f.isRainy);
+    if (!await alert(note)) return;
     await log.markSent('lunch:$day');
   });
 
@@ -547,7 +568,7 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       for (final (c, _) in dengueNear(clusters, p.lat, p.lng, km: 1)) {
         final id = 'dengue:${c.locality.hashCode}';
         if (await log.alreadySent(id)) continue;
-        await showNote(dengueNote(s, locality: c.locality, cases: c.cases, placeKind: kindToCheck.name), s: s);
+        if (!await alert(dengueNote(s, locality: c.locality, cases: c.cases, placeKind: kindToCheck.name))) return;
         await log.markSent(id);
       }
     }
@@ -564,7 +585,10 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final place = s.placeLabel(p.kind.name);
     wbgtBody = await api.weather('wbgt');
     final heat = heatStressNear(wbgtBody!, p.lat, p.lng);
-    if (!resting && isHighHeat(heat) && !await log.alreadySent('heat:$day')) {
+    if (!resting &&
+        isHighHeat(heat) &&
+        underAlertLimit(fav, log.shownOn(day)) &&
+        !await log.alreadySent('heat:$day')) {
       // UV for the second pill: one more public reading, only now that the alert shows.
       int? uv;
       try {
@@ -572,26 +596,19 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
       } on Object catch (e) {
         debugPrint('uv not loaded: $e');
       }
-      await showNote(heatNote(s, place: place, level: heat!, uv: uv), s: s);
-      await log.markSent('heat:$day');
+      if (await alert(heatNote(s, place: place, level: heat!, uv: uv))) await log.markSent('heat:$day');
     }
     psiBody = await api.weather('psi');
     pm25Body = await api.weather('pm25');
     final air = airNear(psiBody, pm25Body, p.lat, p.lng);
     if (!resting && air != null && air.level.index >= AirLevel.unhealthy.index) {
       final id = 'haze:$day:${air.level.name}';
-      if (!await log.alreadySent(id)) {
-        await showNote(hazeNote(s, air), s: s);
-        await log.markSent(id);
-      }
+      if (!await log.alreadySent(id) && await alert(hazeNote(s, air))) await log.markSent(id);
     }
     lightningBody = await api.weather('lightning');
     if (!resting && lightningNear(lightningBody!, p.lat, p.lng)) {
       final id = 'lightning:$day:${now.hour}';
-      if (!await log.alreadySent(id)) {
-        await showNote(lightningNote(s, place: place), s: s);
-        await log.markSent(id);
-      }
+      if (!await log.alreadySent(id) && await alert(lightningNote(s, place: place))) await log.markSent(id);
     }
   });
 
@@ -605,9 +622,8 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     final updated = {...fav.watchedBlocks};
     for (final e in fav.watchedBlocks.entries) {
       final n = resale.countFor(e.key);
-      if (n > e.value) {
-        await showNote(homesNote(s, block: e.key.replaceAll('|', ' '), count: n - e.value), s: s);
-      }
+      // Held back by the daily limit: the old count stays, so these sales are told tomorrow.
+      if (n > e.value && !await alert(homesNote(s, block: e.key.replaceAll('|', ' '), count: n - e.value))) continue;
       updated[e.key] = n;
     }
     fav = fav.copyWith(watchedBlocks: updated);

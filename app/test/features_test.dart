@@ -992,6 +992,44 @@ void main() {
     });
   });
 
+  testWidgets('More > Alerts: the daily limit is 3, and a tap on another number keeps it', (tester) async {
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    box.read(shellTabProvider.notifier).state = _tabs['More']!;
+    await settle(tester);
+    Future<void> pick(String now, String next) async {
+      final tile = find.widgetWithText(SettingTile, now);
+      await Scrollable.ensureVisible(tester.element(tile), alignment: 0.3);
+      await settle(tester);
+      await tester.tap(tile);
+      await settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, next));
+      await settle(tester);
+      expect(find.widgetWithText(SettingTile, next), findsOneWidget);
+    }
+
+    await pick('At most 3 alerts a day', 'At most 1 alert a day');
+    expect(box.read(favoritesProvider).alertLimit, 1);
+    await pick('At most 1 alert a day', 'No daily limit');
+    expect((await FavoritesStore().load()).alertLimit, 0);
+  });
+
+  testWidgets("Don't show this again on a notification: the switch is off when the app is back", (tester) async {
+    await applyCondition(tester, _normal);
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    expect(box.read(favoritesProvider).rainAlerts, isTrue);
+    await (await SharedPreferences.getInstance()).setBool('alerts.off.rain', true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(box.read(favoritesProvider).rainAlerts, isFalse);
+    expect(box.read(favoritesProvider).mrtAlerts, isTrue);
+  });
+
   testWidgets('More > Alerts: a tile switches its alert, says On or Off, and the count follows', (tester) async {
     await applyCondition(tester, _normal);
     await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));

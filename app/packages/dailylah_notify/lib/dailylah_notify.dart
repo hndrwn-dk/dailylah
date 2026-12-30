@@ -5,6 +5,18 @@ library;
 
 import 'package:flutter/services.dart';
 
+/// The button that ends a kind of alert, handled by Android without starting the app
+/// (`AlertOffReceiver`): it sets the preference [key] (as shared_preferences reads it) to true,
+/// removes the notification and says [done]. Without a [key] (an example) it only says [done].
+class AlertOff {
+  const AlertOff({this.key, required this.label, required this.done});
+  final String? key;
+  final String label;
+  final String done;
+
+  Map<String, Object?> toMap() => {'key': key, 'label': label, 'done': done};
+}
+
 class DailylahNotify {
   const DailylahNotify._();
 
@@ -17,14 +29,26 @@ class DailylahNotify {
     Map<String, Object?> note, {
     required String channelName,
     required String channelDescription,
+    AlertOff? off,
   }) async {
     try {
       final ok = await _channel.invokeMethod<Object?>('show', {
         'note': note,
         'channelName': channelName,
         'channelDescription': channelDescription,
+        if (off != null) 'off': off.toMap(),
       });
       return ok == true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Presses the [AlertOff] button of the notification [id] that is on screen, as a tap would. For the
+  /// emulator test, which cannot reach the notification shade; false when there is no such button.
+  static Future<bool> pressOff(int id) async {
+    try {
+      return await _channel.invokeMethod<Object?>('pressOff', {'id': id}) == true;
     } on Object {
       return false;
     }

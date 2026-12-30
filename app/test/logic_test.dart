@@ -4632,12 +4632,12 @@ void main() {
     });
 
     test('alertsOn counts the ten alerts More can switch', () {
-      expect(alertsOn(const Favorites()), lessThanOrEqualTo(alertKinds));
+      expect(alertsOn(const Favorites()), lessThanOrEqualTo(NoteKind.values.length));
       final all = const Favorites().copyWith(
           mrtAlerts: true, rainAlerts: true, leaveAlerts: true, heatAlerts: true, dengueAlerts: true,
           homesAlerts: true, hawkerAlerts: true, digestAlerts: true, lunchAlerts: true, busAlerts: true);
-      expect(alertsOn(all), alertKinds);
-      expect(alertsOn(all.copyWith(lunchAlerts: false, rainAlerts: false)), alertKinds - 2);
+      expect(alertsOn(all), NoteKind.values.length);
+      expect(alertsOn(all.copyWith(lunchAlerts: false, rainAlerts: false)), NoteKind.values.length - 2);
     });
 
     test('the note names the place, never says where the user is, and opens Nearby on Eat', () {
@@ -4655,4 +4655,21 @@ void main() {
       expect(n.art, NoteArt.lunch);
     });
   });
+
+  test('each kind of alert can be ended alone, and the limit counts', () {
+    const all = Favorites(lunchAlerts: true);
+    expect(alertsOn(all), NoteKind.values.length);
+    for (final k in NoteKind.values) {
+      final f = withAlertsOff(all, {k});
+      expect(alertOn(f, k), isFalse, reason: k.name);
+      expect(alertsOn(f), NoteKind.values.length - 1, reason: k.name);
+    }
+    expect({for (final k in NoteKind.values) if (!k.counted) k}, {NoteKind.mrt, NoteKind.leave, NoteKind.bus});
+    expect(underAlertLimit(all, 2), isTrue);
+    expect(underAlertLimit(all, 3), isFalse);
+    expect(underAlertLimit(all.copyWith(alertLimit: 0), 99), isTrue);
+    expect(Favorites.fromJson(all.copyWith(alertLimit: 5).toJson()).alertLimit, 5);
+    expect(Favorites.fromJson(const {}).alertLimit, 3, reason: 'saved by an older version');
+  });
+
 }

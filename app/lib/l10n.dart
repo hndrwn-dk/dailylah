@@ -1328,9 +1328,9 @@ class S {
   String get leaveWork => 'Leave work';
   String get notifications => 'Notifications';
   String get alertMrt => 'MRT disruption';
-  String get alertMrtSub => 'On my lines';
+  String get alertMrtSub => 'On my lines, from 5\u00a0am to 10\u00a0pm or before your trip';
   String get alertRain => 'Rain before I leave';
-  String get alertRainSub => 'At most 3 a day, none 10 pm–6 am except before your trip';
+  String get alertRainSub => 'None 10 pm–6 am except before your trip';
   String get alertRest => 'Quiet after a night shift';
   String get alertRestSub =>
       'For 8 hours, from 1 hour after you leave work. Heat, haze, lightning, MRT and rain alerts wait too. Alerts about your next trip still come.';
@@ -1406,9 +1406,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Walking directions now show a street map, with only the turns that matter.',
-        'By MRT gives the same way and minutes as your day plan, with up to two changes.',
-        'Buses that run only at some hours are no longer suggested to reach a station.',
+        'At most 3 alerts a day, or as many as you choose in More > Alerts. MRT disruptions and reminders to leave always come.',
+        "Tap Don't show this again on an alert to switch off that kind.",
+        'Early start? MRT disruptions on your lines now alert you from 5 am.',
       ];
 
   // about
@@ -1757,6 +1757,25 @@ class S {
   String heatPill(String level) => 'Heat stress $level';
   String uvPill(int uv) => 'UV $uv';
   String weekCostPill(String money) => '≈ $money this week';
+  String alertName(NoteKind kind) => switch (kind) {
+        NoteKind.mrt => alertMrt,
+        NoteKind.rain => alertRain,
+        NoteKind.leave => alertLeave,
+        NoteKind.heat => alertHeat,
+        NoteKind.dengue => alertDengue,
+        NoteKind.homes => alertHomes,
+        NoteKind.hawker => alertHawker,
+        NoteKind.digest => alertDigest,
+        NoteKind.lunch => alertLunchShort,
+        NoteKind.bus => alertBus,
+      };
+  String get alertLunchShort => 'Lunch suggestion';
+  String get alertOffButton => "Don't show this again";
+  String alertOffDone(String name) => '$name: off. Switch it on again in More > Alerts.';
+  String alertOffExample(String name) => 'Only an example. On a real alert this switches off: $name.';
+  String alertLimit(int n) => n <= 0 ? 'No daily limit' : 'At most $n ${n == 1 ? 'alert' : 'alerts'} a day';
+  String get alertLimitSub => 'MRT disruptions, When to leave and Bus arriving always come';
+  String get alertLimitAsk => 'How many alerts a day?';
   String get alertExample => 'Show me an example';
   String exampleTitle(String title) => 'Example: $title';
   String get alertExampleOff => 'Allow notifications to see the examples';

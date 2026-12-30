@@ -3,6 +3,8 @@
 // covers the real APK-over-APK install; these tests cover the stored formats.
 import 'dart:convert';
 
+import 'package:dailylah/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dailylah/models.dart';
 import 'package:dailylah/store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +93,27 @@ void main() {
     });
     final log = AlertLog(await SharedPreferences.getInstance());
     expect(await log.alreadySent('2026-10-20:rain:morning'), isTrue);
-    expect(log.sentToday('2026-10-20'), 1);
+    expect(log.shownOn('2026-10-20'), 0, reason: 'the daily limit starts counting with this version');
   });
+
+  test('an alert ended on its notification becomes the switch in the app, and can be switched on again', () async {
+    SharedPreferences.setMockInitialValues({'favorites.v1': jsonEncode(const Favorites().toJson())});
+    final c = ProviderContainer(
+        retry: noRetry, overrides: [initialFavoritesProvider.overrideWithValue(await FavoritesStore().load())]);
+    addTearDown(c.dispose);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('alerts.off.rain', true);
+    expect((await FavoritesStore().load()).rainAlerts, isFalse, reason: 'the background check sees it at once');
+    final fav = c.read(favoritesProvider.notifier);
+    // Another change saved in between, by an app that has not seen it yet, does not lose it.
+    await fav.update((f) => f.copyWith(alertLimit: 5));
+    expect((await FavoritesStore().load()).rainAlerts, isFalse);
+    await fav.takeAlertsOff();
+    expect(c.read(favoritesProvider).rainAlerts, isFalse);
+    expect(prefs.get('alerts.off.rain'), isNull);
+    await fav.update((f) => f.copyWith(rainAlerts: true));
+    await fav.takeAlertsOff();
+    expect((await FavoritesStore().load()).rainAlerts, isTrue);
+  });
+
 }

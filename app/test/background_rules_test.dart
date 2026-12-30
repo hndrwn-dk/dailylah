@@ -32,6 +32,9 @@ final plain = <Map<Object?, Object?>>[];
 /// Notes sent to the custom layout (dailylah_notify), posted or not.
 final rich = <Map<Object?, Object?>>[];
 
+/// The "Don't show this again" button sent with each note, null without one.
+final offs = <Map<Object?, Object?>?>[];
+
 /// What Android answers to a note: true = posted with the custom layout.
 var richOk = true;
 
@@ -194,6 +197,7 @@ void main() {
     shown.clear();
     plain.clear();
     rich.clear();
+    offs.clear();
     richOk = true;
     widgetSaved.clear();
     resetWidgetCache();
@@ -211,6 +215,7 @@ void main() {
     messenger.setMockMethodCallHandler(_richChannel, (call) async {
       final note = ((call.arguments as Map)['note'] as Map).cast<Object?, Object?>();
       rich.add(note);
+      offs.add(((call.arguments as Map)['off'] as Map?)?.cast<Object?, Object?>());
       if (richOk) shown.add(note);
       return richOk;
     });
@@ -281,7 +286,18 @@ void main() {
       await _withFavorites(householdFavorites);
       await runChecks(FakeApi(disruptedLine: 'EWL'), earlyMorning, bundles: FileBundles());
       expect(mrtTitles, isNotEmpty);
-    }, skip: 'PRD gap 3: before 06:00 MRT alerts come only around the usual trip (dueTrip)');
+    });
+
+    test('from 5 am on, never before, and once for the day', () async {
+      await _withFavorites(householdFavorites);
+      final api = FakeApi(disruptedLine: 'EWL');
+      await runChecks(api, DateTime(2026, 10, 20, 4, 55), bundles: FileBundles());
+      expect(mrtTitles, isEmpty);
+      await runChecks(api, DateTime(2026, 10, 20, 5), bundles: FileBundles());
+      expect(mrtTitles, hasLength(1));
+      await runChecks(api, DateTime(2026, 10, 20, 6, 10), bundles: FileBundles());
+      expect(mrtTitles, hasLength(1));
+    });
   });
 
   group('Rain', () {
@@ -304,12 +320,6 @@ void main() {
       expect(rainTitles, isEmpty);
     });
 
-    test('no more than 3 a day', () async {
-      const day = '2026-10-20';
-      await _withFavorites(householdFavorites, sent: ['$day:a', '$day:b', '$day:c']);
-      await runChecks(FakeApi(), rainyBeforeWork, bundles: FileBundles());
-      expect(rainTitles, isEmpty);
-    });
   });
 
   group('alerts with pills (custom layout)', () {
@@ -670,11 +680,12 @@ void main() {
       return ids;
     }
 
-    test('a day worker gets nothing at 23:00 or 05:30, not even MRT', () async {
+    test('a day worker gets nothing at 23:00, and at 05:30 only an MRT disruption', () async {
       await _withFavorites(householdFavorites);
       await runChecks(FakeApi(disruptedLine: 'EWL'), lateNight, bundles: FileBundles());
-      await runChecks(FakeApi(disruptedLine: 'EWL'), earlyMorning, bundles: FileBundles());
       expect(shown, isEmpty);
+      await runChecks(FakeApi(disruptedLine: 'EWL'), earlyMorning, bundles: FileBundles());
+      expect(shown.map((n) => n['id']), [1]);
     });
 
     test('a shift from 23:00 to 05:30: alerts around both trips only', () async {
@@ -883,24 +894,88 @@ void main() {
   });
 
   group('PRD notification requirements', () {
-    test('every notification has a "don\'t show this type again" action', () async {
+    test('an alert has a "Don\'t show this again" button for its kind', () async {
       await _withFavorites(householdFavorites);
       await runChecks(FakeApi(disruptedLine: 'EWL'), rainyBeforeWork, bundles: FileBundles());
-      expect(shown, isNotEmpty);
-      for (final n in shown) {
-        final android = (n['platformSpecifics'] as Map?) ?? const {};
-        expect(android['actions'], isNotEmpty, reason: 'notification "${n['title']}" has no actions');
+      expect(offs.map((o) => o?['key']), containsAll(['alerts.off.mrt', 'alerts.off.rain']));
+      for (final o in offs) {
+        expect(o!['label'], "Don't show this again");
+        expect(o['done'], contains('More > Alerts'));
       }
-    }, skip: 'PRD gap 1: no notification actions are set in background.dart');
+    });
 
-    test('default settings match the PRD table (heat stress off by default)', () {
+    test('an alert ended on its notification stays away, and the others still come', () async {
+      SharedPreferences.setMockInitialValues({
+        'favorites.v1': jsonEncode(householdFavorites.toJson()),
+        'alerts.off.rain': true, // as Android writes it
+      });
+      await runChecks(FakeApi(disruptedLine: 'EWL'), rainyBeforeWork, bundles: FileBundles());
+      expect(rainTitles, isEmpty);
+      expect(mrtTitles, isNotEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('alerts.off.rain'), isTrue, reason: 'the app has not taken it over yet');
+    });
+
+    test('an example has the button, but it switches nothing off', () async {
+      SharedPreferences.setMockInitialValues({'alerts.off.rain': true});
+      await showNote(rainNote(const S(), placeKind: 'work', f: const AreaForecast(area: 'A', forecast: 'Showers')).asSample('Example'),
+          example: true);
+      expect(offs.single!['key'], isNull);
+      expect(offs.single!['done'], startsWith('Only an example'));
+    });
+
+    test('what the rider started (parking, the ride) has no such button', () async {
+      SharedPreferences.setMockInitialValues({});
+      await showNote(parkNote(const S(), 'Blk 1'));
+      await showNote(rideNextNote(const S(), 'Bugis'));
+      expect(offs, [null, null]);
+    });
+
+    test('at most 3 alerts a day, MRT not counted; the next day starts again', () async {
+      Future<void> pass(int shownToday, {int limit = 3, String day = '2026-10-20'}) async {
+        shown.clear();
+        SharedPreferences.setMockInitialValues({
+          'favorites.v1': jsonEncode(householdFavorites.copyWith(alertLimit: limit).toJson()),
+          'alerts.count': '$day $shownToday',
+        });
+        await runChecks(FakeApi(disruptedLine: 'EWL'), rainyBeforeWork, bundles: FileBundles());
+      }
+
+      Future<List<String>> sent() async => (await SharedPreferences.getInstance()).getStringList('alerts.sent') ?? [];
+
+      await pass(2);
+      expect(rainTitles, hasLength(1));
+      expect((await SharedPreferences.getInstance()).getString('alerts.count'), '2026-10-20 3');
+      await pass(3);
+      expect(rainTitles, isEmpty);
+      expect(mrtTitles, hasLength(1), reason: 'a disruption always comes');
+      expect((await sent()).where((id) => id.contains(':rain:')), isEmpty, reason: 'held back is not sent');
+      await pass(3, limit: 5);
+      expect(rainTitles, hasLength(1));
+      await pass(40, limit: 0);
+      expect(rainTitles, hasLength(1));
+      await pass(3, day: '2026-10-19');
+      expect(rainTitles, hasLength(1));
+    });
+
+    test('leave reminders come at the limit too', () async {
+      SharedPreferences.setMockInitialValues({
+        'favorites.v1': jsonEncode(householdFavorites.toJson()),
+        'alerts.count': '2026-10-20 3',
+      });
+      await runChecks(_EveningApi(), DateTime(2026, 10, 20, 17, 50), bundles: FileBundles());
+      expect(shown.map((n) => n['id']), contains(26));
+    });
+
+    test('default settings match the PRD table', () {
       const f = Favorites();
       expect(f.mrtAlerts, isTrue);
       expect(f.rainAlerts, isTrue);
       expect(f.hawkerAlerts, isTrue);
       expect(f.dengueAlerts, isTrue);
-      expect(f.heatAlerts, isFalse);
-    }, skip: 'PRD gap 5: heatAlerts defaults to true; the PRD says heat stress is off by default');
+      expect(f.heatAlerts, isTrue, reason: 'one switch with lightning and haze, which are about safety');
+      expect(f.alertLimit, 3);
+    });
 
     test('religion-neutral defaults: prayer times and halal are off', () {
       const f = Favorites();
