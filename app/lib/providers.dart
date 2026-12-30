@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -733,6 +734,33 @@ final cardKindProvider = Provider<CardKind>((ref) => cardFor(nowOf(ref), ref.wat
 
 final liveCacheProvider = Provider((ref) => LiveCache());
 
+/// Why a live call failed: no connection, or a server that does not answer (asleep, or an error).
+LiveGap liveGapOf(Object? e) =>
+    e is DioException && e.type == DioExceptionType.connectionError ? LiveGap.noConnection : LiveGap.noAnswer;
+
+/// [liveAge] of an answer that is not saved on the phone: the last one stays while a refresh fails.
+LiveAge? asyncLiveAge(AsyncValue<Map<String, dynamic>> v, DateTime now) {
+  final body = v.value;
+  if (body == null) return null;
+  return liveAge(v.hasError ? withLiveGap(body, liveGapOf(v.error), now) : body, now);
+}
+
+/// A live answer kept in memory only. While it cannot be had, it is asked for again every [liveRetryEvery].
+Future<Map<String, dynamic>> _retrying(Ref ref, Future<Map<String, dynamic>> Function(DailyLahApi api) fetch) async {
+  Timer? retry;
+  var disposed = false;
+  ref.onDispose(() {
+    disposed = true;
+    retry?.cancel();
+  });
+  try {
+    return await fetch(ref.watch(apiProvider));
+  } on Object {
+    if (!disposed) retry = Timer(liveRetryEvery, ref.invalidateSelf);
+    rethrow;
+  }
+}
+
 /// One live endpoint, cache first: the last good answer (if younger than [maxAge]) shows at
 /// once, then the server's answer replaces it. A failed call is tried once more (the first
 /// call wakes a sleeping Render instance), and while it keeps failing it retries every
@@ -768,10 +796,12 @@ Stream<Map<String, dynamic>> _live(
   final cacheRead = cache.read(name, reload: true).then((c) {
     if (live || out.isClosed || c == null || DateTime.now().difference(c.$2) > maxAge) return;
     showedCache = true;
-    out.add(c.$1);
+    final gap = cache.gaps[name];
+    out.add(gap == null ? c.$1 : withLiveGap(c.$1, gap, c.$2));
   }, onError: (Object _) {});
   attempt().then((body) {
     live = true;
+    cache.gaps.remove(name);
     if (!out.isClosed) {
       out.add(body);
       out.close();
@@ -779,9 +809,17 @@ Stream<Map<String, dynamic>> _live(
     cache.write(name, body);
   }, onError: (Object e, StackTrace st) async {
     if (!disposed) retry = Timer(liveRetryEvery, ref.invalidateSelf);
+    final gap = cache.gaps[name] = liveGapOf(e);
     await cacheRead;
     if (out.isClosed) return;
-    if (!showedCache) out.addError(e, st);
+    if (showedCache) {
+      // Still the saved answer, now said to be one.
+      final c = await cache.read(name);
+      if (out.isClosed) return;
+      if (c != null) out.add(withLiveGap(c.$1, gap, c.$2));
+    } else {
+      out.addError(e, st);
+    }
     await out.close();
   });
   return out.stream;
@@ -831,7 +869,8 @@ final liveProviders = <ProviderOrFamily>[
   lightningProvider,
   busArrivalBodyProvider,
   crowdShareProvider,
-  carparkLiveProvider,
+  crowdForecastProvider,
+  carparkBodyProvider,
   taxiProvider,
   parkingLiveProvider,
   tripExtrasProvider,
@@ -859,9 +898,16 @@ final parkTimeProvider = Provider.autoDispose.family<ParkTime?, (double, double)
   );
 });
 
-final carparkLiveProvider = FutureProvider.autoDispose((ref) async => carparkLots(await ref.watch(apiProvider).carparks()));
+/// The live HDB lots answer: the one to invalidate, and the one that knows how old it is ([asyncLiveAge]).
+final carparkBodyProvider = FutureProvider.autoDispose((ref) => _retrying(ref, (api) => api.carparks()));
 
-final taxiProvider = FutureProvider.autoDispose((ref) => ref.watch(apiProvider).taxis());
+/// Free lots per HDB car park, the last known ones while a refresh fails; empty when none are known.
+final carparkLiveProvider = Provider.autoDispose<Map<String, (int, int)>>((ref) {
+  final body = ref.watch(carparkBodyProvider).value;
+  return body == null ? const {} : carparkLots(body);
+});
+
+final taxiProvider = FutureProvider.autoDispose((ref) => _retrying(ref, (api) => api.taxis()));
 
 /// The live arrivals answer for one stop, as the API sends it. Refetched every 30 s while a screen
 /// shows it, so the board keeps up when the user is waiting (the last list stays on screen during
@@ -887,6 +933,10 @@ final legArrivalsProvider = Provider.autoDispose.family<AsyncValue<List<BusEta>>
 final stationCrowdProvider = FutureProvider.autoDispose.family<Map<String, String>, String>((ref, line) async {
   return stationCrowd(await ref.watch(apiProvider).crowd(line));
 });
+
+/// LTA's crowd forecast for the stations of one line today (`crowdAhead`).
+final crowdForecastProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>(
+    (ref, line) => ref.watch(apiProvider).crowd(line, kind: 'forecast'));
 
 final crowdShareProvider = FutureProvider.autoDispose.family<double?, String>((ref, line) async {
   return highCrowdShare(await ref.watch(apiProvider).crowd(line));

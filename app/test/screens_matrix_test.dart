@@ -33,7 +33,7 @@ import 'package:dailylah/ui/wake.dart';
 import 'package:dailylah/ui/walk_guide.dart';
 import 'package:dailylah/walk.dart';
 import 'package:dailylah/ui/theme.dart' show buildTheme;
-import 'package:dailylah/ui/widgets.dart' show AlertBanner;
+import 'package:dailylah/ui/widgets.dart' show AlertBanner, MrtStatusPill;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -670,12 +670,46 @@ void main() {
     });
   }
 
-  // ------------------------------------------------------------------ PRD gaps
-  testWidgets('offline: live data on Today is labelled with when it was last updated', (tester) async {
-    const c = Condition('offline with cache', offline: true);
-    await applyCondition(tester, c);
-    await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning));
-    await settle(tester);
-    expect(find.textContaining(RegExp('updated|as of', caseSensitive: false)), findsWidgets);
-  }, skip: true); // PRD gap 2: no "last updated" label for real-time data when offline
+  // ------------------------------------------------------------------ no connection
+  for (final c in const [
+    Condition('offline', offline: true),
+    Condition('offline, dark', offline: true, dark: true),
+    Condition('offline, text 200%', offline: true, textScale: 2, size: Size(320, 640)),
+  ]) {
+    testWidgets('${c.name}: live data on Today is labelled with when it was last updated', (tester) async {
+      await applyCondition(tester, c);
+      await seedLiveCache(DateTime(2026, 10, 20, 6, 48));
+      await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning));
+      await settle(tester);
+      const label = 'No connection · updated 6:48 AM';
+      expect(find.text(label), findsWidgets);
+      await expectAccessible(tester);
+      final list = find.byType(Scrollable).hitTestable().first;
+      final pill = find.text(const S().mrtAllRunning(trainLines.length));
+      await tester.scrollUntilVisible(pill, 250, scrollable: list);
+      expect(tester.widget<MrtStatusPill>(find.ancestor(of: pill, matching: find.byType(MrtStatusPill))).old, isTrue);
+      expect(find.text(label), findsWidgets);
+      await scrollThrough(tester, accessible: true);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final c in const [
+    Condition('dark', dark: true),
+    Condition('text 200%', textScale: 2, size: Size(320, 640)),
+  ]) {
+    testWidgets('${c.name}: the crowd ahead on the way home', (tester) async {
+      await applyCondition(tester, c);
+      final api = FakeApi()
+        ..crowdForecast = crowdForecastFor(tuesdayEvening, ['EW14', 'NS26'], {'19:00': 'm', '19:30': 'h'});
+      await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayEvening, api: api));
+      await settle(tester);
+      containerOf(tester).read(usePlannedTripProvider.notifier).state = true;
+      await settle(tester);
+      await tester.scrollUntilVisible(find.text(const S().quieterFrom('8:00 PM')), 250,
+          scrollable: find.byType(Scrollable).hitTestable().first);
+      await expectAccessible(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

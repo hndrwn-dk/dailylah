@@ -114,11 +114,46 @@ const liveRefreshAfter = Duration(minutes: 2);
 /// When a live answer is older than 20 minutes (shown from the phone's cache while the
 /// server wakes up): its time, for an "Updated 07:12" note. Null when recent or unknown.
 DateTime? liveStaleSince(Map<String, dynamic>? body, DateTime now) {
-  final t = body?['fetched_at'];
-  if (t is! num || t <= 0) return null;
-  final at = DateTime.fromMillisecondsSinceEpoch((t * 1000).round());
+  final at = fetchedAt(body);
+  if (at == null) return null;
   return now.difference(at) > const Duration(minutes: 20) ? at : null;
 }
+
+/// Why a reading may no longer hold: an old one shown while the server is asked again, a phone with no
+/// connection, or a server that does not answer.
+enum LiveGap { waiting, noConnection, noAnswer }
+
+/// When a reading on screen was made, and why it was not replaced.
+typedef LiveAge = ({DateTime at, LiveGap why});
+
+const _gapKey = 'live_gap';
+const _gapAtKey = 'live_gap_at';
+
+/// [body] marked as a saved answer (from [savedAt]) that a failed call left on screen; read by [liveAge].
+Map<String, dynamic> withLiveGap(Map<String, dynamic> body, LiveGap why, DateTime savedAt) =>
+    {...body, _gapKey: why.name, _gapAtKey: savedAt.millisecondsSinceEpoch};
+
+/// When the server read an answer's data from its source (`fetched_at`), null when it does not say.
+DateTime? fetchedAt(Map<String, dynamic>? body) {
+  final t = body?['fetched_at'];
+  return t is num && t > 0 ? DateTime.fromMillisecondsSinceEpoch((t * 1000).round()) : null;
+}
+
+/// How old a live answer is, when the rider should know: always once it cannot be refreshed, else only when
+/// it is older than 20 minutes ([liveStaleSince]). Null for a fresh one.
+LiveAge? liveAge(Map<String, dynamic>? body, DateTime now) {
+  final why = LiveGap.values.asNameMap()['${body?[_gapKey]}'];
+  if (body != null && why != null) {
+    final saved = DateTime.fromMillisecondsSinceEpoch((body[_gapAtKey] as num).toInt());
+    return (at: fetchedAt(body) ?? saved, why: why);
+  }
+  final stale = liveStaleSince(body, now);
+  return stale == null ? null : (at: stale, why: LiveGap.waiting);
+}
+
+/// The oldest of several readings shown together.
+LiveAge? oldestLiveAge(Iterable<LiveAge?> ages) =>
+    ages.nonNulls.fold(null, (a, b) => a == null || b.at.isBefore(a.at) ? b : a);
 
 /// How often live bus arrivals refresh while on screen (the API caches them for 20 s).
 const busRefreshEvery = Duration(seconds: 30);
@@ -2033,12 +2068,6 @@ const extrasMax = 3;
 /// A point as /v1/trip-extras takes it: 4 decimals, about 11 m.
 double extrasCoord(double v) => (v * 10000).round() / 10000;
 
-/// When the server read an answer's data from its source, null when it does not say.
-DateTime? fetchedAt(Map<String, dynamic> body) {
-  final at = body['fetched_at'];
-  return at is num && at > 0 ? DateTime.fromMillisecondsSinceEpoch(at.toInt() * 1000) : null;
-}
-
 /// The answer of /v1/trip-extras for [mode]; null when it is not one.
 TripExtras? parseTripExtras(Map<String, dynamic> body, TravelMode mode) {
   final data = body['data'];
@@ -3040,6 +3069,60 @@ Map<String, String> stationCrowd(Map<String, dynamic> apiBody) {
     for (final s in value)
       if (s is Map && const {'l', 'm', 'h'}.contains('${s['CrowdLevel']}')) '${s['Station']}': '${s['CrowdLevel']}',
   };
+}
+
+/// The line and the station code a train is boarded on for [plan] (`ride` when its stations are known); null
+/// when the line is not known.
+(String line, String code)? mrtBoarding(MrtPlan plan, MrtRide? ride) {
+  final line = ride != null ? rideLineAt(ride, 0) : (plan.line ?? lineOfCode(plan.board.codes.firstOrNull ?? ''));
+  final code = plan.board.codes.where((c) => lineOfCode(c) == line).firstOrNull;
+  return line == null || code == null ? null : (line, code);
+}
+
+/// How far ahead the crowd at the boarding station is shown.
+const crowdAheadWindow = Duration(hours: 2);
+
+/// How busy a station will be: half-hours from the one we are in, with 'l', 'm' or 'h'.
+typedef CrowdSlot = ({DateTime start, String level});
+
+/// The half-hours of station [code] from [now] for [crowdAheadWindow], from LTA's crowd forecast
+/// (`/v1/crowd/{line}?kind=forecast`). Its times are Singapore time and are read as the phone's clock, like
+/// the usual times. Empty when a half-hour in between is not known, so that no gap is passed over.
+List<CrowdSlot> crowdAhead(Map<String, dynamic>? body, String code, DateTime now) {
+  final data = body?['data'];
+  final days = data is Map ? data['value'] : null;
+  if (days is! List) return const [];
+  final end = now.add(crowdAheadWindow);
+  final out = <CrowdSlot>[];
+  for (final day in days.whereType<Map>()) {
+    final stations = day['Stations'];
+    if (stations is! List) continue;
+    for (final st in stations.whereType<Map>()) {
+      if ('${st['Station']}' != code || st['Interval'] is! List) continue;
+      for (final slot in (st['Interval'] as List).whereType<Map>()) {
+        final raw = '${slot['Start']}';
+        final start = raw.length < 19 ? null : DateTime.tryParse(raw.substring(0, 19));
+        if (start == null || start.isAfter(end) || !start.add(const Duration(minutes: 30)).isAfter(now)) continue;
+        out.add((start: start, level: '${slot['CrowdLevel']}'));
+      }
+    }
+  }
+  out.sort((a, b) => a.start.compareTo(b.start));
+  return out.every((x) => _crowdRank(x.level) > 0) ? out : const [];
+}
+
+int _crowdRank(String level) => const {'l': 1, 'm': 2, 'h': 3}[level] ?? 0;
+
+/// What changes in [slots]: the first half-hour from which it stays quieter than now, else the first busier
+/// one. Null when nothing changes, so the MRT card stays short.
+({bool quieter, DateTime from})? crowdChange(List<CrowdSlot> slots) {
+  if (slots.length < 2) return null;
+  final now = _crowdRank(slots.first.level);
+  for (var i = 1; i < slots.length; i++) {
+    if (slots.skip(i).every((x) => _crowdRank(x.level) < now)) return (quieter: true, from: slots[i].start);
+  }
+  final busier = slots.where((x) => _crowdRank(x.level) > now).firstOrNull;
+  return busier == null ? null : (quieter: false, from: busier.start);
 }
 
 /// One lift under maintenance at an MRT station (LTA, as reported now; no end date is given).

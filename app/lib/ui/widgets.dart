@@ -2470,9 +2470,12 @@ class PlaceRow extends StatelessWidget {
 
 /// The MRT card's answer: "All 9 running" on mint, "1 line disrupted" in red, or the night.
 class MrtStatusPill extends StatelessWidget {
-  const MrtStatusPill({super.key, required this.text, required this.bad});
+  const MrtStatusPill({super.key, required this.text, required this.bad, this.old = false});
   final String text;
   final bool bad;
+
+  /// A saved reading that may no longer hold: grey, without the green dot.
+  final bool old;
 
   @override
   Widget build(BuildContext context) {
@@ -2480,14 +2483,14 @@ class MrtStatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: bad ? DL.stopDeep : DL.mint,
+        color: bad ? DL.stopDeep : (old ? DL.faded : DL.mint),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: DL.edge(context), width: 2),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!bad) ...[
+          if (!bad && !old) ...[
             const Icon(Icons.circle, size: 8, color: Color(0xFF2E9E5B)),
             const SizedBox(width: 6),
           ],

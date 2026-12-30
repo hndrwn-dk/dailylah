@@ -26,7 +26,29 @@ class S {
   String get appName => 'DailyLah';
   String get retry => 'Try again';
   String get loading => 'Loading…';
-  String updatedAt(String time) => 'Updated $time · refreshing';
+  /// "8:30 PM"; without the half of the day "8:30".
+  String clock12(DateTime t, {bool half = true}) =>
+      '${(t.hour + 11) % 12 + 1}:${t.minute.toString().padLeft(2, '0')}${half ? (t.hour < 12 ? ' AM' : ' PM') : ''}';
+
+  String liveAge(LiveAge age) {
+    final time = clock12(age.at);
+    return switch (age.why) {
+      LiveGap.waiting => 'Updated $time · refreshing',
+      LiveGap.noConnection => 'No connection · updated $time',
+      LiveGap.noAnswer => 'Cannot refresh now · updated $time',
+    };
+  }
+
+  String get lotsUnavailable => 'Free lots cannot be loaded right now.';
+  String get noTaxiCount => 'No taxi count right now';
+  String get noTaxiCountHint => 'Taxi stands and booking still work.';
+  String get noTaxiCountStand => 'The stand below still works.';
+  String get retryShort => 'Retry';
+  String quieterFrom(String time) => 'Quieter from $time';
+  String busierFrom(String time) => 'Busier from $time';
+  String crowdForecastAt(String station) => '$station · forecast';
+  String get crowdNowSlot => 'Now';
+  String crowdLevelWord(String level) => switch (level) { 'h' => crowdHigh, 'm' => crowdMid, _ => crowdLow };
   String get notAvailable => 'Not available yet';
   String get serverWaking =>
       'The server may be waking up. Trying again shortly.';
@@ -1408,9 +1430,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'More now fits on one screen: Alerts and Extras each have a page of their own, one tap away.',
-        'See at a glance which alerts and extras are on, and switch each with one tap.',
-        'Alerts are grouped: your trips, around you, home and week.',
+        'No signal? Weather, MRT and parking now say when they were last updated.',
+        'Going home: see if your station gets quieter or busier in the next two hours.',
+        'Taxis: when the count cannot load, the sheet says so and still shows the nearest stand.',
       ];
 
   // about

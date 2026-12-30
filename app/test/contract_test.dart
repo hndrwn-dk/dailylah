@@ -88,6 +88,14 @@ final checks = <String, void Function(Map<String, dynamic>)>{
     expect(stationCrowd(body), {'NS16': 'h', 'NS17': 'l'});
     expect(highCrowdShare(body), 0.5);
   },
+  'crowd_forecast': (body) {
+    final slots = crowdAhead(body, 'EW13', DateTime(2026, 11, 5, 17, 55).add(const Duration(minutes: 10)));
+    // A half-hour LTA does not know: nothing is said rather than skipping it.
+    expect(slots, isEmpty);
+    final early = crowdAhead(body, 'EW13', DateTime(2026, 11, 5, 17, 40));
+    expect([for (final x in early) (x.start.hour, x.start.minute, x.level)],
+        [(18, 0, 'm'), (18, 30, 'h'), (19, 0, 'l'), (19, 30, 'l')]);
+  },
   'carpark': (body) => expect(carparkLots(body), {'AM14': (305, 102)}),
   'taxi': (body) {
     expect(taxiPoints(body), hasLength(2));

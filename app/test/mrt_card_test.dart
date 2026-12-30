@@ -57,6 +57,45 @@ void main() {
     expect(container.read(favoritesProvider).lines, {'EWL', 'NSL', 'CCL'});
   });
 
+  group('the crowd ahead on the way home', () {
+    Future<void> evening(WidgetTester tester, Map<String, String> levels, {String? down, DateTime? at}) async {
+      const c = Condition('phone');
+      await applyCondition(tester, c);
+      final now = at ?? tuesdayEvening;
+      final api = FakeApi(disruptedLine: down)..crowdForecast = crowdForecastFor(now, ['EW14', 'NS26'], levels);
+      await tester.pumpWidget(appUnder(c, householdFavorites, now, api: api));
+      await settle(tester);
+      containerOf(tester).read(usePlannedTripProvider.notifier).state = true; // from work, not from the phone
+      await settle(tester);
+      await tester.scrollUntilVisible(find.text(s.mrtLinesAll), 300, scrollable: find.byType(Scrollable).first);
+      await settle(tester);
+    }
+
+    testWidgets('quieter later: from when, at which station, a bar per half-hour', (tester) async {
+      await evening(tester, {'19:00': 'm', '19:30': 'h', '20:00': 'h'});
+      expect(_inCard(find.text(s.quieterFrom('8:30 PM'))), findsOneWidget);
+      expect(_inCard(find.text(s.crowdForecastAt('Raffles Place'))), findsOneWidget);
+      expect(_inCard(find.text(s.crowdNowSlot)), findsOneWidget);
+      expect(_inCard(find.text(s.crowdHigh)), findsNWidgets(2));
+    });
+
+    testWidgets('busier later is said too', (tester) async {
+      await evening(tester, {'20:00': 'm'});
+      expect(_inCard(find.text(s.busierFrom('8:00 PM'))), findsOneWidget);
+    });
+
+    testWidgets('nothing changes, a disruption, or the morning: no strip', (tester) async {
+      await evening(tester, const {});
+      expect(find.textContaining('· forecast'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await evening(tester, {'19:00': 'h'}, down: 'EWL');
+      expect(find.textContaining('· forecast'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await evening(tester, {'07:00': 'h'}, at: tuesdayMorning);
+      expect(find.textContaining('· forecast'), findsNothing);
+    });
+  });
+
   testWidgets('a disruption: red pill, its own box with what LTA says, the starred tile says Disrupted',
       (tester) async {
     await _open(tester, down: 'EWL');
