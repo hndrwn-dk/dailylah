@@ -12,6 +12,7 @@ import 'export.dart';
 import 'l10n.dart';
 import 'logic.dart';
 import 'models.dart';
+import 'notices.dart';
 import 'store.dart';
 import 'transit.dart';
 import 'walk.dart';
@@ -628,6 +629,13 @@ final aroundProvider = FutureProvider<AroundSet>((ref) async {
 
 final mrtStationsProvider =
     FutureProvider<List<MrtStation>>((ref) => _list(ref, 'mrt_stations', MrtStation.fromBundle));
+
+/// Station names by code, for the train notices.
+final stationNamesProvider =
+    Provider<Map<String, String>>((ref) => stationNames(ref.watch(mrtStationsProvider).value ?? const []));
+
+/// Bus diversions in force, from the train alerts' messages (`busNotices`).
+final busNoticesProvider = Provider.autoDispose<List<BusNotice>>((ref) => busNotices(ref.watch(trainAlertsProvider).value));
 
 /// One-off destination for "Go somewhere" (a searched address), memory only.
 final goAdhocDestProvider = StateProvider<Place?>((ref) => null);

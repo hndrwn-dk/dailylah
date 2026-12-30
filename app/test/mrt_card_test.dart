@@ -16,10 +16,10 @@ Finder _card() => find.ancestor(of: find.text(s.mrtLinesAll).first, matching: fi
 
 Finder _inCard(Finder f) => find.descendant(of: _card(), matching: f);
 
-Future<void> _open(WidgetTester tester, {Favorites fav = householdFavorites, String? down, DateTime? at}) async {
+Future<void> _open(WidgetTester tester, {Favorites fav = householdFavorites, String? down, DateTime? at, FakeApi? api}) async {
   const c = Condition('phone');
   await applyCondition(tester, c);
-  await tester.pumpWidget(appUnder(c, fav, at ?? tuesdayMorning, disruptedLine: down));
+  await tester.pumpWidget(appUnder(c, fav, at ?? tuesdayMorning, disruptedLine: down, api: api));
   await settle(tester);
   await tester.scrollUntilVisible(find.text(s.mrtLinesAll), 300, scrollable: find.byType(Scrollable).first);
   await settle(tester);
@@ -55,6 +55,26 @@ void main() {
     await tester.pump();
     expect(find.text(s.maxStarredLines), findsOneWidget);
     expect(container.read(favoritesProvider).lines, {'EWL', 'NSL', 'CCL'});
+  });
+
+  testWidgets('a minor delay: amber, with the message and its time, not "all running"', (tester) async {
+    await _open(tester, api: FakeApi()..trainBody = trainNotice([delayMessage]));
+    expect(_inCard(find.text(s.mrtLinesDelayed(1))), findsOneWidget);
+    expect(_inCard(find.text(s.mrtAllRunning(trainLines.length))), findsNothing);
+    expect(_inCard(find.text('East-West · ${s.mrtDelay}')), findsOneWidget);
+    expect(_inCard(find.textContaining('Additional travelling time of 15 minutes')), findsOneWidget);
+    expect(_inCard(find.text('Posted 6:40 AM')), findsOneWidget);
+    expect(_inCard(find.bySemanticsLabel(RegExp('^${trainLines['EWL']}, starred.*${s.mrtDelay}'))), findsOneWidget);
+    expect(find.text(s.mrtAlert('EWL')), findsNothing, reason: 'a delay is no disruption alert');
+  });
+
+  testWidgets('the Sengkang LRT down, as LTA names it, with station names', (tester) async {
+    await _open(tester, api: FakeApi()..trainBody = trainNotice(const [], segments: [
+      {'Line': 'STL', 'Direction': 'Both', 'Stations': 'SW1,SW2,SW3,SW4', 'FreePublicBus': 'SW1,SW2,SW3,SW4', 'FreeMRTShuttle': ''},
+    ]));
+    expect(_inCard(find.text(s.mrtLinesDown(1))), findsOneWidget);
+    expect(_inCard(find.text('Affected: Cheng Lim to Thanggam, both ways')), findsOneWidget);
+    expect(_inCard(find.text(s.freeBusesThere)), findsOneWidget);
   });
 
   group('the crowd ahead on the way home', () {

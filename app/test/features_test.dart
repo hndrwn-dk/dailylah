@@ -17,6 +17,7 @@ import 'package:dailylah/providers.dart';
 import 'package:dailylah/trip_nav.dart';
 import 'package:dailylah/store.dart';
 import 'package:dailylah/ui/address_picker.dart';
+import 'package:dailylah/ui/bus_notice.dart';
 import 'package:dailylah/ui/bus_sheet.dart';
 import 'package:dailylah/ui/day_plan.dart';
 import 'package:dailylah/ui/history.dart';
@@ -273,6 +274,12 @@ Future<void> _scrollTo(WidgetTester tester, Finder target, {required Type page})
 }
 
 Object? _bundle(String name) => jsonDecode(File('../web/data/$name.json').readAsStringSync());
+
+/// No bus is listed at any stop.
+class _NoTimesApi extends FakeApi {
+  @override
+  Future<Map<String, dynamic>> busArrival(String stopCode) async => {'data': {'Services': []}};
+}
 
 void main() {
   testWidgets('The weekend card on Today is one card with its heading and See all inside', (tester) async {
@@ -1717,6 +1724,58 @@ void main() {
     final trip = tester.widget<TripSection>(find.byType(TripSection));
     expect((trip.from.kind, trip.to.kind, trip.commute), (PlaceKind.home, PlaceKind.work, true));
     expect(tester.takeException(), isNull);
+  });
+
+  group('A diverted bus', () {
+    Future<void> open(WidgetTester tester, String message, {bool noTimes = false}) async {
+      await applyCondition(tester, _normal);
+      final api = (noTimes ? _NoTimesApi() : FakeApi())..trainBody = trainNotice([message]);
+      await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning, api: api));
+      await settle(tester);
+    }
+
+    testWidgets('is said under the board, with the whole message and the stops by name on a tap', (tester) async {
+      await open(tester, diversionMessage);
+      final notice = find.text(_s.busSkipsOther(['10'], 2));
+      await tester.scrollUntilVisible(notice, 200, scrollable: find.byType(Scrollable).first);
+      await Scrollable.ensureVisible(tester.element(notice), alignment: 0.5);
+      await tester.pump();
+      await tester.tap(notice);
+      await settle(tester);
+      final sheet = find.byType(BusNoticeSheet);
+      Finder inSheet(Finder f) => find.descendant(of: sheet, matching: f);
+      expect(inSheet(find.text(_s.busNoticeTitle(['10']))), findsOneWidget);
+      expect(inSheet(find.text('Posted 6:40 AM')), findsOneWidget);
+      expect(inSheet(find.textContaining('due to a burst pipe')), findsOneWidget);
+      expect(inSheet(find.textContaining('· 75059')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('that skips this stop is said even with no bus times', (tester) async {
+      await open(tester, 'Bus service 10 has been diverted. 1 bus stop skipped: BS 75009.', noTimes: true);
+      final notice = find.text(_s.busSkipsThisStop(['10']));
+      await tester.scrollUntilVisible(notice, 200, scrollable: find.byType(Scrollable).first);
+      expect(notice, findsOneWidget);
+    });
+
+    testWidgets('that does not go there says nothing', (tester) async {
+      await open(tester, 'Bus services 170 and 170X have been diverted. 1 bus stop skipped: BS 46021.');
+      await scrollThrough(tester);
+      expect(find.byType(BusNotices, skipOffstage: false), findsWidgets);
+      expect(find.textContaining('diverted', skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('is on the stop boards of Nearby', (tester) async {
+      await open(tester, 'Bus service 10 has been diverted. 1 bus stop skipped: BS 75009.');
+      final box = containerOf(tester);
+      box.read(shellTabProvider.notifier).state = 1;
+      box.read(nearbySectionProvider.notifier).state = 'bus';
+      await settle(tester);
+      final notice = find.text(_s.busSkipsThisStop(['10']));
+      await tester.scrollUntilVisible(notice, 200, scrollable: find.byType(Scrollable).hitTestable().first);
+      expect(notice, findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('Ways with changes leave out a disrupted MRT line', (tester) async {

@@ -17,6 +17,7 @@ import 'package:dailylah/wake_session.dart';
 import 'package:dailylah/ui/about.dart';
 import 'package:dailylah/ui/address_picker.dart';
 import 'package:dailylah/ui/bus_sheet.dart';
+import 'package:dailylah/ui/bus_notice.dart';
 import 'package:dailylah/ui/history.dart';
 import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/homes.dart';
@@ -399,6 +400,26 @@ void main() {
         await expectAccessible(tester);
         await scrollThrough(tester, accessible: true);
         await expectAccessible(tester);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('Today: a train delay and a diverted bus', skip: c.offline || !c.cachedBundles, (tester) async {
+        await applyCondition(tester, c);
+        final api = FakeApi()..trainBody = trainNotice([delayMessage, diversionMessage]);
+        await tester.pumpWidget(appUnder(c, householdFavorites, tuesdayMorning, api: api));
+        await settle(tester);
+        final notice = find.text(const S().busSkipsOther(['10'], 2));
+        await tester.scrollUntilVisible(notice, 200, scrollable: find.byType(Scrollable).hitTestable().first);
+        await Scrollable.ensureVisible(tester.element(notice), alignment: 0.5);
+        await tester.pump();
+        await expectAccessible(tester);
+        await tester.tap(notice);
+        await settle(tester);
+        expect(find.byType(BusNoticeSheet), findsOneWidget);
+        await expectAccessible(tester);
+        Navigator.of(tester.element(find.byType(BusNoticeSheet))).pop();
+        await settle(tester);
+        await scrollThrough(tester, accessible: true);
         expect(tester.takeException(), isNull);
       });
 

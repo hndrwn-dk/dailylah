@@ -17,6 +17,7 @@ import 'data.dart';
 import 'l10n.dart';
 import 'logic.dart';
 import 'models.dart';
+import 'notices.dart';
 import 'store.dart';
 import 'transit.dart';
 
@@ -220,7 +221,16 @@ Future<void> runChecks(DailyLahApi api, DateTime now, {BundleRepository? bundles
     } on Object catch (e) {
       debugPrint('plan B bus not found: $e');
     }
-    await showNote(mrtNote(s, bad, planB: planB), s: s);
+    var names = const <String, String>{};
+    try {
+      final stations = await repo.load('mrt_stations');
+      if (stations is List) {
+        names = stationNames([for (final r in stations) MrtStation.fromBundle(r as Map<String, dynamic>)]);
+      }
+    } on Object catch (e) {
+      debugPrint('station names not loaded: $e');
+    }
+    await showNote(mrtNote(s, bad, planB: planB, names: names), s: s);
     await log.markSent(id);
     if (tripId != null) await log.markSent(tripId);
   });

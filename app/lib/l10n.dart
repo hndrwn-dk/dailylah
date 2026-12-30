@@ -751,6 +751,41 @@ class S {
   String mrtStations(String stations) => 'Stations: $stations';
   String get freeBusAvailable => 'Free bridging buses';
   String get shuttleAvailable => 'Free shuttle';
+
+  /// "Cheng Lim, Farmway and Thanggam"; a long list is cut after four names.
+  String nameList(List<String> names) {
+    if (names.length > 5) return '${names.take(4).join(', ')} and ${names.length - 4} more';
+    if (names.length < 2) return names.join();
+    return '${names.take(names.length - 1).join(', ')} and ${names.last}';
+  }
+
+  String mrtFromTo(String a, String b) => '$a to $b';
+  String mrtAffectedAt(String where, String direction) => switch (direction.toLowerCase()) {
+        '' => 'Affected: $where',
+        'both' => 'Affected: $where, both ways',
+        _ => 'Affected: $where, towards $direction',
+      };
+  String get freeBusesEverywhere => 'Free buses across the island';
+  String get freeBusesThere => 'Free buses at these stations';
+  String freeBusesAt(String where) => 'Free buses at $where';
+  String freeShuttleAt(String where) => 'Free shuttle at $where';
+  String mrtLinesDelayed(int n) => n == 1 ? '1 line delayed' : '$n lines delayed';
+  String get mrtDelay => 'Delay';
+  String noticePosted(DateTime at, DateTime now) => at.year == now.year && at.month == now.month && at.day == now.day
+      ? 'Posted ${clock12(at)}'
+      : 'Posted ${at.day}/${at.month}, ${clock12(at)}';
+
+  /// "Bus 10 is", "Buses 170 and 170X are".
+  String _busesAre(List<String> services) =>
+      services.length == 1 ? 'Bus ${services.first} is' : 'Buses ${nameList(services)} are';
+  String busSkipsThisStop(List<String> x) => '${_busesAre(x)} diverted and ${x.length == 1 ? 'skips' : 'skip'} this stop.';
+  String busSkipsYourStop(List<String> x, String stop) =>
+      '${_busesAre(x)} diverted and ${x.length == 1 ? 'skips' : 'skip'} $stop, where you get off.';
+  String busSkipsOther(List<String> x, int n) =>
+      '${_busesAre(x)} diverted and ${x.length == 1 ? 'skips' : 'skip'} ${n == 1 ? '1 stop' : '$n stops'}. Your stop is not one of them.';
+  String busDiverted(List<String> x) => '${_busesAre(x)} diverted. Tap to read the notice.';
+  String busNoticeTitle(List<String> x) => '${_busesAre(x)} diverted';
+  String get busStopsSkipped => 'Stops skipped';
   String planB(String lines, {required bool busOk, required bool freeBus}) => [
         '$lines disrupted on your way.',
         busOk ? 'Take a direct bus below instead.' : 'No direct bus from here, so a taxi may be quicker.',
@@ -1430,9 +1465,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'No signal? Weather, MRT and parking now say when they were last updated.',
-        'Going home: see if your station gets quieter or busier in the next two hours.',
-        'Taxis: when the count cannot load, the sheet says so and still shows the nearest stand.',
+        'Sengkang and Punggol LRT: disruptions now show here and alert you, as for the MRT.',
+        'Train delay? The MRT card says which line, why and since when.',
+        'Bus diverted? The bus board says so, and if it skips your stop.',
       ];
 
   // about
