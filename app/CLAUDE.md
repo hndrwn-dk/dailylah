@@ -192,7 +192,8 @@ feature, screen, provider or rule moves, appears or goes away.
   starts only on it. While a trip with steps to the card's destination runs, `_TransitBlock` shows the trip
   (`BetterWayCard`, `TripStepsCard`, `_waitedBusCard`) instead of a fresh plan from where the phone is. Tests: `test/transit_test.dart`,
   "ways with changes" in `test/features_test.dart` and the screens matrix. Bus/MRT also shows the quickest MRT
-  way between stations near each end from the `mrt_stations.json` bundle (`mrtPlan`). "Plan a trip" (`TripPlannerPage`,
+  way between stations near each end from the `mrt_stations.json` bundle (`mrtPlan`: at most `mrtMaxRides` trains, on the
+  same line lists as the ways with changes, `mrtTracks`, so both give the same minutes). "Plan a trip" (`TripPlannerPage`,
   `GoSomewhere`) is one route card: From on top, To below, both with the same choices (Current location = `S.hereNow`, called Here below, Home, Work,
   School, saved places, and a search field, `goAdhocFromProvider`/`goAdhocDestProvider`) and a
   swap button between. That search (`AddressPickerPage(places: true)`, `placeSearchProvider`) also finds
@@ -453,10 +454,10 @@ feature, screen, provider or rule moves, appears or goes away.
   MRT: the trip's By MRT card (`_MrtOption` in ui/trip.dart) leads with the same status pill and red disruption box
   as Today's MRT & LRT card (`MrtStatusPill`, `MrtDisruptionBox` in widgets.dart), then the minutes door to door
   (`mrtDoorMinutes`) and the route drawn as a line (`_RouteStep`: start, the walk or feeder bus dotted, the boarding
-  station with its crowd, the ride in the line's colour, one leg per line with `mrtRideLegs`, striped red when that
+  station with its crowd, the ride in the line's colour, one leg per train with `mrtRideLegs`, striped red when that
   line is disrupted, the last station, the walk, the end), then "I'm on the train" with Change line and the Maps
   route as links (`mrtRide`/`mrtLeg`: every station from
-  board to alight, change station included). The ride (`lib/mrt_ride.dart`, `rideProvider`, like the wake
+  board to alight, change stations included). The ride (`lib/mrt_ride.dart`, `rideProvider`, like the wake
   session) estimates the position from the time (`rideMinutesPerStop`, `rideTransferMinutes`,
   `rideIndexAt`; GPS fixes near a station correct it, `rideFixIndex`), checks LTA train alerts every
   `rideCheckEvery` and notifies once on a disruption, and alerts one stop before (`rideAlertDue`).

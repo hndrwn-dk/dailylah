@@ -5,6 +5,7 @@ import 'package:dailylah/data.dart';
 import 'package:dailylah/l10n.dart';
 import 'package:dailylah/logic.dart';
 import 'package:dailylah/models.dart';
+import 'package:dailylah/transit.dart';
 import 'package:flutter/services.dart' show StandardMessageCodec;
 import 'package:flutter_test/flutter_test.dart' hide within;
 
@@ -1004,7 +1005,7 @@ void main() {
     expect(plan.board.name, 'Marine Parade');
     expect(plan.alight.name, 'Marina Bay');
     expect(plan.line, 'TEL');
-    expect(plan.stops, 6);
+    expect(plan.stops, 1); // only stations that are open count
     const temasek = Place(kind: PlaceKind.work, addrLat: 1.2935, addrLng: 103.8612);
     expect(mrtPlan(stations, home, temasek)!.direct, isFalse);
   });
@@ -1559,7 +1560,7 @@ void main() {
     const school = Place(kind: PlaceKind.school, addrLat: 1.3353, addrLng: 103.7021);
     final plan = mrtPlan(stations, home, school)!;
     expect(plan.direct, isFalse);
-    expect(plan.via!.name, 'Jurong East');
+    expect(plan.vias.single.name, 'Jurong East');
   });
 
   test('short names for hawker centres', () {
@@ -3095,10 +3096,10 @@ void main() {
     // With a change of line, the change adds its minutes after the change station.
     const via = MrtPlan(board: MrtStation(name: 'Bedok', codes: ['EW5'], lat: 1.324, lng: 103.93), walkToBoard: 100,
         alight: MrtStation(name: 'Upper Changi', codes: ['DT34'], lat: 1.3417, lng: 103.9613), walkFromAlight: 100,
-        via: MrtStation(name: 'Tampines', codes: ['EW2', 'DT32'], lat: 1.3533, lng: 103.9452));
+        vias: [MrtStation(name: 'Tampines', codes: ['EW2', 'DT32'], lat: 1.3533, lng: 103.9452)]);
     final r2 = mrtRide(st, via)!;
     expect(r2.stations.map((x) => x.name), ['Bedok', 'Tanah Merah', 'Simei', 'Tampines', 'Tampines East', 'Upper Changi']);
-    expect(r2.viaIndex, 3);
+    expect(r2.changes, [3]);
     expect(rideMinutesTo(r2, 3), 6);
     expect(rideMinutesTo(r2, 4), 13);
     expect(rideLineAt(r2, 3), 'DTL');
@@ -3282,7 +3283,7 @@ void main() {
       // Telok Ayer is nearer, but takes a change at Stevens and twice as long.
       final c = usualMrtChoice(stations, marineParade, robinson)!;
       expect([c.plan.board.name, c.plan.alight.name, c.plan.line], ['Marine Parade', 'Shenton Way', 'TEL']);
-      expect(c.plan.via, isNull);
+      expect(c.plan.vias, isEmpty);
       expect(c.minutes, lessThan(30));
       expect(c.plan.walkFromAlight, lessThanOrEqualTo(1200));
 
@@ -3310,10 +3311,58 @@ void main() {
       expect(compared, greaterThan(500));
     });
 
-    test('an LRT station by the door is kept when its way on is not known', () {
-      final lrt = stations.firstWhere((x) => x.codes.length == 1 && x.codes.first.startsWith('SE'));
-      final from = Place(kind: PlaceKind.home, addrLat: lrt.lat, addrLng: lrt.lng);
-      expect(mrtPlan(stations, from, office)!.board.name, lrt.name);
+    MrtStation named(String name) => stations.firstWhere((x) => x.name == name);
+    Place beside(String name) =>
+        Place(kind: PlaceKind.other, addrLat: named(name).lat + 0.0015, addrLng: named(name).lng + 0.001);
+
+    test('By MRT takes as long as the day plan, also from the LRT and the airport', () {
+      final net = TransitNet.build(const [], BusRoutes.empty, stations);
+      for (final end in ['Raffles Place', 'Orchard', 'Changi Airport', 'Jurong East', 'Punggol Point', 'Senja']) {
+        var compared = 0;
+        for (final st in stations) {
+          if (st.name == end) continue;
+          final day = transitOptions(net, beside(st.name), beside(end)).firstOrNull;
+          if (day == null) continue;
+          final minutes = usualMrtChoice(stations, beside(st.name), beside(end))?.minutes;
+          compared++;
+          expect(minutes, isNotNull, reason: '${st.name} to $end');
+          // The day plan may also walk from one station to another to change (Bencoolen to Bras Basah).
+          final onFoot = [for (var i = 1; i < day.legs.length - 1; i++) day.legs[i]].any((l) => !l.isRide);
+          expect(minutes, onFoot ? inInclusiveRange(day.minutes, day.minutes + 5) : day.minutes,
+              reason: '${st.name} to $end');
+        }
+        expect(compared, greaterThan(120), reason: end);
+      }
+    });
+
+    test('a loop is ridden the short way round, and an extension starts at its trunk station', () {
+      List<String> leg(String a, String b) => [for (final st in mrtLeg(stations, named(a), named(b))!) st.name];
+      expect(leg('Renjong', 'Sengkang'), ['Renjong', 'Sengkang']);
+      expect(leg('Sengkang', 'Cheng Lim'), ['Sengkang', 'Cheng Lim']);
+      expect(leg('Senja', 'Bukit Panjang'), ['Senja', 'Bukit Panjang']);
+      expect(leg('Changi Airport', 'Tanah Merah'), ['Changi Airport', 'Expo', 'Tanah Merah']);
+      expect(leg('Promenade', 'Marina Bay'), ['Promenade', 'Bayfront', 'Marina Bay']);
+      expect(mrtLeg(stations, named('Renjong'), named('Bakau')), isNull); // two loops: a change at Sengkang
+      expect(mrtLeg(stations, stationOnLine(named('Tanah Merah'), 'NSL'), named('Expo')), isNull);
+      // Promenade to Bayfront is on two lines; the ride goes on to Marina Bay, so it is the Circle Line's.
+      final ride = MrtRide(stations: mrtLeg(stations, named('Promenade'), named('Marina Bay'))!, lines: const {'CCL'});
+      expect(rideLineAt(ride, 0), 'CCL');
+    });
+
+    test('two changes: each named, counted in the minutes and drawn as a leg of its own', () {
+      final c = usualMrtChoice(stations, beside('Changi Airport'), beside('Orchard'))!;
+      expect(c.plan.vias, hasLength(2));
+      expect(c.plan.vias.first.name, 'Tanah Merah');
+      expect(c.changes, 2);
+      expect(const S().choiceSummary(c.minutes, c.changes, 'x'), endsWith('2 changes'));
+      final ride = c.ride!;
+      expect([for (final i in ride.changes) ride.stations[i].name], [for (final v in c.plan.vias) v.name]);
+      expect(rideMinutesTo(ride, ride.stops), ride.stops * rideMinutesPerStop + 2 * rideTransferMinutes);
+      final legs = mrtRideLegs(ride);
+      expect([for (final l in legs) l.line], c.plan.lines);
+      expect(legs.fold(0, (sum, l) => sum + l.stops), ride.stops);
+      // A disruption on any of the three lines is on this trip.
+      expect(mrtPlanLines(c.plan), containsAll(c.plan.lines.toSet()));
     });
 
     test('a trip counts as later until an hour before leaving', () {
@@ -3685,7 +3734,7 @@ void main() {
     });
 
     test('train: minutes include the change of line', () {
-      final via = MrtRide(stations: stations, lines: const {'NSL', 'EWL'}, viaIndex: 1);
+      final via = MrtRide(stations: stations, lines: const {'NSL', 'EWL'}, changes: const [1]);
       expect(toiletsAheadMrt(via, 0, const []).last.rideMinutes, rideMinutesTo(via, 3));
       expect(rideMinutesTo(via, 3), 3 * rideMinutesPerStop + rideTransferMinutes);
     });
@@ -3989,7 +4038,7 @@ void main() {
         st('B', ['DT2', 'EW5'], 1.31),
         st('C', ['EW6'], 1.32),
         st('D', ['EW7'], 1.33),
-      ], lines: const {'DTL', 'EWL'}, viaIndex: 1);
+      ], lines: const {'DTL', 'EWL'}, changes: const [1]);
       final legs = mrtRideLegs(r);
       expect([for (final l in legs) l.line], ['DTL', 'EWL']);
       expect([for (final l in legs) l.stops], [1, 2]);

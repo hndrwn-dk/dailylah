@@ -1134,10 +1134,7 @@ class _MrtOption extends ConsumerWidget {
     final plan = choice?.plan ?? usual;
     final feeder = choice?.feeder;
     final alerts = ref.watch(trainAlertsProvider).value;
-    final lines = {
-      for (final c in [...plan.board.codes, ...plan.alight.codes])
-          if (lineOfCode(c) case final l?) l,
-    };
+    final lines = mrtPlanLines(plan);
     final disrupted = alerts == null
         ? const <String>[]
         : [for (final l in lineStatuses(alerts, lines)) if (l.disrupted) l.line];
@@ -1192,18 +1189,18 @@ class _MrtOption extends ConsumerWidget {
             ? (legs.first.line, s.rideStep(legs.first.stops, legs.first.minutes))
             : plan.direct
                 ? (plan.line, s.rideLine(s.lineName(plan.line!), plan.stops))
-                : (null, plan.via == null ? s.changeTrains : s.changeAt(plan.via!.name)),
+                : (null, s.changeTrains),
       ),
-      if (plan.via != null && legs.length > 1)
+      for (final leg in legs.skip(1))
         _RouteStep(
           node: _RouteNode.change,
           rail: _RouteRail.line,
-          railLine: legs[1].line,
-          railDown: disrupted.contains(legs[1].line),
-          title: s.changeAt(plan.via!.name),
-          codes: plan.via!.codes,
-          lifts: liftsOut(plan.via!),
-          ride: (legs[1].line, s.rideStep(legs[1].stops, legs[1].minutes)),
+          railLine: leg.line,
+          railDown: disrupted.contains(leg.line),
+          title: s.changeAt(ride!.stations[leg.from].name),
+          codes: ride.stations[leg.from].codes,
+          lifts: liftsOut(ride.stations[leg.from]),
+          ride: (leg.line, s.rideStep(leg.stops, leg.minutes)),
         ),
       _RouteStep(
         node: _RouteNode.station,

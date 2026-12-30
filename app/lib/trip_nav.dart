@@ -164,17 +164,17 @@ class TripNavigator extends Notifier<int?> {
 
     final stations = <MrtStation>[];
     final lines = <String>{};
-    int? via;
+    final changes = <int>[];
     for (var j = i; j <= mrtRunEnd(steps, i); j++) {
       final a = station(steps[j].from), b = station(steps[j].to);
       if (a == null || b == null) return null;
       final leg = mrtLeg(all, a, b);
       if (leg == null) return null;
-      if (stations.isNotEmpty) via ??= stations.length - 1;
+      if (stations.isNotEmpty) changes.add(stations.length - 1);
       stations.addAll(stations.isEmpty ? leg : leg.skip(1));
       if (steps[j].service case final line?) lines.add(line);
     }
-    return stations.length < 2 ? null : MrtRide(stations: stations, lines: lines, viaIndex: via);
+    return stations.length < 2 ? null : MrtRide(stations: stations, lines: lines, changes: changes);
   }
 
   /// Moves to step [i], stopping the tool of the step left.

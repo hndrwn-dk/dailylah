@@ -1872,7 +1872,7 @@ void main() {
     expect(ride.ride.board.codes, ['DT32']);
     // All the way on that line: no change of train to end at the East West Line's station.
     expect(ride.ride.alight.name, 'Telok Ayer');
-    expect(ride.ride.viaIndex, isNull);
+    expect(ride.ride.changes, isEmpty);
     box.read(rideProvider.notifier).stop();
     Navigator.of(tester.element(find.byType(MrtRidePage))).pop();
     await settle(tester);

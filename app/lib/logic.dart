@@ -2484,11 +2484,15 @@ class MrtPlan {
     required this.walkFromAlight,
     this.line,
     this.stops,
-    this.via,
+    this.vias = const [],
+    this.lines = const [],
   });
 
-  /// Where to change trains (e.g. Jurong East) when there is no shared line.
-  final MrtStation? via;
+  /// Where to change trains, in order (e.g. Jurong East); empty without a change, or when the way is not known.
+  final List<MrtStation> vias;
+
+  /// The line of each ride, in order (e.g. "EWL", "NSL"); empty when the way is not known.
+  final List<String> lines;
   final MrtStation board;
   final double walkToBoard;
   final MrtStation alight;
@@ -2501,17 +2505,14 @@ class MrtPlan {
 }
 
 /// The MRT way of a trip: of the stations within [maxWalk] of each end, the pair that is quickest door to
-/// door (walks, ride and change), then the one with fewer changes, then with less walking. Null when an end
-/// has no station that near, or both have the same nearest one.
+/// door (walks, ride and at most [mrtMaxRides] - 1 changes, as the day plan counts them), then the one with
+/// fewer changes, then with less walking. Null when an end has no station that near, or both have the same
+/// nearest one.
 MrtPlan? mrtPlan(List<MrtStation> stations, Place from, Place to, {double maxWalk = 1200}) {
   final a = _stationsNear(stations, from, maxWalk), b = _stationsNear(stations, to, maxWalk);
   if (a.isEmpty || b.isEmpty || a.first.$1.name == b.first.$1.name) return null;
-  final nearestPair = mrtPlanBetween(stations, a.first.$1, a.first.$2, b.first.$1, b.first.$2);
-  // An LRT station whose way on is not known (its hub has no number): a longer walk to the MRT may
-  // well be slower, so the nearest stations stay.
-  bool lrt(MrtStation st) => st.codes.every((c) => const {'BPL', 'SLRT', 'PLRT'}.contains(lineOfCode(c)));
-  if ((lrt(a.first.$1) || lrt(b.first.$1)) && mrtRide(stations, nearestPair) == null) return nearestPair;
-  return _quickestPlan(stations, a, b) ?? nearestPair;
+  return _quickestPlan(stations, a, b) ??
+      MrtPlan(board: a.first.$1, walkToBoard: a.first.$2, alight: b.first.$1, walkFromAlight: b.first.$2);
 }
 
 /// The stations within [maxWalk] metres of [p] with their distance, nearest first.
@@ -2520,138 +2521,150 @@ List<(MrtStation, double)> _stationsNear(List<MrtStation> stations, Place p, dou
         if (distanceMeters(p.lat, p.lng, st.lat, st.lng) case final d when d <= maxWalk) (st, d),
     ]..sort((x, y) => x.$2.compareTo(y.$2));
 
-/// Station codes as numbers, worked out once per list of stations.
-class _MrtNumbers {
-  _MrtNumbers(List<MrtStation> stations) {
-    for (final st in stations) {
-      for (final c in of(st).entries) {
-        (_used[c.key] ??= {}).add(c.value);
-        (_on[c.key] ??= []).add(st);
-      }
-    }
-  }
+/// Codes at which a line of another prefix also stops: short extensions start at their trunk station (CE at
+/// Promenade, CG at Tanah Merah), and the LRT loops start and end at their hub.
+const _mrtJoins = {
+  'CC4': ['CE'],
+  'EW4': ['CG'],
+  'STC': ['SE', 'SW'],
+  'PTC': ['PE', 'PW'],
+};
 
-  static final _cache = Expando<_MrtNumbers>();
-  static _MrtNumbers forStations(List<MrtStation> stations) => _cache[stations] ??= _MrtNumbers(stations);
+/// The loops: their last station is followed by the station with this code again.
+const _mrtLoops = {'BP': 'BP6', 'SE': 'STC', 'SW': 'STC', 'PE': 'PTC', 'PW': 'PTC'};
 
-  final _used = <String, Set<int>>{};
-  final _on = <String, List<MrtStation>>{};
+/// The line prefixes ("EW") that stop at [st], those of its own codes first.
+Set<String> _mrtPrefixes(MrtStation st) => {
+      for (final c in st.codes)
+        if (RegExp(r'^([A-Z]+)\d').firstMatch(c)?.group(1) case final p?) p,
+      for (final c in st.codes) ...?_mrtJoins[c],
+    };
 
-  static final _codes = Expando<Map<String, int>>();
-
-  /// "TE26" as TE: 26.
-  static Map<String, int> of(MrtStation st) => _codes[st] ??= {
-        for (final c in st.codes)
-          if (RegExp(r'^([A-Z]+)(\d+)').firstMatch(c) case final m?) m.group(1)!: int.parse(m.group(2)!),
-      };
-
-  /// Stops from number [a] to [b] of a line, over the stations that are open.
-  int stops(String prefix, int a, int b) =>
-      _used[prefix]!.where((n) => n > math.min(a, b) && n <= math.max(a, b)).length;
-
-  List<MrtStation> on(String prefix) => _on[prefix] ?? const [];
-}
-
-/// The quickest way from one of [boards] to one of [alights] (each with its walk), direct or with one
-/// change; null when none of them is known.
-MrtPlan? _quickestPlan(
-    List<MrtStation> stations, List<(MrtStation, double)> boards, List<(MrtStation, double)> alights) {
-  final net = _MrtNumbers.forStations(stations);
-  MrtPlan? best;
-  var bestCost = (0, 0, 0.0);
-  void offer((MrtStation, double) a, (MrtStation, double) b, int stops, {String? line, int? codes, MrtStation? via}) {
-    final minutes = walkMinutesTo(a.$2) +
-        stops * rideMinutesPerStop +
-        (via == null ? 0 : rideTransferMinutes) +
-        walkMinutesTo(b.$2);
-    final cost = (minutes, via == null ? 0 : 1, a.$2 + b.$2);
-    final better = cost.$1 != bestCost.$1
-        ? cost.$1 < bestCost.$1
-        : cost.$2 != bestCost.$2
-            ? cost.$2 < bestCost.$2
-            : cost.$3 < bestCost.$3;
-    if (best != null && !better) return;
-    bestCost = cost;
-    best = MrtPlan(
-        board: a.$1, walkToBoard: a.$2, alight: b.$1, walkFromAlight: b.$2, line: line, stops: codes, via: via);
-  }
-
-  for (final a in boards) {
-    final from = _MrtNumbers.of(a.$1);
-    for (final b in alights) {
-      if (a.$1.name == b.$1.name) continue;
-      final to = _MrtNumbers.of(b.$1);
-      for (final x in from.entries) {
-        if (to[x.key] case final n?) {
-          offer(a, b, net.stops(x.key, x.value, n), line: lineOfCode('${x.key}$n'), codes: (x.value - n).abs());
-          continue;
-        }
-        for (final via in net.on(x.key)) {
-          if (via.name == a.$1.name || via.name == b.$1.name) continue;
-          final change = _MrtNumbers.of(via);
-          for (final y in to.entries) {
-            if (y.key == x.key) continue;
-            if (change[y.key] case final n?) {
-              offer(a, b, net.stops(x.key, x.value, change[x.key]!) + net.stops(y.key, n, y.value), via: via);
-            }
+/// MRT and LRT lines as station lists in travel order, one per code prefix, sorted by the number in the
+/// codes, with extensions joined to their trunk station and loops closed on their hub (which is then in the
+/// list twice). Worked out once per list of stations; By MRT and the ways with changes both ride on these.
+Map<String, List<MrtStation>> mrtTracks(List<MrtStation> stations) => _mrtTracks[stations] ??= () {
+      final byCode = <String, MrtStation>{};
+      final byPrefix = <String, List<(int, MrtStation)>>{};
+      for (final st in stations) {
+        for (final c in st.codes) {
+          byCode[c] = st;
+          if (RegExp(r'^([A-Z]+)(\d+)').firstMatch(c) case final m?) {
+            (byPrefix[m.group(1)!] ??= []).add((int.parse(m.group(2)!), st));
           }
         }
       }
+      final startOf = {
+        for (final e in _mrtJoins.entries)
+          for (final p in e.value) p: e.key,
+      };
+      final out = <String, List<MrtStation>>{};
+      byPrefix.forEach((prefix, list) {
+        list.sort((a, b) => a.$1.compareTo(b.$1));
+        final track = [
+          if (byCode[startOf[prefix]] case final st?) st,
+          for (final (_, st) in list) st,
+          if (byCode[_mrtLoops[prefix]] case final st?) st,
+        ];
+        if (track.length >= 2) out[prefix] = track;
+      });
+      return out;
+    }();
+final _mrtTracks = Expando<Map<String, List<MrtStation>>>();
+
+/// Most trains on one way by MRT (two changes), as in the ways with changes.
+const mrtMaxRides = 3;
+
+/// The best way found so far to be at station [at] after some trains.
+typedef _MrtReach = ({
+  int minutes,
+  MrtStation board,
+  double walk,
+  MrtStation at,
+  List<MrtStation> vias,
+  List<String> lines,
+});
+
+/// The quickest way from one of [boards] to one of [alights] (each with its walk) with at most [mrtMaxRides]
+/// trains; null when none is known. A board station with only some of its codes starts on those lines.
+MrtPlan? _quickestPlan(
+    List<MrtStation> stations, List<(MrtStation, double)> boards, List<(MrtStation, double)> alights) {
+  final tracks = mrtTracks(stations);
+  final ends = {for (final b in alights) b.$1.name: b};
+  // Per number of trains: the best way to each station so far, by minutes, then metres walked.
+  var reached = <String, _MrtReach>{
+    for (final (st, walk) in boards)
+      st.name: (minutes: walkMinutesTo(walk), board: st, walk: walk, at: st, vias: const [], lines: const []),
+  };
+  MrtPlan? best;
+  var bestCost = (0, 0, 0.0);
+  for (var k = 1; k <= mrtMaxRides; k++) {
+    final next = <String, _MrtReach>{};
+    tracks.forEach((prefix, track) {
+      final line = lineOfCode('${prefix}1') ?? prefix;
+      for (final way in [track, track.reversed.toList()]) {
+        _MrtReach? on;
+        var onAt = 0;
+        for (var i = 0; i < way.length; i++) {
+          final st = way[i];
+          if (on != null) {
+            final minutes = on.minutes + (i - onAt) * rideMinutesPerStop;
+            final old = next[st.name];
+            if (st.name != on.board.name &&
+                (old == null || minutes < old.minutes || (minutes == old.minutes && on.walk < old.walk))) {
+              next[st.name] = (
+                minutes: minutes,
+                board: on.board,
+                walk: on.walk,
+                at: st,
+                vias: [...on.vias, if (k > 1) on.at],
+                lines: [...on.lines, line],
+              );
+            }
+          }
+          final here = reached[st.name];
+          if (here == null || !_mrtPrefixes(here.at).contains(prefix)) continue;
+          final from = here.minutes + (k > 1 ? rideTransferMinutes : 0);
+          final riding = on == null ? null : on.minutes + (i - onAt) * rideMinutesPerStop;
+          if (riding == null || from < riding || (from == riding && here.walk < on!.walk)) {
+            on = (minutes: from, board: here.board, walk: here.walk, at: here.at, vias: here.vias, lines: here.lines);
+            onAt = i;
+          }
+        }
+      }
+    });
+    for (final r in next.values) {
+      final end = ends[r.at.name];
+      if (end == null) continue;
+      final cost = (r.minutes + walkMinutesTo(end.$2), k, r.walk + end.$2);
+      final better = cost.$1 != bestCost.$1
+          ? cost.$1 < bestCost.$1
+          : cost.$2 != bestCost.$2
+              ? cost.$2 < bestCost.$2
+              : cost.$3 < bestCost.$3;
+      if (best != null && !better) continue;
+      bestCost = cost;
+      best = MrtPlan(
+        board: r.board,
+        walkToBoard: r.walk,
+        alight: end.$1,
+        walkFromAlight: end.$2,
+        line: k == 1 ? r.lines.single : null,
+        stops: k == 1 ? mrtLeg(stations, r.board, end.$1)!.length - 1 : null,
+        vias: r.vias,
+        lines: r.lines,
+      );
     }
+    reached = next;
   }
   return best;
 }
 
-/// The plan from [board] to [alight]: the shared line, or one change of train.
+/// The plan from [board] to [alight]: the quickest way between just these two.
 MrtPlan mrtPlanBetween(
-    List<MrtStation> stations, MrtStation board, double walkToBoard, MrtStation alight, double walkFromAlight) {
-  final a = (board, walkToBoard), b = (alight, walkFromAlight);
-  String? line;
-  int? stops;
-  int? num(String c) => int.tryParse(RegExp(r'(\d+)').firstMatch(c)?.group(1) ?? '');
-  for (final ca in a.$1.codes) {
-    for (final cb in b.$1.codes) {
-      final la = lineOfCode(ca);
-      final pa = RegExp(r'^[A-Z]+').firstMatch(ca)?.group(0);
-      final pb = RegExp(r'^[A-Z]+').firstMatch(cb)?.group(0);
-      if (la == null || pa != pb || la != lineOfCode(cb)) continue;
-      final na = num(ca), nb = num(cb);
-      final n = na == null || nb == null ? null : (na - nb).abs();
-      if (line == null || (n != null && (stops == null || n < stops))) {
-        line = la;
-        stops = n;
-      }
-    }
-  }
-  MrtStation? via;
-  if (line == null) {
-    // One change: a station on one of the boarding lines and one of the alighting lines.
-    String? prefix(String c) => RegExp(r'^[A-Z]+').firstMatch(c)?.group(0);
-    var best = 1 << 30;
-    for (final x in stations) {
-      if (x.name == a.$1.name || x.name == b.$1.name) continue;
-      for (final ca in a.$1.codes) {
-        for (final cx in x.codes) {
-          if (prefix(ca) != prefix(cx)) continue;
-          for (final cb in b.$1.codes) {
-            for (final cy in x.codes) {
-              if (prefix(cb) != prefix(cy) || prefix(cx) == prefix(cy)) continue;
-              final n1 = num(ca), n2 = num(cx), n3 = num(cy), n4 = num(cb);
-              if (n1 == null || n2 == null || n3 == null || n4 == null) continue;
-              final cost = (n1 - n2).abs() + (n3 - n4).abs();
-              if (cost < best) {
-                best = cost;
-                via = x;
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-  return MrtPlan(board: a.$1, walkToBoard: a.$2, alight: b.$1, walkFromAlight: b.$2, line: line, stops: stops, via: via);
-}
-
+        List<MrtStation> stations, MrtStation board, double walkToBoard, MrtStation alight, double walkFromAlight) =>
+    _quickestPlan(stations, [(board, walkToBoard)], [(alight, walkFromAlight)]) ??
+    MrtPlan(board: board, walkToBoard: walkToBoard, alight: alight, walkFromAlight: walkFromAlight);
 
 // ---------------------------------------------------------------- MRT ride ("I'm on the train")
 
@@ -2660,46 +2673,35 @@ MrtPlan mrtPlanBetween(
 const rideMinutesPerStop = 2;
 const rideTransferMinutes = 5;
 
-/// The stations on one line from [a] to [b], both included, in travel order. Null when they
-/// share no numbered line code (e.g. different branches).
+/// The stations on one line from [a] to [b], both included, in travel order, the shorter way round a loop.
+/// Null when no line stops at both.
 List<MrtStation>? mrtLeg(List<MrtStation> all, MrtStation a, MrtStation b) {
-  (String, int, int)? best;
-  for (final ca in a.codes) {
-    final pa = RegExp(r'^([A-Z]+)(\d+)').firstMatch(ca);
-    if (pa == null) continue;
-    for (final cb in b.codes) {
-      final pb = RegExp(r'^([A-Z]+)(\d+)').firstMatch(cb);
-      if (pb == null || pa.group(1) != pb.group(1)) continue;
-      final na = int.parse(pa.group(2)!), nb = int.parse(pb.group(2)!);
-      if (best == null || (na - nb).abs() < (best.$2 - best.$3).abs()) best = (pa.group(1)!, na, nb);
+  if (a.name == b.name) return null;
+  final both = _mrtPrefixes(a).intersection(_mrtPrefixes(b));
+  List<MrtStation>? best;
+  for (final prefix in both) {
+    final track = mrtTracks(all)[prefix] ?? const <MrtStation>[];
+    final ends = [for (final (i, st) in track.indexed) if (st.name == a.name) i];
+    for (final i in ends) {
+      for (final (j, st) in track.indexed) {
+        if (st.name != b.name || (best != null && (i - j).abs() + 1 >= best.length)) continue;
+        final part = i < j ? track.sublist(i, j + 1) : track.sublist(j, i + 1).reversed.toList();
+        best = [a, ...part.sublist(1, part.length - 1), b];
+      }
     }
   }
-  if (best == null || best.$2 == best.$3) return null;
-  final (prefix, from, to) = best;
-  final lo = from < to ? from : to, hi = from < to ? to : from;
-  final byNum = <int, MrtStation>{};
-  for (final st in all) {
-    for (final c in st.codes) {
-      final m = RegExp(r'^([A-Z]+)(\d+)$').firstMatch(c);
-      if (m == null || m.group(1) != prefix) continue;
-      final n = int.parse(m.group(2)!);
-      if (n >= lo && n <= hi) byNum.putIfAbsent(n, () => st);
-    }
-  }
-  byNum[from] = a;
-  byNum[to] = b;
-  final nums = byNum.keys.toList()..sort();
-  final list = [for (final n in nums) byNum[n]!];
-  return from < to ? list : list.reversed.toList();
+  return best;
 }
 
-/// One MRT ride: every station from boarding to alighting, the change station if any, and
+/// One MRT ride: every station from boarding to alighting, the change stations if any, and
 /// the lines it uses (for the status checks).
 class MrtRide {
-  const MrtRide({required this.stations, required this.lines, this.viaIndex});
+  const MrtRide({required this.stations, required this.lines, this.changes = const []});
   final List<MrtStation> stations;
   final Set<String> lines;
-  final int? viaIndex;
+
+  /// Which of [stations] are for changing trains, in order.
+  final List<int> changes;
 
   MrtStation get board => stations.first;
   MrtStation get alight => stations.last;
@@ -2708,14 +2710,15 @@ class MrtRide {
 
 /// The ride for a plan, or null when the stations in between are not known.
 MrtRide? mrtRide(List<MrtStation> all, MrtPlan plan) {
-  final lines = mrtPlanLines(plan);
-  if (plan.via == null) {
-    final leg = mrtLeg(all, plan.board, plan.alight);
-    return leg == null ? null : MrtRide(stations: leg, lines: lines);
+  final stops = [plan.board, ...plan.vias, plan.alight];
+  final stations = <MrtStation>[], changes = <int>[];
+  for (var i = 0; i + 1 < stops.length; i++) {
+    final leg = mrtLeg(all, stops[i], stops[i + 1]);
+    if (leg == null) return null;
+    if (i > 0) changes.add(stations.length - 1);
+    stations.addAll(i == 0 ? leg : leg.skip(1));
   }
-  final a = mrtLeg(all, plan.board, plan.via!), b = mrtLeg(all, plan.via!, plan.alight);
-  if (a == null || b == null) return null;
-  return MrtRide(stations: [...a, ...b.skip(1)], lines: lines, viaIndex: a.length - 1);
+  return MrtRide(stations: stations, lines: mrtPlanLines(plan), changes: changes);
 }
 
 // ---------------------------------------------------------------- "Need a toilet?"
@@ -2911,7 +2914,7 @@ class MrtChoice {
 
   /// Door to door estimate, null when the stations in between are not known.
   final int? minutes;
-  int get changes => plan.direct ? 0 : 1;
+  int get changes => plan.direct ? 0 : math.max(1, plan.vias.length);
 }
 
 /// [st] with only its codes on [line] (Tampines EW2/DT32 → DT32 for the Downtown Line), so
@@ -2980,8 +2983,8 @@ MrtChoice? lineMrtChoice(List<MrtStation> stations, Place from, Place to, String
   if (a == null || a.$2 > lineChoiceMaxMetres || a.$1.name == usual.alight.name) return null;
   final board = stationOnLine(a.$1, line);
   // Each line gets off where it is quickest to the end, which need not be the usual station.
-  final plan = _quickestPlan(stations, [(board, a.$2)], _stationsNear(stations, to, 1200)) ??
-      mrtPlanBetween(stations, board, a.$2, usual.alight, usual.walkFromAlight);
+  final plan = _quickestPlan(stations, [(board, a.$2)], _stationsNear(stations, to, 1200));
+  if (plan == null) return null;
   final ride = mrtRide(stations, plan);
   if (ride == null) return null;
   final usualRide = mrtRide(stations, usual);
@@ -3084,7 +3087,7 @@ List<({String name, List<String> codes, List<LiftNotice> lifts})> liftsByStation
 
 /// Minutes from boarding to station [i] of the ride.
 int rideMinutesTo(MrtRide r, int i) =>
-    i * rideMinutesPerStop + (r.viaIndex != null && i > r.viaIndex! ? rideTransferMinutes : 0);
+    i * rideMinutesPerStop + r.changes.where((c) => c < i).length * rideTransferMinutes;
 
 /// The station the rider is about at: from the time since boarding, or since the last GPS fix
 /// near a station on the ride ([fixIndex] at [fixAt]) when there is one.
@@ -3121,36 +3124,32 @@ int? rideFixIndex(MrtRide r, double lat, double lng, {double radius = 300}) {
 /// One part of a ride on one line: from station [from] to station [to] of the ride.
 typedef MrtRideLeg = ({String? line, int from, int to, int stops, int minutes});
 
-/// The ride as one leg per line (two with a change), for the line drawn on the MRT card.
+/// The ride as one leg per train (two with a change, three with two), for the line drawn on the MRT card.
 List<MrtRideLeg> mrtRideLegs(MrtRide r) {
   if (r.stops < 1) return const [];
-  final via = r.viaIndex;
-  if (via == null || via <= 0 || via >= r.stops) {
-    return [(line: rideLineAt(r, 0), from: 0, to: r.stops, stops: r.stops, minutes: rideMinutesTo(r, r.stops))];
-  }
+  final at = [0, ...r.changes, r.stops];
   return [
-    (line: rideLineAt(r, 0), from: 0, to: via, stops: via, minutes: rideMinutesTo(r, via)),
-    (
-      line: rideLineAt(r, via),
-      from: via,
-      to: r.stops,
-      stops: r.stops - via,
-      minutes: rideMinutesTo(r, r.stops) - rideMinutesTo(r, via) - rideTransferMinutes,
-    ),
+    for (var i = 0; i + 1 < at.length; i++)
+      (
+        line: rideLineAt(r, at[i]),
+        from: at[i],
+        to: at[i + 1],
+        stops: at[i + 1] - at[i],
+        minutes: (at[i + 1] - at[i]) * rideMinutesPerStop,
+      ),
   ];
 }
 
-/// The line (e.g. "EWL") between station [i] and the next (the previous for the last).
+/// The line (e.g. "EWL") between station [i] and the next (the previous for the last): the one that stops at
+/// every station until the next change (two lines can share two stations in a row).
 String? rideLineAt(MrtRide r, int i) {
   if (r.stations.length < 2) return null;
-  final a = r.stations[i == r.stops ? i - 1 : i], b = r.stations[i == r.stops ? i : i + 1];
-  String? prefix(String c) => RegExp(r'^[A-Z]+').firstMatch(c)?.group(0);
-  for (final ca in a.codes) {
-    for (final cb in b.codes) {
-      if (prefix(ca) != null && prefix(ca) == prefix(cb)) return lineOfCode(ca);
-    }
-  }
-  return null;
+  final at = i == r.stops ? i - 1 : i;
+  final from = r.changes.lastWhere((c) => c <= at, orElse: () => 0);
+  final to = r.changes.firstWhere((c) => c > at, orElse: () => r.stops);
+  final all = r.stations.sublist(from, to + 1).map(_mrtPrefixes).reduce((a, b) => a.intersection(b));
+  final prefix = all.firstOrNull ?? _mrtPrefixes(r.stations[at]).intersection(_mrtPrefixes(r.stations[at + 1])).firstOrNull;
+  return prefix == null ? null : lineOfCode('${prefix}1');
 }
 
 /// "Next stop is yours": the rider is about one stop before the end.
@@ -3433,8 +3432,9 @@ bool transitResting(DateTime now) {
 
 // ---------------------------------------------------------------- plan B: MRT disrupted
 
-/// Lines an MRT plan rides (from the station codes at both ends).
+/// Lines an MRT plan rides, and any other line at the stations at both ends.
 Set<String> mrtPlanLines(MrtPlan plan) => {
+      ...plan.lines,
       for (final c in [...plan.board.codes, ...plan.alight.codes])
         if (lineOfCode(c) case final l?) l,
     };

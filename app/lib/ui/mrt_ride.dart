@@ -72,7 +72,7 @@ class MrtRidePage extends ConsumerWidget {
                               ? s.rideAboutHere
                               : i < here
                                   ? s.ridePassed
-                                  : i == r.viaIndex
+                                  : r.changes.contains(i)
                                       ? s.rideChangeHere
                                       : st.alertOn && i == r.stops - 1
                                           ? s.rideAlertHere

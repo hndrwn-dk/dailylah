@@ -676,7 +676,7 @@ class S {
   String choiceSummary(int? minutes, int changes, String start) => [
         if (minutes != null) '~$minutes min',
         start,
-        changes == 0 ? 'no change' : '1 change',
+        changes == 0 ? 'no change' : changes == 1 ? '1 change' : '$changes changes',
       ].join(' · ');
   String choiceWalk(String station, double m) => 'walk ${(m / 80).ceil()} min to $station';
   String choiceBus(String service, String station) => 'bus $service to $station';
