@@ -231,6 +231,11 @@ void main() {
       return prefs.getBool('alerts.off.rain') ?? false;
     }
 
+    // cancelAll returns before Android has cleared the shade: the samples of the test above, posted
+    // without a button, must be gone first.
+    await until(() async => (await android.getActiveNotifications()).isEmpty);
+    expect(await android.getActiveNotifications(), isEmpty);
+
     // An example only says what the button does.
     await showNote(note.asSample('Example'), s: s, example: true);
     await until(() => showing(note.id + 100));
