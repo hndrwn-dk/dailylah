@@ -9,10 +9,6 @@ const transferWalkMetres = 250.0;
 
 enum LegKind { walk, bus, mrt }
 
-/// Services that run only at peak hours or at night (express "e", City Direct 640-699,
-/// NightRider, Nite): the routes bundle has no hours, so options never rely on them.
-bool peakOnlyService(String service) => RegExp(r'^(6[4-9]\d[A-Z]?|\d+e|NR\d+|\d+N)$').hasMatch(service);
-
 /// The direct [rides] for a trip that leaves later, without live times: the quickest first, those of
 /// [peakOnlyService] last, at most six; [only] one service when given.
 List<DirectRide> plannedRides(Map<String, DirectRide> rides, {String? only}) => ([

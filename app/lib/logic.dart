@@ -1724,6 +1724,10 @@ class DirectRide {
   final int minutes;
 }
 
+/// Services that run only at peak hours or at night (express "e", City Direct 640-699,
+/// NightRider, Nite): the routes bundle has no hours, so options never rely on them.
+bool peakOnlyService(String service) => RegExp(r'^(6[4-9]\d[A-Z]?|\d+e|NR\d+|\d+N)$').hasMatch(service);
+
 /// Services that stop at [origin] and later at one of [destStops], best option per service.
 Map<String, DirectRide> directRides(BusRoutes routes, String origin, Set<String> destStops) {
   final out = <String, DirectRide>{};
@@ -2696,12 +2700,15 @@ List<MrtStation>? mrtLeg(List<MrtStation> all, MrtStation a, MrtStation b) {
 /// One MRT ride: every station from boarding to alighting, the change stations if any, and
 /// the lines it uses (for the status checks).
 class MrtRide {
-  const MrtRide({required this.stations, required this.lines, this.changes = const []});
+  const MrtRide({required this.stations, required this.lines, this.changes = const [], this.legLines = const []});
   final List<MrtStation> stations;
   final Set<String> lines;
 
   /// Which of [stations] are for changing trains, in order.
   final List<int> changes;
+
+  /// The line of each train, in order, when known (else [rideLineAt] reads it from the stations).
+  final List<String> legLines;
 
   MrtStation get board => stations.first;
   MrtStation get alight => stations.last;
@@ -2718,7 +2725,7 @@ MrtRide? mrtRide(List<MrtStation> all, MrtPlan plan) {
     if (i > 0) changes.add(stations.length - 1);
     stations.addAll(i == 0 ? leg : leg.skip(1));
   }
-  return MrtRide(stations: stations, lines: mrtPlanLines(plan), changes: changes);
+  return MrtRide(stations: stations, lines: mrtPlanLines(plan), changes: changes, legLines: plan.lines);
 }
 
 // ---------------------------------------------------------------- "Need a toilet?"
@@ -2926,7 +2933,8 @@ MrtStation stationOnLine(MrtStation st, String line) => MrtStation(
       lng: st.lng,
     );
 
-/// The best direct bus from a stop near [from] to a stop near [st], or null.
+/// The best direct bus from a stop near [from] to a stop near [st], or null; never a [peakOnlyService], whose
+/// hours are not known.
 FeederBus? feederBus(BusRoutes routes, List<BusStop> stops, Place from, MrtStation st) {
   final dest = {
     for (final x in stops)
@@ -2939,6 +2947,7 @@ FeederBus? feederBus(BusRoutes routes, List<BusStop> stops, Place from, MrtStati
     final walk = distanceMeters(from.lat, from.lng, x.lat, x.lng);
     if (walk > feederStopMetres || dest.contains(x.code)) continue;
     for (final r in directRides(routes, x.code, dest).values) {
+      if (peakOnlyService(r.service)) continue;
       final cost = walkMinutesTo(walk) + r.minutes.toDouble();
       if (cost < bestCost) {
         bestCost = cost;
@@ -2972,8 +2981,8 @@ MrtChoice? usualMrtChoice(List<MrtStation> stations, Place from, Place to) {
 
 /// The trip starting on [line]: its nearest station to [from] (walked, or by a direct bus
 /// when it is over [feederWalkMetres] away), to the station at the end that is quickest. Null when no
-/// station on the line is near enough, it is the same ride as the usual one, or the
-/// stations in between are not known.
+/// station on the line is near enough, it is the same ride as the usual one, it passes a station twice, or
+/// the stations in between are not known.
 MrtChoice? lineMrtChoice(List<MrtStation> stations, Place from, Place to, String line,
     {BusRoutes routes = BusRoutes.empty, List<BusStop> stops = const []}) {
   final usual = mrtPlan(stations, from, to);
@@ -2990,6 +2999,8 @@ MrtChoice? lineMrtChoice(List<MrtStation> stations, Place from, Place to, String
   final usualRide = mrtRide(stations, usual);
   String names(MrtRide r) => [for (final st in r.stations) st.name].join('|');
   if (usualRide != null && names(usualRide) == names(ride)) return null;
+  // Out and back through a station already passed (Raffles Place, City Hall, Raffles Place) is no way to go.
+  if ({for (final st in ride.stations) st.name}.length < ride.stations.length) return null;
   FeederBus? feeder;
   if (a.$2 > feederWalkMetres) {
     feeder = feederBus(routes, stops, from, a.$1);
@@ -3145,6 +3156,8 @@ List<MrtRideLeg> mrtRideLegs(MrtRide r) {
 String? rideLineAt(MrtRide r, int i) {
   if (r.stations.length < 2) return null;
   final at = i == r.stops ? i - 1 : i;
+  final leg = r.changes.where((c) => c <= at).length;
+  if (leg < r.legLines.length) return r.legLines[leg];
   final from = r.changes.lastWhere((c) => c <= at, orElse: () => 0);
   final to = r.changes.firstWhere((c) => c > at, orElse: () => r.stops);
   final all = r.stations.sublist(from, to + 1).map(_mrtPrefixes).reduce((a, b) => a.intersection(b));

@@ -3266,6 +3266,24 @@ void main() {
           contains('EWL'));
     });
 
+    test('the bus to a station is never one that runs only at some hours', () {
+      final eunos = stations.firstWhere((x) => x.name == 'Eunos');
+      const nearHome = BusStop(code: 'A', name: 'Opp Marine Parade Stn', road: 'R', lat: 1.3032, lng: 103.9062);
+      final atEunos = BusStop(code: 'B', name: 'Eunos Stn', road: 'R', lat: eunos.lat + 0.0005, lng: eunos.lng);
+      FeederBus? bus(Map<String, List<(String, double)>> routes) =>
+          feederBus(BusRoutes(routes), [nearHome, atEunos], home, eunos);
+      const fast = [('A', 0.0), ('B', 1.9)];
+      for (final service in ['646', '15e', 'NR6', '2N']) {
+        // The quicker one, but the all-day bus is the answer; alone it is no way to the station.
+        expect(bus({'$service|1': fast, '15|1': const [('A', 0.0), ('M', 2.0), ('B', 6.0)]})!.ride.service, '15');
+        expect(bus({'$service|1': fast}), isNull);
+        expect(
+            lineMrtChoice(stations, home, office, 'EWL',
+                routes: BusRoutes({'$service|1': fast}), stops: [nearHome, atEunos]),
+            isNull);
+      }
+    });
+
     test('a line from the same station is offered when the ride differs', () {
       const tampines = Place(kind: PlaceKind.home, addrLat: 1.35159, addrLng: 103.94503);
       const raffles = Place(kind: PlaceKind.work, addrLat: 1.2841, addrLng: 103.8514);

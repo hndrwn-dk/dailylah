@@ -594,11 +594,11 @@ class S {
   // The walk after getting off.
   String walkStart(String name, String? exit) => exit == null ? name : '$name, Exit $exit';
   String walkGuideOpen(String start) => 'How to walk from $start';
-  String walkGuideStart(String start) => 'Start at $start';
-  String walkGuideFrom(String start) => 'From $start.';
-  String walkGuideTotal(String metres, int minutes) => '$metres, about $minutes min';
-  String walkGuideIn(String metres, String what) => 'In $metres: $what';
-  String walkGuideThen(String metres) => 'Then $metres.';
+  String walkGuideFrom(String metres, String start) => '$metres from $start';
+  String walkGuideLeft(int minutes) => '$minutes min left';
+  String walkGuideIn(String metres, String what) => '$what in $metres';
+  String walkGuideThen(String metres, String? place) => place == null ? 'Then $metres' : 'Then $metres to $place';
+  String walkExit(String exit) => 'Exit $exit';
   String walkGuideThere(String place) => 'You are at $place';
   String get walkGuideThereSub => 'Look for the entrance near you.';
   String get walkGuideLoading => 'Finding the way…';
@@ -614,11 +614,16 @@ class S {
   String get walkGuidePrivate => 'Your position stays on your phone.';
   String get walkGuideNote =>
       'Your position stays on your phone. The way may differ on the ground: follow the signs and crossings.';
-  String walkGuideMap(String place) => 'Drawing of the walk to $place, north up. The steps are listed below.';
-  String walkTurn(WalkTurn turn, String road) {
+  String walkGuideMap(String place) => 'Map of the walk to $place, north up. The steps are listed below.';
+  String walkTurn(WalkTurn turn, String road, {int? heading}) {
     final onto = road.isEmpty ? '' : ' onto $road';
     return switch (turn) {
-      WalkTurn.start => road.isEmpty ? 'Follow the path' : 'Walk along $road',
+      WalkTurn.start => switch ((road, heading)) {
+          ('', null) => 'Follow the path',
+          ('', final h?) => 'Go straight, ${compassNames[h]}',
+          (_, null) => 'Walk along $road',
+          (_, final h?) => 'Walk ${compassNames[h]} along $road',
+        },
       WalkTurn.straight => road.isEmpty ? 'Go straight' : 'Go straight on $road',
       WalkTurn.slightLeft => 'Keep left$onto',
       WalkTurn.left => 'Turn left$onto',
@@ -1401,8 +1406,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'By MRT now shows the quickest way door to door, the same as your day plan.',
-        'For a trip later in the day, the cards are about that trip, not about buses, trains and rain right now.',
+        'Walking directions now show a street map, with only the turns that matter.',
+        'By MRT gives the same way and minutes as your day plan, with up to two changes.',
+        'Buses that run only at some hours are no longer suggested to reach a station.',
       ];
 
   // about
