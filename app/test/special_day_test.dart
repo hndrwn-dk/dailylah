@@ -145,10 +145,20 @@ void main() {
     });
 
     test('the file of the site: unchecked entries stay hidden', () {
-      final days = SpecialDay.fromBundle(_file('special_days'));
-      expect([for (final d in days) d.id], isNot(contains('cny-eve-2027')));
+      final raw = [for (final e in _file('special_days')! as List) (e as Map).cast<String, Object?>()];
+      final days = SpecialDay.fromBundle(raw);
+      expect([for (final d in days) d.id], [for (final e in raw) if (e['checked'] != null) e['id']]);
+      expect([for (final d in days) d.id], isNot(anyOf(contains('cny-eve-2027'), contains('ndp-2027'))));
+      // National Day keeps the card of the holiday, without the parade nobody could check yet.
+      final eve = DateTime(2027, 8, 8, 9);
       expect(card(DateTime(2027, 8, 9, 9), days)!.name, 'National Day');
-      expect(titles(card(DateTime(2027, 8, 8, 9), days)!).first, 'National Day Parade 2027');
+      expect(card(eve, days)!.extras, isEmpty);
+      expect(titles(card(eve, days)!), isNot(contains('National Day Parade 2027')));
+      // Once someone has checked it, it is on that card.
+      final ndp = raw.singleWhere((e) => e['id'] == 'ndp-2027');
+      final checked = SpecialDay.fromBundle([{...ndp, 'checked': '2027-07-26'}]);
+      expect(card(DateTime(2027, 8, 9, 9), checked)!.name, 'National Day');
+      expect(titles(card(eve, checked)!).first, 'National Day Parade 2027');
       expect(titles(card(DateTime(2027, 10, 9, 9), days)!), ['Race on Sun 10 Oct']);
     });
 
