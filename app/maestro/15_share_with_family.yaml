@@ -8,7 +8,7 @@ name: 15 Share with family
     stopApp: true
     permissions:
       notifications: deny
-- tapOn: "(?s)More.*"
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s)Share with family.*"
     direction: DOWN

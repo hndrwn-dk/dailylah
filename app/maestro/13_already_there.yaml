@@ -1,7 +1,7 @@
 # Already there: with the phone at a saved place, Today greets instead of showing the trip
 # (docs/QA.md "Persona journeys"). Home greets on the evening card, Work on the morning card and
 # while still at work, so at any time of day one of the two does; on a public holiday there is
-# no commute and the holiday banner shows instead. Runs before flow 11 adds the school.
+# no commute and the holiday card says so instead. Runs before flow 11 adds the school.
 appId: com.tursinalabs.dailylah
 name: 13 Already there
 ---
@@ -22,17 +22,17 @@ name: 13 Already there
 # the header and the alert banners, so on a small screen with a few alerts it starts below the
 # fold: then scroll to it.
 - extendedWaitUntil:
-    visible: "(?s).*(You.re home\\. Take a rest|public holiday).*"
+    visible: "(?s).*(You.re home\\. Take a rest|[Nn]o work or school trip today).*"
     timeout: 20000
     optional: true
 - scrollUntilVisible:
-    element: "(?s).*(You.re home\\. Take a rest|public holiday).*"
+    element: "(?s).*(You.re home\\. Take a rest|[Nn]o work or school trip today).*"
     direction: DOWN
     timeout: 30000
     optional: true
 - runFlow:
     when:
-      notVisible: "(?s).*(You.re home\\. Take a rest|public holiday).*"
+      notVisible: "(?s).*(You.re home\\. Take a rest|[Nn]o work or school trip today).*"
     commands:
       # Morning card: the trip to Work shows at home. At the office (Blk 201 Toa Payoh North,
       # flow 02) Today greets.

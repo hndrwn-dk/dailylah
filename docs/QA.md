@@ -229,7 +229,9 @@ Writing flows:
   Work an every-day place (Sat and Sun chips in Setup), so Today shows the commute on weekends too
   instead of the weekend card. Live data that is empty at night (buses stopped) is accepted as an answer.
 - Public holidays (`web/data/holidays.json`) switch off the commute on Today, also for that every-day Work:
-  flow 03 then checks the holiday banner and that no trip shows, and skips the bus steps.
+  flow 03 then checks that the holiday card (or its banner) says there is no trip, and skips the bus steps.
+- Match a tab so that no text on the page fits too: `"(?s)More(?! ).*"`, `"(?s)Today(?!:).*"`. The page comes
+  first, and a button under the floating tab bar takes the match while the bar gets the tap.
 - Flutter merges the texts of a tile or card into one node, so match with `"(?s).*text.*"`, or
   anchor the start (`"(?s)Appearance.*"`) when a longer node also contains the text.
 - Rows off screen are not in the hierarchy: `scrollUntilVisible` first; add `centerElement: true`
