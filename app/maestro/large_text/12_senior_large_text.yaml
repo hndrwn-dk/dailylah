@@ -35,7 +35,7 @@ name: 12 Senior largest text
 - extendedWaitUntil:
     visible: "(?s).*(On this phone only|Learn my habits|Nothing yet).*"
     timeout: 20000
-- tapOn: "(?s)More.*"
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s)About DailyLah.*"
     direction: DOWN

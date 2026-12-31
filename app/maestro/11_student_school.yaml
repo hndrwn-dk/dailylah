@@ -8,7 +8,7 @@ name: 11 Student school by name
     stopApp: true
     permissions:
       notifications: deny
-- tapOn: "(?s)More.*"
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s).*Places, lines and times.*"
     direction: DOWN
@@ -61,7 +61,7 @@ name: 11 Student school by name
     visible: "(?s)Today.*"
     timeout: 30000
 - assertNotVisible: "(?s).*Welcome to.*"
-- tapOn: "(?s)More.*"
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s).*Places, lines and times.*"
     direction: DOWN

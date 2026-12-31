@@ -7,10 +7,11 @@ name: 02 Save home and work
     permissions:
       notifications: deny
 - extendedWaitUntil:
-    visible: "(?s)More.*"
+    visible: "(?s)More(?! ).*"
     timeout: 30000
 - assertNotVisible: "(?s).*Welcome to.*"
-- tapOn: "(?s)More.*"
+# The tab, not the "More about this day" button of the special day card on Today.
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s).*Places, lines and times.*"
     direction: DOWN
@@ -50,7 +51,7 @@ name: 02 Save home and work
 - launchApp:
     permissions:
       notifications: deny
-- tapOn: "(?s)More.*"
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s).*Places, lines and times.*"
     direction: DOWN

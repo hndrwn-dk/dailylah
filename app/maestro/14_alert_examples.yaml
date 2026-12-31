@@ -8,7 +8,7 @@ name: 14 Alert examples
     stopApp: true
     permissions:
       notifications: allow
-- tapOn: "(?s)More.*"
+- tapOn: "(?s)More(?! ).*"
 - scrollUntilVisible:
     element: "(?s)Alerts.*of 10 on.*"
     direction: DOWN

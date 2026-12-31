@@ -1,7 +1,7 @@
 # Today shows the commute trip for the saved home and live bus arrivals at its stop; a bus
 # opens "Where's my bus?". Late at night the board says buses have stopped, which also passes.
-# On a public holiday (holidays.json) there is no trip: Today shows the holiday banner instead,
-# which passes too, so the flow holds on any day.
+# On a public holiday (holidays.json) there is no trip: Today's holiday card, or the banner once
+# that card is closed, says so instead. That passes too, so the flow holds on any day.
 appId: com.tursinalabs.dailylah
 name: 03 Today bus arrivals
 ---
@@ -11,20 +11,20 @@ name: 03 Today bus arrivals
       notifications: deny
 # The tab, not the "Today: Work" row of the plan for today (which starts with the same word).
 - tapOn: "(?s)Today(?!:).*"
-# The trip card, or the public holiday banner that replaces it (near the top of Today).
+# The trip card, or the public holiday card that replaces it (near the top of Today).
 - scrollUntilVisible:
-    element: "(?s).*(Buses (to|from) |public holiday, no work or school trip today).*"
+    element: "(?s).*(Buses (to|from) |[Nn]o work or school trip today).*"
     direction: DOWN
     timeout: 30000
     centerElement: true
 - runFlow:
     when:
-      visible: "(?s).*public holiday, no work or school trip today.*"
+      visible: "(?s).*[Nn]o work or school trip today.*"
     commands:
       - assertNotVisible: "(?s).*Buses (to|from) .*"
 - runFlow:
     when:
-      notVisible: "(?s).*public holiday, no work or school trip today.*"
+      notVisible: "(?s).*[Nn]o work or school trip today.*"
     commands:
       - scrollUntilVisible:
           element: "(?s).*Buses (to|from) .*"
