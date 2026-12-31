@@ -19,6 +19,27 @@ log = logging.getLogger("dailylah.sources")
 _SIGNED = re.compile(r"[?&](?:x-amz-|signature=|awsaccesskeyid=)", re.IGNORECASE)
 
 
+def _file_link(body: object) -> str | None:
+    """The first link to a zip or a signed file anywhere in a DataMall answer."""
+    if isinstance(body, str):
+        link = body.strip()
+        is_file = ".zip" in link.lower() or _SIGNED.search(link)
+        return link if link.lower().startswith("https://") and is_file else None
+    items = body.values() if isinstance(body, dict) else body if isinstance(body, list) else ()
+    return next((link for x in items if (link := _file_link(x))), None)
+
+
+def _shape(body: object, depth: int = 0) -> str:
+    """What an answer looks like, for an error: field names, types and lengths, no values."""
+    if isinstance(body, dict) and depth < 4:
+        names = [(k if re.fullmatch(r"[\w.@ -]{1,40}", k) else "?", v) for k, v in body.items()]
+        return "{" + ", ".join(f"{k}: {_shape(v, depth + 1)}" for k, v in names[:10]) + "}"
+    if isinstance(body, list) and depth < 4:
+        return f"list({len(body)})" + (f"[{_shape(body[0], depth + 1)}]" if body else "")
+    size = f"({len(body)})" if isinstance(body, str | list | dict) else ""
+    return type(body).__name__ + size
+
+
 class _HideSignature(logging.Filter):
     """Drops the query of DataMall's download links from httpx's request log line."""
 
@@ -147,11 +168,10 @@ class Sources:
     async def train_gtfs(self) -> dict[str, str]:
         """The train timetable (GTFS Schedule): the text of each file in LTA's zip, by name."""
         body = await self.lta("GTFSScheduleTrain")
-        value = body.get("value") if isinstance(body, dict) else None
-        first = value[0] if isinstance(value, list) and value else value or body
-        link = first.get("Link") if isinstance(first, dict) else None
+        link = _file_link(body)
         if not link:
-            raise RuntimeError("GTFSScheduleTrain returned no download link")
+            # The error is published (build report): the shape of the answer, never its values.
+            raise RuntimeError(f"GTFSScheduleTrain returned no download link: {_shape(body)}")
         files: dict[str, str] = {}
         with zipfile.ZipFile(io.BytesIO(await self._download(link))) as z:
             for info in z.infolist():
