@@ -475,6 +475,39 @@ def test_mrt_stations_merge_codes_and_exits():
     assert out["Marine Parade"]["c"] == ["TE26"]
     assert "e" not in out["Marine Parade"]  # no exit is named: the app walks from the station
     assert "Nowhere" not in out
+    assert b.LAST_STATIONS_WITHOUT_CODE == ["NOWHERE"]
+
+
+def test_stations_opened_or_renumbered_since_ltas_code_file():
+    names = ["CANBERRA", "KEPPEL", "CANTONMENT", "PRINCE EDWARD ROAD", "MARINA BAY", "BAYFRONT"]
+    names += ["XILIN", "SUNGEI BEDOK", "BEDOK SOUTH"]
+    exits = {
+        "features": [
+            {
+                "properties": {"STATION_NA": f"{n} MRT STATION"},
+                "geometry": {"type": "Point", "coordinates": [103.8, 1.3]},
+            }
+            for n in names
+        ]
+    }
+    rows = [
+        {"stn_code": "CE2", "mrt_station_english": "Marina Bay"},
+        {"stn_code": "NS27", "mrt_station_english": "Marina Bay"},
+        {"stn_code": "CE1", "mrt_station_english": "Bayfront"},
+        {"stn_code": "DT16", "mrt_station_english": "Bayfront"},
+    ]
+    assert {x["n"]: x["c"] for x in b.compact_mrt_stations(exits, rows)} == {
+        "Canberra": ["NS12"],
+        "Keppel": ["CC30"],
+        "Cantonment": ["CC31"],
+        "Prince Edward Road": ["CC32"],
+        # App versions up to 2.43.0 ride from Promenade on the CE codes: keep them.
+        "Marina Bay": ["CC33", "CE2", "NS27", "TE20"],
+        "Bayfront": ["CC34", "CE1", "DT16"],
+        "Xilin": ["DT36"],
+        "Sungei Bedok": ["DT37", "TE31"],
+        "Bedok South": ["TE30"],
+    }
 
 
 @pytest.mark.parametrize(
