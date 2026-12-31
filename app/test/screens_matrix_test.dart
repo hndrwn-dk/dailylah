@@ -26,6 +26,7 @@ import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/more_settings.dart';
 import 'package:dailylah/ui/mrt_ride.dart';
 import 'package:dailylah/ui/setup.dart';
+import 'package:dailylah/ui/special_day.dart';
 import 'package:dailylah/ui/stop_picker.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/toilets.dart';
@@ -422,6 +423,28 @@ void main() {
           await tester.pump();
           await expectAccessible(tester);
           await scrollThrough(tester, accessible: true);
+          expect(tester.takeException(), isNull);
+        }
+      });
+
+      testWidgets('Today: the special day card and its sheet', skip: c.offline || !c.cachedBundles, (tester) async {
+        await applyCondition(tester, c);
+        for (final now in [DateTime(2026, 12, 31, 18, 5), DateTime(2027, 2, 5, 19)]) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(appUnder(c, householdFavorites, now, bundles: SpecialBundles()));
+          await settle(tester);
+          final card = find.byType(SpecialDayCard);
+          await tester.scrollUntilVisible(card, 200, scrollable: find.byType(Scrollable).hitTestable().first);
+          await expectAccessible(tester);
+          final more = find.descendant(of: card, matching: find.byType(TextButton));
+          await Scrollable.ensureVisible(tester.element(more), alignment: 0.5);
+          await tester.pump();
+          await expectAccessible(tester);
+          await tester.tap(more);
+          await settle(tester);
+          expect(find.byType(SpecialDaySheet), findsOneWidget);
+          await expectAccessible(tester);
+          await scrollThrough(tester, times: 4, accessible: true);
           expect(tester.takeException(), isNull);
         }
       });

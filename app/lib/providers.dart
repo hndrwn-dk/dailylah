@@ -14,6 +14,7 @@ import 'last_ride.dart';
 import 'logic.dart';
 import 'models.dart';
 import 'notices.dart';
+import 'special_day.dart';
 import 'store.dart';
 import 'transit.dart';
 import 'walk.dart';
@@ -429,6 +430,17 @@ final schoolHolidaysProvider = FutureProvider<List<SchoolHoliday>>((ref) async =
 /// MOM public holidays (holidays.json bundle, observed days included).
 final holidaysProvider = FutureProvider<List<Holiday>>((ref) async =>
     Holiday.fromBundle(await ref.watch(bundleRepoProvider).load('holidays')));
+
+/// What people wrote about special days (special_days.json); empty while the file is not there or does not read.
+final specialDaysProvider = FutureProvider<List<SpecialDay>>((ref) async =>
+    SpecialDay.fromBundle(await ref.watch(bundleRepoProvider).load('special_days')));
+
+/// The special day cards of now, the one to show first.
+final specialCardsProvider = Provider<List<SpecialCard>>((ref) => specialCards(
+      ref.watch(holidaysProvider).value ?? const [],
+      ref.watch(specialDaysProvider).value ?? const [],
+      ref.watch(clockProvider).value ?? DateTime.now(),
+    ));
 
 /// Public and school holidays together: which work and school trips are off today.
 final daysOffProvider = Provider<DaysOff>((ref) => DaysOff(

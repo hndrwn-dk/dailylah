@@ -28,6 +28,7 @@ import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/last_ride.dart';
 import 'package:dailylah/ui/nearby.dart';
 import 'package:dailylah/ui/theme.dart';
+import 'package:dailylah/ui/special_day.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/toilets.dart';
 import 'package:dailylah/ui/trip.dart';
@@ -1771,9 +1772,9 @@ void main() {
     expect(box.read(favoritesProvider).dayPlans, isEmpty);
   });
 
-  testWidgets('A plan on a public holiday shows the trip, without the banner that says there is none', (tester) async {
-    // Monday 9 Nov 2026, Deepavali (Observed).
-    final banner = _s.publicHolidayToday('Deepavali (Observed)');
+  testWidgets('A plan on a public holiday shows the trip, without the line that says there is none', (tester) async {
+    // Monday 9 Nov 2026, Deepavali (Observed): said by the special day card.
+    final banner = _s.holidayNoTrip;
     await today(tester, DateTime(2026, 11, 9, 7, 30));
     expect(find.textContaining(banner), findsOneWidget);
     await pickPlan(tester, 'Work');
@@ -2217,16 +2218,24 @@ void main() {
     expect(saved?.seenVersion, '1.6.0');
   });
 
-  testWidgets('A public holiday on a workday: no trip on Today, a holiday banner instead', (tester) async {
+  testWidgets('A public holiday on a workday: no trip on Today, the holiday card instead, and the banner once it is hidden',
+      (tester) async {
     const s = S();
     final banner = s.publicHolidayToday('Deepavali (Observed)');
     await applyCondition(tester, _normal);
     // Monday 9 Nov 2026, Deepavali (Observed) in web/data/holidays.json.
     await tester.pumpWidget(appUnder(_normal, householdFavorites, DateTime(2026, 11, 9, 7, 30)));
     await settle(tester);
-    expect(find.textContaining(banner), findsOneWidget);
+    expect(find.byType(SpecialDayCard), findsOneWidget);
+    expect(find.text('Deepavali'), findsOneWidget);
+    expect(find.textContaining(s.holidayNoTrip), findsOneWidget);
+    expect(find.textContaining(banner), findsNothing);
     expect(find.byType(TripSection), findsNothing);
     expect(find.textContaining('Heading to'), findsNothing);
+    await tester.tap(find.byTooltip(s.specialHide));
+    await settle(tester);
+    expect(find.byType(SpecialDayCard), findsNothing);
+    expect(find.textContaining(banner), findsOneWidget);
 
     // The next day is a normal workday: the trip is back and there is no banner.
     await tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: appUnder(_normal, householdFavorites, DateTime(2026, 11, 10, 7, 30))));

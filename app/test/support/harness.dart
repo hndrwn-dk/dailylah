@@ -425,6 +425,41 @@ class NightBundles extends FileBundles {
       };
 }
 
+/// New Year's Eve 2026 as an entry of special_days.json. Sample facts for the tests, not checked ones.
+const newYearsEve = <String, Object?>{
+  'id': 'nye-2026',
+  'name': "New Year's Eve",
+  'day': '2026-12-31',
+  'show': '2026-12-30',
+  'checked': '2026-12-31',
+  'events': [
+    {'n': 'Marina Bay Countdown 2027', 'p': 'Marina Bay', 't': '22:30', 'note': 'Fireworks from 10:30 PM'},
+    {'n': 'Tampines countdown', 'p': 'Our Tampines Hub', 't': null},
+  ],
+  'roads': [
+    {'n': 'Bayfront Avenue, Esplanade Drive', 'from': '18:00', 'to': '26:00'},
+  ],
+  'stations': [
+    {'n': 'Bayfront, Stadium', 'note': 'Trains may not stop here when it is crowded'},
+  ],
+  'rides': [
+    {'n': 'Last trains from City Hall 2:15 AM', 'lines': ['NSL', 'EWL']},
+  ],
+  'later': {'buses': 'some', 'lines': ['SLRT', 'PLRT']},
+  'links': [
+    {'n': 'SMRT: late trains and buses', 'u': 'https://www.smrt.com.sg/'},
+  ],
+};
+
+/// The night times with [special] as special_days.json; the holidays are those of web/data.
+class SpecialBundles extends NightBundles {
+  SpecialBundles([this.special = const [newYearsEve]]);
+  final Object? special;
+
+  @override
+  Future<Object?> load(String name) async => name == 'special_days' ? special : await super.load(name);
+}
+
 /// First install with no network: no bundle has ever been downloaded.
 class NoBundles extends BundleRepository {
   @override

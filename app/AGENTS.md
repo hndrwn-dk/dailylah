@@ -615,10 +615,21 @@ feature, screen, provider or rule moves, appears or goes away.
   a public holiday (observed days included) turns off the work and school trips, `school_holidays.json`
   (MOE, kept by hand, see web/data/README.md) only the school trip (`commutePlace`, `isCommuteDay`,
   `originFor`, `destinationFor`, `isSchoolDay`, `widgetTrip` take it). On a public holiday that would be a
-  trip day, Today shows a banner (`S.publicHolidayToday`) and the morning leave-by reminder becomes one
+  trip day, Today says so in the special day card (a banner, `S.publicHolidayToday`, when that is hidden) and the morning leave-by reminder becomes one
   holiday notification (ID 20, once a day `holiday:<day>`; `holidayNote`: the holiday's name, weather near
   home, up to 2 events near home today from `eventsNear`). School holidays get only the banner. Custom
   places can carry a usual time (`Place.go`) for a leave-by reminder (`extrasDueNow`).
+- Special day card on Today (`lib/special_day.dart`, pure Dart; `ui/special_day.dart`; `specialDaysProvider`, `specialCardsProvider`):
+  every public holiday of `holidays.json` gets one from 4 am the day before until it ends, days in a row one card
+  (`holidayRuns`), with a long weekend of 3 days or more, the Sunday bus times (what `BusTimes` uses on a holiday) and
+  an event near home. `special_days.json` (hand-written, web/data/README.md) adds events, closures, late rides and
+  links to the holiday it falls on or before, or makes a card of its own; never two cards at once (`specialCards`,
+  the nearest). `SpecialDay.fromJson` skips what does not read and entries without `checked`; `officialLink` opens
+  only https on `officialHosts`. Below the plan row, after midnight under the trip; the X keeps the id in
+  `Favorites.hiddenDays` and brings the holiday banner back. On a night whose checked entry has later buses
+  (`LateRides`, until 4 am) a last bus "may run later" and is never "gone": last way home, the trip's bus board,
+  `noBusesText`, the planned visit. Trains keep LTA's dated timetable; no hours are added. Pull to refresh looks for a
+  new file. No notification. Tests: `test/special_day_test.dart`, `persona_test.dart` "Office worker, special days".
 - Weekend card on Today (days without a work/school trip; `_WeekendCard`, one `Panel` with its heading and See all inside, like the other Today cards, so two columns on a foldable start level) and Home > Weekend: places (`weekendPicks`)
   and events (`eventsNear`) from `events.json`, built daily by `backend/app/events.py` from
   Eventfinda (secrets `EVENTFINDA_USER`/`EVENTFINDA_PASSWORD`; key stays in CI). Each event links

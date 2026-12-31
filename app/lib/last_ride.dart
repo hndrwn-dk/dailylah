@@ -236,27 +236,34 @@ typedef NightRide = ({String name, String from, int walk, DateTime at});
 
 /// One way of the trip: the ride to say as its last one, and the one it starts again with.
 class NightWay {
-  const NightWay({required this.running, this.last, this.next, this.spare = 0});
+  const NightWay({required this.running, this.last, this.next, this.spare = 0, this.coming = false, this.later = false});
 
   /// Goes now, or its last one is late and still on its way.
   final bool running;
   final NightRide? last, next;
   final int spare;
 
+  /// One is on its way now, by the live arrivals.
+  final bool coming;
+
+  /// On a special night [last] may run after its usual time (`special_days.json`): never said to be gone.
+  final bool later;
+
   DateTime? get leaveBy => last?.at.subtract(Duration(minutes: last!.walk + spare));
 }
 
 /// The direct buses of a trip: of the last ones the one that lets the rider leave latest, of the first ones the
 /// earliest. [rides] holds each stop with the walk to it and its services by route key; [coming]: one of them is on
-/// its way now. Null when no time is known.
+/// its way now. [late]: the services that may run after their usual last one tonight. Null when no time is known.
 NightWay? busNightWay(
   BusTimes times,
   List<({BusStop stop, int walk, Map<String, String> services})> rides,
   DateTime now,
   DaysOff off, {
   bool coming = false,
+  bool Function(String service)? late,
 }) {
-  NightRide? last, next;
+  NightRide? last, next, lateLast;
   var running = coming;
   for (final (:stop, :walk, :services) in rides) {
     for (final e in services.entries) {
@@ -265,31 +272,47 @@ NightWay? busNightWay(
       if (ends == null) return null;
       running = running || ends.running(now);
       if (ends.last case final at?) {
-        if (last == null || at.subtract(Duration(minutes: walk)).isAfter(last.at.subtract(Duration(minutes: last.walk)))) {
-          last = (name: e.key, from: stop.name, walk: walk, at: at);
-        }
+        final ride = (name: e.key, from: stop.name, walk: walk, at: at);
+        bool leavesAfter(NightRide? other) =>
+            other == null ||
+            at.subtract(Duration(minutes: walk)).isAfter(other.at.subtract(Duration(minutes: other.walk)));
+        if (leavesAfter(last)) last = ride;
+        // Past its usual time a service that may run later is the one to name.
+        if (ends.gone(now) && (late?.call(e.key) ?? false) && leavesAfter(lateLast)) lateLast = ride;
       }
       if (ends.next case final at? when next == null || at.isBefore(next.at)) {
         next = (name: e.key, from: stop.name, walk: walk, at: at);
       }
     }
   }
-  return last == null && next == null ? null : NightWay(running: running, last: last, next: next, spare: lastBusSpare);
+  if (last == null && next == null) return null;
+  if (lateLast != null && last != null && now.isAfter(last.at)) last = lateLast;
+  return NightWay(
+    running: running || lateLast != null,
+    last: last,
+    next: next,
+    spare: lastBusSpare,
+    coming: coming,
+    later: last != null && (late?.call(last.name) ?? false),
+  );
 }
 
-/// The train of a trip that is walked to; null when the timetable does not say.
-NightWay? trainNightWay(TrainTimes times, MrtChoice choice, DateTime now) {
+/// The train of a trip that is walked to; null when the timetable does not say. [late]: the lines that may run after
+/// the timetable's last train tonight.
+NightWay? trainNightWay(TrainTimes times, MrtChoice choice, DateTime now, {Set<String> late = const {}}) {
   final ride = choice.ride;
   final ends = ride == null ? null : times.ends(ride, now);
   final line = ride == null ? null : rideLineAt(ride, 0);
   if (ends == null || line == null) return null;
   NightRide at(DateTime t) =>
       (name: line, from: choice.plan.board.name, walk: walkMinutesTo(choice.plan.walkToBoard), at: t);
+  final later = ends.last != null && ride!.lines.any(late.contains);
   return NightWay(
-    running: ends.running(now),
+    running: ends.running(now) || (later && ends.gone(now)),
     last: ends.last == null ? null : at(ends.last!),
     next: ends.next == null ? null : at(ends.next!),
     spare: lastTrainSpare,
+    later: later,
   );
 }
 

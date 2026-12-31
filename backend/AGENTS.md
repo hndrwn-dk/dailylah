@@ -102,8 +102,8 @@ relative to `backend/` when they start with `app/`. Endpoint index: `docs/REPO_M
   Where the workflow publishes them is `web/data-source.txt` (`scripts/push_data.sh`,
   docs/DEPLOY.md "Data branch"): to the branch `data`, which the
   site's build step lays over `main`; the files in `web/data/` on `main` are the copy the
-  tests read, refreshed by a pull request when needed (`school_holidays.json` stays hand-written
-  on `main`).
+  tests read, refreshed by a pull request when needed (`school_holidays.json` and
+  `special_days.json` stay hand-written on `main`; the second is checked by `tests/test_special_days.py`).
   OneMap geocodes are cached in `backend/data/geocode.json` (published with the bundles).
   Optional bundles are best effort: a failing upstream keeps yesterday's file.
   On the phone `BundleRepository.load` runs one load per bundle at a time, saves a download only when

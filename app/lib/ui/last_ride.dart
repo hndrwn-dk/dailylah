@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../last_ride.dart';
 import '../models.dart';
 import '../providers.dart';
+import '../special_day.dart';
+import 'special_day.dart';
 import 'today.dart' show openTaxis;
 import 'widgets.dart';
 
@@ -52,18 +54,25 @@ class LastRideCard extends ConsumerWidget {
       final chip = isBus ? BusPlate(ride.name) : LineChip(ride.name);
       final time = s.clock12(ride.at);
       if (state != NightState.last) return row(chip, isBus ? s.firstBusAt(time) : s.firstTrainAt(time), ride.from);
+      if (way.later && !way.coming && now.isAfter(ride.at)) {
+        return row(chip, s.mayRunLaterTonight, s.usualLast(bus: isBus, time: time, from: ride.from));
+      }
       final sub = now.isAfter(ride.at)
           ? (way.running ? s.lastRideLate(ride.from) : s.lastRideGone(ride.from))
           : planned || !now.isAfter(way.leaveBy!)
               ? s.leaveByFrom(s.clock12(way.leaveBy!), ride.from)
               : s.lastRideIn(ride.at.difference(now).inMinutes, ride.from);
-      return row(chip, time, sub);
+      return row(chip, way.later && !now.isAfter(ride.at) ? s.timeMayRunLater(time) : time, sub);
     }
 
     final rows = [
       if (rowOf(bus, isBus: true) case final r?) r,
       if (rowOf(train, isBus: false) case final r?) r,
     ];
+    final late = LateRides.on(ref.watch(specialDaysProvider).value ?? const [], now);
+    final special = !late.anyBus || state != NightState.last
+        ? null
+        : ref.watch(specialCardsProvider).where((c) => c.extras.any(late.entries.contains)).firstOrNull;
     final (hasBus, hasTrain) = (bus != null, train != null);
     return Panel(
       child: Padding(
@@ -88,6 +97,19 @@ class LastRideCard extends ConsumerWidget {
               ],
             ),
             ...rows,
+            if (special != null && hasBus) ...[
+              const SizedBox(height: 10),
+              Text(s.busesLaterNote(sure: late.certain), style: t.bodySmall),
+            ],
+            if (special != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+                  onPressed: () => showSpecialDaySheet(context, special),
+                  child: Text(s.specialLateLink(special.name)),
+                ),
+              ),
             if (state != NightState.last) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(

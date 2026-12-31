@@ -15,6 +15,7 @@ import 'bus_sheet.dart';
 import 'day_plan.dart';
 import 'live_age.dart';
 import 'place_sheet.dart';
+import 'special_day.dart';
 import 'stop_picker.dart';
 import 'theme.dart';
 import 'visit_plan.dart';
@@ -235,6 +236,10 @@ class TodayPage extends ConsumerWidget {
       ref.invalidate(parkingLiveProvider);
       ref.invalidate(tripExtrasProvider);
       ref.invalidate(incidentsProvider);
+      // Facts of a special day can change on the day itself: look for a new file.
+      ref.read(bundleRepoProvider).refresh();
+      ref.invalidate(specialDaysProvider);
+      ref.invalidate(holidaysProvider);
       await ref.read(forecastProvider.future).catchError((_) => <String, dynamic>{});
     }
 
@@ -268,6 +273,14 @@ class TodayPage extends ConsumerWidget {
         : plannerPlace(plannedKey, fav,
             here: ref.watch(goFromHereProvider), adhoc: ref.watch(goAdhocDestProvider));
 
+    // The special day card; one that was closed stays closed, and the banner says its part again.
+    final special = ref.watch(specialCardsProvider).firstOrNull;
+    final showSpecial = special != null && !fav.hiddenDays.contains(special.id);
+    final specialCard = !showSpecial
+        ? null
+        : FullWidth(
+            child: SpecialDayCard(card: special, noTrip: publicHoliday != null && !commute && !lateOut, trip: commute));
+
     final dests = <Widget>[
       // What's new and the alerts span both columns on a wide window; the cards share them.
       if (whatsNewDue(fav, ref.watch(releaseVersionProvider))) const FullWidth(child: WhatsNewCard()),
@@ -284,7 +297,7 @@ class TodayPage extends ConsumerWidget {
           !(habits.tripStart != null && origin != null && dest != null && habits.tripRoute == dayRouteKey(s, origin, dest)))
         VisitPlanCard(plan: todayPlan(fav, now)!, onToday: true),
       // "No work or school trip today" only while there is none: a plan for today overrides the holiday.
-      if (publicHoliday != null && !commute && !lateOut)
+      if (publicHoliday != null && !commute && !lateOut && !(showSpecial && special.holidays.isNotEmpty))
         FullWidth(
           child: AlertBanner(
               icon: Icons.celebration_outlined, tone: AlertTone.info, text: s.publicHolidayToday(publicHoliday.name)),
@@ -294,6 +307,8 @@ class TodayPage extends ConsumerWidget {
           child: AlertBanner(
               icon: Icons.beach_access_outlined, tone: AlertTone.info, text: s.schoolHolidayToday(schoolHoliday.name)),
         ),
+      // After midnight the way home comes first.
+      if (specialCard != null && !lateOut) specialCard,
       // The readings are for where the shown trip starts: the phone's position on the way home from here.
       if ((herePlace ?? origin) case final start?) _WeatherTiles(origin: start),
       if (tripSlot == TodayTripSlot.running && tripStop != null && habits.tripTo != null)
@@ -356,6 +371,7 @@ class TodayPage extends ConsumerWidget {
         )
       else if (wfh)
         const WfhCard(),
+      if (specialCard != null && lateOut) specialCard,
       if (resting == null && (!commute || (tripMode ?? TravelMode.transit) == TravelMode.transit))
         _MrtCard(
           showCrowd: kind == CardKind.evening,
@@ -1178,7 +1194,7 @@ class BusStopCard extends ConsumerWidget {
               loading: () => const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
               error: (_, __) => EmptyNote(s.busesUnavailable),
               data: (list) => list.isEmpty
-                  ? EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now()) ? s.busesResting : s.noBusesNow)
+                  ? EmptyNote(noBusesText(ref))
                   : Column(children: [
                       for (final (i, (e, next)) in groupEtas(list).take(8).indexed)
                         BusRow(

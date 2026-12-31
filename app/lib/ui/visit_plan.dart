@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../logic.dart';
 import '../models.dart';
 import '../providers.dart';
+import '../special_day.dart';
 import '../transit.dart';
 import 'theme.dart';
 import 'trip.dart';
@@ -91,7 +92,10 @@ class VisitPlanCard extends ConsumerWidget {
               if (place.mode == TravelMode.transit && ridesResting(visit.leave, visit.at))
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(s.visitResting, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  child: Text(
+                      LateRides.on(ref.watch(specialDaysProvider).value ?? const [], visit.leave).anyBus
+                          ? s.visitRestingLate
+                          : s.visitResting, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
                 ),
               if (!onToday && way != null) ...[const SizedBox(height: 10), OptionLegs(option: way, live: false)],
               Text(
