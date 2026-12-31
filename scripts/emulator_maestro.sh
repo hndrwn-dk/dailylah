@@ -7,7 +7,9 @@
 # Fails when the installed build is debuggable, i.e. not a release build.
 # Before the flows: waits until the emulator answers on adb and wakes the API on Render. A failed
 # run prints why (report.xml, the failed step, crash buffer, app log, screen) and runs every flow
-# once more; passing then is a warning ("Maestro flaky"), failing twice fails the job.
+# once more; passing then is a warning ("Maestro flaky"), failing twice fails the job. Only an attempt
+# that ended because adb lost the emulator ("device offline") is run again beyond that, at most twice
+# more than the two; a flow that fails for any other reason in a second or later attempt ends the job.
 set -euo pipefail
 trap 'echo "::error file=$0,line=$LINENO::Failed: $BASH_COMMAND"' ERR
 
@@ -16,6 +18,8 @@ DEVICE=emulator-5554
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${RUNNER_TEMP:-/tmp}/maestro-out"
 mkdir -p "$OUT"
+# shellcheck source=scripts/emulator_adb.sh
+. "$ROOT/scripts/emulator_adb.sh"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 if [ -n "${AAB_ARTIFACT:-}" ]; then
@@ -53,15 +57,42 @@ clean() { tr -d '\r%' | tr '\n' ' ' | sed 's/::/: :/g' | cut -c1-400; }
 
 # The emulator runner reports "booted" before adb always answers ("device offline" in some runs).
 wait_for_device() {
-  timeout 120 "${ADB[@]}" wait-for-device || true
-  for _ in $(seq 1 60); do
-    if [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] \
-      && "${ADB[@]}" shell pm path android >/dev/null 2>&1; then
-      return 0
-    fi
-    sleep 2
-  done
-  echo "::warning::The emulator was not fully online after 2 min; running the flows anyway."
+  reconnect_emulator "$DEVICE" || echo "::warning::$EMULATOR_STATE; running the flows anyway."
+}
+
+# lost_connection DIR...: true when Maestro's debug output there has a failed step and every failed step
+# failed because adb had lost the emulator, in adb's own words. report.xml only says "Unknown error".
+lost_connection() {
+  python3 - "$DEVICE" "$@" <<'EOF'
+import glob, json, os, re, sys
+device = re.escape(sys.argv[1])
+lost = re.compile(rf"Command failed \(host:transport:{device}\): (device offline|device '{device}' not found)")
+errors = []
+def walk(node):
+    if isinstance(node, list):
+        for c in node:
+            walk(c)
+    elif isinstance(node, dict):
+        meta = node.get("metadata")
+        if isinstance(meta, dict) and meta.get("status") == "FAILED":
+            error = meta.get("error")
+            errors.append(str(error.get("message") if isinstance(error, dict) else error).strip())
+        for c in node.values():
+            walk(c)
+for d in sys.argv[2:]:
+    for f in glob.glob(os.path.join(glob.escape(d), "**", "commands*.json"), recursive=True):
+        try:
+            walk(json.load(open(f, encoding="utf-8")))
+        except (OSError, ValueError):
+            sys.exit(1)
+sys.exit(0 if errors and all(lost.fullmatch(e) for e in errors) else 1)
+EOF
+}
+
+# attempt_lost N: attempt N ended only because adb lost the emulator. The flows at the largest font size
+# have tries of their own: one that failed for another reason makes it a real failure.
+attempt_lost() {
+  [ ! -e "$OUT/attempt-$1/large-text-failed" ] && lost_connection "$OUT/attempt-$1"
 }
 
 # The sample alerts flow opens the notification shade. When an attempt stops there (30 Dec 2026: Maestro
@@ -158,6 +189,7 @@ run_attempt() {
       "$ROOT/app/maestro/large_text" --format junit --output "$dir/report-large-text.xml" \
       --debug-output "$dir/debug-large-text" --test-output-dir "$dir/output-large-text") || big=$?
     [ "$big" -eq 0 ] && break
+    lost_connection "$dir/debug-large-text" "$dir/output-large-text" || touch "$dir/large-text-failed"
     # Say why, so a flow that really fails now and then is not taken for an adb hiccup: the
     # report of this try is replaced by the next one.
     why=$(python3 - "$dir/report-large-text.xml" <<'PY' 2>/dev/null | clean
@@ -329,29 +361,51 @@ except ValueError:
 
 warm_api
 
-# "|| rc=$?" keeps the ERR trap quiet: a failed first attempt is not yet a job failure.
-rc=0
-attempt 1 || rc=$?
-echo "- Attempt 1:" >> "$SUMMARY"
-flow_lines 1 | sed 's/^/  /' >> "$SUMMARY"
+# An attempt that adb cut off says nothing about the app, so it may be repeated twice more than the two
+# attempts every run has. Not after half an hour: the job stops at 60 minutes (emulator.yml).
+MAX_LOST=2
+LATEST_EXTRA=1800
+n=0 lost=0 flaky="" history=""
+while :; do
+  n=$((n + 1))
+  # "|| rc=$?" keeps the ERR trap quiet: a failed first attempt is not yet a job failure.
+  rc=0
+  attempt "$n" || rc=$?
+  echo "- Attempt $n:" >> "$SUMMARY"
+  flow_lines "$n" | sed 's/^/  /' >> "$SUMMARY"
+  [ "$rc" -ne 0 ] || break
+
+  why=$(reasons "$n" | clean)
+  diagnose "$n"
+  if attempt_lost "$n"; then
+    why="adb lost the emulator (device offline) in $why"
+    history="$history Attempt $n: $why."
+    lost=$((lost + 1))
+    if [ "$lost" -gt "$MAX_LOST" ] || { [ "$n" -ge 2 ] && [ "$SECONDS" -ge "$LATEST_EXTRA" ]; }; then break; fi
+  else
+    history="$history Attempt $n: $why."
+    [ "$n" -lt 2 ] || break
+    flaky="$why"
+  fi
+  if ! reconnect_emulator "$DEVICE"; then
+    history="$history $EMULATOR_STATE."
+    break
+  fi
+  # One more run of every flow (01 sets up the household the others need), on a fresh install.
+  echo "Attempt $n failed ($why); running all flows once more."
+  warm_api
+done
 
 if [ "$rc" -ne 0 ]; then
-  first=$(reasons 1 | clean)
-  diagnose 1
-  # One more run of every flow (01 sets up the household the others need), on a fresh install.
-  echo "Attempt 1 failed ($first); running all flows once more."
-  warm_api
-  rc=0
-  attempt 2 || rc=$?
-  echo "- Attempt 2:" >> "$SUMMARY"
-  flow_lines 2 | sed 's/^/  /' >> "$SUMMARY"
-  if [ "$rc" -eq 0 ]; then
-    echo "::warning title=Maestro flaky::Passed on retry. Attempt 1 failed: $first"
-    echo "- ⚠️ Maestro flaky: passed on retry. Attempt 1 failed: $first" >> "$SUMMARY"
-  else
-    diagnose 2
-    echo "::error title=Maestro::Failed twice. Attempt 1: $first. Attempt 2: $(reasons 2 | clean)"
-  fi
+  echo "::error title=Maestro::Failed after $n attempt(s).$history"
+elif [ -n "$flaky" ]; then
+  echo "::warning title=Maestro flaky::Passed on retry.$history"
+  echo "- ⚠️ Maestro flaky: passed on retry.$history" >> "$SUMMARY"
+elif [ "$lost" -gt 0 ]; then
+  echo "::warning title=Maestro lost the emulator::Passed on retry.$history"
+  echo "- ⚠️ adb lost the emulator: passed on retry.$history" >> "$SUMMARY"
+fi
+if [ "$n" -gt 1 ] || [ "$rc" -ne 0 ]; then
   echo "- Screenshots, videos, reports and logs: artifact maestro-results" >> "$SUMMARY"
 else
   # Nothing to keep when every flow passed the first time.

@@ -26,6 +26,7 @@ This file maps that plan to the automated tests in this repo and describes how a
 | Rollout guard `rollout-guard.yml` (`scripts/rollout_guard.py`) | GitHub Actions `rollout-guard` | every six hours (04:17, 10:17, 16:17, 22:17 Singapore time) while `AUTO_ROLLOUT` is `on`, and by hand (`dry_run`) | raises the staged release 20% → 50% → 100% after the hold, or halts it and opens an issue when Android vitals are worse |
 | Manual override `promote.yml` | GitHub Actions `promote`, by hand | when the owner wants to act | promote, raise, halt or resume the production release from the phone; waits for his approval |
 | Release script tests `backend/tests/test_play_promote.py`, `test_rollout_guard.py` | GitHub Actions `backend` | every PR touching `backend/`, the two scripts, `promote.yml`, `rollout-guard.yml` or `app.yml` | against a fake Google Play, a fake Reporting API and fake GitHub issues: what is sent, every refusal, wait / raise / halt, API errors, both switches (`AUTO_PROMOTE`, `AUTO_ROLLOUT`), dry run, and that the production key stays in `play-production` (promote) and `play-rollout` (the guard alone) |
+| Emulator script tests `backend/tests/test_emulator_scripts.py` | GitHub Actions `backend` | every PR touching `backend/` (run it by hand after a change to `scripts/emulator_*.sh` alone) | `emulator_test.sh` and `emulator_maestro.sh` with fake `adb`, `flutter` and `maestro`: which failures get another run and how many, and an emulator that does not come back |
 | Security scans `security.yml` | GitHub Actions `security` | every PR, push to `main`, Mondays | CodeQL (actions, python, java-kotlin), osv-scanner (dependencies), zizmor (workflows); see below |
 | Backend security `backend.yml` | GitHub Actions `backend` | every push touching `backend/` | ruff bandit rules (`S`), `pip-audit` on the installed dependency tree |
 | Agent docs `docs.yml` | GitHub Actions `docs` | every PR and push to `main` | `docs/REPO_MAP.md` and every `AGENTS.md` match the code and CLAUDE.md (`scripts/repo_map.py --check`) |
@@ -44,8 +45,25 @@ Gradle's downloads are cached (`setup-java` `cache: gradle`). These three caused
 failed emulator job before: a corrupt SDK zip ("Error reading Zip content"), Maven Central
 answering 429 Too Many Requests, and "Failed to start Dart Development Service" before any
 test runs, after which `scripts/emulator_test.sh` runs the on-device `flutter test` once more
-(that failure only; `--no-dds` is no way out: on-device tests then fail to load). An emulator
+(`--no-dds` is no way out: on-device tests then fail to load). An emulator
 job that still fails is worth reading before a re-run.
+
+A lost connection: now and then adb says "device offline" or drops the emulator from its list
+while the emulator itself runs on. `scripts/emulator_adb.sh`, used by `emulator_test.sh` and
+`emulator_maestro.sh`, then reconnects adb and waits until the emulator answers three times in a
+row, for 2 minutes at most; when the emulator itself is gone (its console does not answer either)
+the job fails soon and says so. Only these words count as a lost connection:
+- `emulator_test.sh`: "No supported devices found with name or id matching 'emulator-5554'." from
+  `flutter test`, before it loaded a test: at most two more runs. The one extra run after the Dart
+  Development Service failure also waits for the emulator first.
+- `emulator_maestro.sh`: every failed step in Maestro's `commands.json` says "Command failed
+  (host:transport:emulator-5554): device offline" (or "device 'emulator-5554' not found"); see
+  "Maestro" below.
+
+Every other failure is final, also right after a reconnect: a failed test, a crash of the app or
+of Android, "Test failed", `VmServiceDisappearedException`. A job that passed after a lost
+connection has a warning. `flutter test` runs with `--no-uninstall`, so that a second run still
+finds the upgrade test's saved data and the permissions the flows job set.
 
 ## Manual releases (no Play upload)
 
@@ -215,6 +233,11 @@ order (01 sets up the household the others use) and stops at the first failure.
   the job green with a `Maestro flaky: passed on retry` warning naming the flow and its first
   reason; failing twice fails the job, which still blocks the Play upload. Read the warnings:
   a flaky flow can also be a real bug that shows only sometimes.
+- An attempt that adb cut off ("device offline", see "A lost connection" above) says nothing about
+  the app: every flow runs again once the emulator answers, also after the second attempt, for at
+  most two such extra attempts and only in the script's first 30 minutes. A flow that fails for any
+  other reason in the second or a later attempt fails the job at once. A pass has the warning
+  `Maestro lost the emulator`.
 - The job summary lists each flow per attempt. The artifact `maestro-results` keeps the reports,
   debug output, one video (`video.mp4`), screenshots and error logcat of every failed attempt for 14 days.
   The script makes the video, not the flows: do not use `startRecording`/`stopRecording` in a flow.
