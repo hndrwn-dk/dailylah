@@ -157,3 +157,44 @@ async def test_a_failed_download_does_not_tell_the_link(answer):
             await Sources(Settings(lta_account_key="k"), http).train_gtfs()
     assert "sss" not in repr(e.value)
     assert "amazonaws" not in repr(e.value)
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"value": [{"link": f"{S3}?X-Amz-Signature=sss"}]},
+        {"value": {"Link": S3}},
+        {"value": f" {S3} "},
+        {"Link": S3},
+        [{"URL": S3}],
+        {"odata.metadata": f"{LTA}/$metadata", "value": [{"Name": "x"}, {"Link": S3}]},
+    ],
+)
+async def test_the_link_is_found_wherever_the_answer_has_it(answer):
+    respx.get(f"{LTA}/GTFSScheduleTrain").mock(return_value=httpx.Response(200, json=answer))
+    respx.get(url__startswith=S3).mock(
+        return_value=httpx.Response(200, content=zipped({"routes.txt": "route_id\n"}))
+    )
+    async with httpx.AsyncClient() as http:
+        files = await Sources(Settings(lta_account_key="k"), http).train_gtfs()
+    assert files == {"routes.txt": "route_id\n"}
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("answer", "shape"),
+    [
+        ({"odata.metadata": "abc", "value": []}, "{odata.metadata: str(3), value: list(0)}"),
+        ({"value": [{"Link": ""}]}, "{value: list(1)[{Link: str(0)}]}"),
+        ({"value": [{"Link": None}]}, "{value: list(1)[{Link: NoneType}]}"),
+        ({"Link": "http://x.sg/sss.zip"}, "{Link: str(19)}"),
+        ({"https://x.sg/?sss": 1}, "{?: int}"),
+    ],
+)
+async def test_without_a_link_the_error_tells_the_shape_and_no_values(answer, shape):
+    respx.get(f"{LTA}/GTFSScheduleTrain").mock(return_value=httpx.Response(200, json=answer))
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(RuntimeError) as e:
+            await Sources(Settings(lta_account_key="k"), http).train_gtfs()
+    assert str(e.value) == f"GTFSScheduleTrain returned no download link: {shape}"
