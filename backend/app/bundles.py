@@ -1108,18 +1108,27 @@ async def build_racks(dg: DataGov) -> list[dict]:
 
 # ---------------------------------------------------------------- MRT stations with codes
 
-# Lines opened after LTA's station-code file was last refreshed.
+# Stations opened after LTA's station-code file was last refreshed, and codes changed since: with
+# the Circle Line loop closed, Marina Bay is CC33 and Bayfront CC34. Their old CE codes stay, as
+# the app rides from Promenade to them on these.
 EXTRA_STATION_CODES = {
     "WOODLANDS NORTH": ["TE1"], "WOODLANDS": ["TE2"], "WOODLANDS SOUTH": ["TE3"],
     "SPRINGLEAF": ["TE4"], "LENTOR": ["TE5"], "MAYFLOWER": ["TE6"], "BRIGHT HILL": ["TE7"],
     "UPPER THOMSON": ["TE8"], "CALDECOTT": ["TE9"], "STEVENS": ["TE11"], "NAPIER": ["TE12"],
     "ORCHARD BOULEVARD": ["TE13"], "ORCHARD": ["TE14"], "GREAT WORLD": ["TE15"],
     "HAVELOCK": ["TE16"], "OUTRAM PARK": ["TE17"], "MAXWELL": ["TE18"], "SHENTON WAY": ["TE19"],
-    "MARINA BAY": ["TE20"], "GARDENS BY THE BAY": ["TE22"], "TANJONG RHU": ["TE23"],
+    "GARDENS BY THE BAY": ["TE22"], "TANJONG RHU": ["TE23"],
     "KATONG PARK": ["TE24"], "TANJONG KATONG": ["TE25"], "MARINE PARADE": ["TE26"],
     "MARINE TERRACE": ["TE27"], "SIGLAP": ["TE28"], "BAYSHORE": ["TE29"],
-    "HUME": ["DT4"], "PUNGGOL COAST": ["NE18"],
+    "BEDOK SOUTH": ["TE30"], "SUNGEI BEDOK": ["TE31", "DT37"], "XILIN": ["DT36"],
+    "HUME": ["DT4"], "PUNGGOL COAST": ["NE18"], "CANBERRA": ["NS12"],
+    "KEPPEL": ["CC30"], "CANTONMENT": ["CC31"], "PRINCE EDWARD ROAD": ["CC32"],
+    "MARINA BAY": ["TE20", "CC33"], "BAYFRONT": ["CC34"],
 }  # fmt: skip
+
+# Stations with exits but no code in the last build, so not in the app: not open yet, or missing
+# above. Goes into the build report.
+LAST_STATIONS_WITHOUT_CODE: list[str] = []
 
 
 def _base_station(name: str) -> str:
@@ -1155,6 +1164,7 @@ def compact_mrt_stations(exits: dict, code_rows: list[dict]) -> list[dict]:
             if label := exit_label(props.get("EXIT_CODE")):
                 doors[_base_station(name)].setdefault(label, [label, _r(c[0]), _r(c[1])])
     out = []
+    LAST_STATIONS_WITHOUT_CODE[:] = sorted(name for name in pts if not codes.get(name))
     for name, p in sorted(pts.items()):
         if not codes.get(name):
             continue
