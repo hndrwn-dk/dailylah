@@ -618,7 +618,8 @@ feature, screen, provider or rule moves, appears or goes away.
   lightning, rain, haze, heat stress, UV and the forecast. After dark (`isParkNight`, 7.30 pm to 7 am)
   the warnings still show, heat stress is skipped, and a clear night says so (`ParkTime.goodNight`).
 - Prayer times (`prayer.json`): this year's and next year's MUIS timetables, found by name in data.gov.sg
-  collection 2312 (`build_prayer`); next year appears once MUIS publishes it.
+  collection 2312 (`build_prayer`). A day that is not there comes from `backend/app/prayer_<year>.json`, copied
+  from MUIS's yearly PDF (its URL is in the file), which can be out months earlier; data.gov.sg wins once it has the day.
 - School alerts (heat, lightning, dengue at school) only fire on school days (`isSchoolDay`: the school's
   days and not a school or public holiday); otherwise the heat/lightning checks use home.
 - Where to live? (rules in logic.dart, ported from web/where-to-live/logic.js with the same cases in

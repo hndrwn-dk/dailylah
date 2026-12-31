@@ -1,7 +1,7 @@
 """data.gov.sg API key handling shared by the poller and the daily build.
 
-The key is optional: it only raises rate limits. Keys expire (the current one at the end of
-2026), and an expired key is rejected with 401/403 instead of being ignored. When that
+The key is optional: it only raises rate limits. Keys expire (the current one on
+19 October 2027), and an expired key is rejected with 401/403 instead of being ignored. When that
 happens we retry the same request without the key, keep going without it, and log a clear
 warning so the key gets renewed (GitHub secret and Render env DATAGOV_API_KEY).
 """

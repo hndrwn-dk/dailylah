@@ -54,6 +54,8 @@ RESALE = "d_8b84c4ee58e3cfc0ece0d773c8ca6abc"
 RENTING_OUT = "d_c9f57187485a850908655db0e8cfe651"
 PRAYER_TIMES = "d_d441e7242e78efc566024dd5b0d9829c"  # 2026 timetable, fallback
 PRAYER_COLLECTION = "2312"  # MUIS: one dataset per year, named "... Timetable <year>"
+# Timetables copied from MUIS's own yearly PDF (its URL is in the file), one file per year.
+PRAYER_SAVED = "prayer_{year}.json"
 BICYCLE_RACKS = "d_937424cca6d1617288a82a7aeb89f76d"  # LTA racks near MRT stations
 AEDS = "d_4e6b82c58a8a832f6f1fee5dfa6d47ea"  # SCDF public access AEDs
 FIRE_STATIONS = "d_5d3d2c4f3556edb5d8c995f42e603b24"
@@ -610,9 +612,16 @@ def pick_prayer_datasets(names: dict[str, str], years: list[int]) -> list[str]:
     return out
 
 
+def saved_prayer_days(year: int) -> dict[str, list[str]]:
+    """The timetable kept in this repo for [year], or {} when there is none."""
+    path = Path(__file__).with_name(PRAYER_SAVED.format(year=year))
+    return json.loads(path.read_text())["days"] if path.exists() else {}
+
+
 async def build_prayer(dg: DataGov, today: date) -> dict:
     """This year's and next year's timetables, so the app keeps working on 1 January.
-    MUIS publishes next year's file late in the year; until then only this year is in."""
+    MUIS can publish its PDF months before the data.gov.sg dataset: a day data.gov.sg does not
+    have comes from the saved copy of the PDF, and data.gov.sg wins once it has the day."""
     try:
         ids = pick_prayer_datasets(
             await dg.collection_datasets(PRAYER_COLLECTION), [today.year, today.year + 1]
@@ -622,7 +631,7 @@ async def build_prayer(dg: DataGov, today: date) -> dict:
         ids = []
     if not ids:
         ids = [PRAYER_TIMES]
-    days: dict[str, list[str]] = {}
+    days = {**saved_prayer_days(today.year), **saved_prayer_days(today.year + 1)}
     for i in ids:
         days.update(compact_prayer(await dg.rows(i))["days"])
     since = f"{today.year}-01-01"
