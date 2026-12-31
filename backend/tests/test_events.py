@@ -55,6 +55,29 @@ def test_compact_eventfinda_reads_string_flags():
     assert [e["f"] for e in out] == [True, False]
 
 
+@pytest.mark.parametrize(
+    ("url", "published"),
+    [
+        ("https://www.eventfinda.sg/2026/x", "https://www.eventfinda.sg/2026/x"),
+        (" https://www.eventfinda.sg/2026/x\n", "https://www.eventfinda.sg/2026/x"),
+        ("http://www.eventfinda.sg/2026/x", ""),
+        ("javascript:alert(1)", ""),
+        ("www.eventfinda.sg/2026/x", ""),
+        ("//www.eventfinda.sg/2026/x", ""),
+        ("https://[broken", ""),
+        ("https://www.eventfinda.sg /x", ""),
+        ("https://", ""),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_only_https_links_are_published_and_no_event_is_lost(url, published):
+    out = compact_eventfinda([{**EF_ROW, "url": url}], TODAY)
+    assert [(e["n"], e["u"]) for e in out] == [(EF_ROW["name"], published)]
+    missing = {k: v for k, v in EF_ROW.items() if k != "url"}
+    assert compact_eventfinda([missing], TODAY)[0]["u"] == ""
+
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_eventfinda_keeps_paging_without_count():

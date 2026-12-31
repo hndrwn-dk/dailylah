@@ -706,6 +706,12 @@ class PublicEvent {
   final String category;
   final String source;
 
+  /// [url] as a link the app may open: https with a host. Null otherwise; the event is then listed without a link.
+  Uri? get link {
+    final u = Uri.tryParse(url);
+    return u != null && u.scheme == 'https' && u.host.isNotEmpty ? u : null;
+  }
+
   static PublicEvent? fromBundle(Map<String, dynamic> j) {
     final s = DateTime.tryParse('${j['s']}'.replaceFirst(' ', 'T'));
     if (s == null) return null;

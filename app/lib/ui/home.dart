@@ -957,7 +957,7 @@ class _Weekend extends ConsumerWidget {
                   lat: e.lat,
                   lng: e.lng,
                   distance: d,
-                  linkUrl: e.url,
+                  linkUrl: e.link?.toString(),
                   linkLabel: s.eventDetails,
                 ),
             ],

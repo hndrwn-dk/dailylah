@@ -1573,8 +1573,11 @@ class _WeekendCard extends ConsumerWidget {
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () => launchUrl(Uri.parse(e.url), mode: LaunchMode.externalApplication),
+                  trailing: e.link == null ? null : const Icon(Icons.open_in_new, size: 18),
+                  onTap: switch (e.link) {
+                    final link? => () => launchUrl(link, mode: LaunchMode.externalApplication),
+                    null => null,
+                  },
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
