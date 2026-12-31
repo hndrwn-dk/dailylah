@@ -1,0 +1,53 @@
+[
+  {
+    "id": "cny-eve-2027",
+    "name": "Eve of Chinese New Year",
+    "day": "2027-02-05",
+    "show": "2027-02-04",
+    "checked": null,
+    "todo": "Not announced yet: later trains and buses, station and road closures, Chinatown and River Hongbao. The operators' notices usually come about 2 weeks before.",
+    "events": [],
+    "roads": [],
+    "stations": [],
+    "rides": [],
+    "later": {"buses": "unknown", "lines": []},
+    "links": [
+      {"n": "SMRT", "u": "https://www.smrt.com.sg/"},
+      {"n": "SBS Transit", "u": "https://www.sbstransit.com.sg/"}
+    ]
+  },
+  {
+    "id": "ndp-2027",
+    "name": "National Day Parade",
+    "day": "2027-08-09",
+    "show": "2027-08-08",
+    "checked": "2026-12-31",
+    "events": [{"n": "National Day Parade 2027", "p": "Padang", "t": null}],
+    "roads": [],
+    "stations": [],
+    "rides": [],
+    "later": {"buses": "none", "lines": []},
+    "links": [
+      {"n": "MINDEF: parade at the Padang", "u": "https://www.mindef.gov.sg/news-and-events/latest-releases/25aug26-nr/"}
+    ]
+  },
+  {
+    "id": "f1-2027",
+    "name": "Singapore Grand Prix",
+    "day": "2027-10-08",
+    "until": "2027-10-10",
+    "show": "2027-10-07",
+    "checked": "2026-12-31",
+    "events": [
+      {"n": "Singapore Grand Prix 2027", "p": "Marina Bay Street Circuit", "t": null, "note": "Race on Sun 10 Oct"}
+    ],
+    "roads": [],
+    "stations": [],
+    "rides": [],
+    "later": {"buses": "none", "lines": []},
+    "links": [
+      {"n": "Singapore Grand Prix", "u": "https://singaporegp.sg/en/hospitality/"},
+      {"n": "Visit Singapore: Grand Prix Season", "u": "https://www.visitsingapore.com/whats-happening/all-happenings/events/singapore-grand-prix-season/"}
+    ]
+  }
+]
