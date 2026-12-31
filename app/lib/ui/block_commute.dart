@@ -340,7 +340,6 @@ class _TownsBoardState extends ConsumerState<TownsBoard> {
             color: DL.board,
             borderRadius: BorderRadius.circular(DL.radius),
             border: Border.all(color: DL.edge(context), width: DL.stroke),
-            boxShadow: DL.hard(context),
           ),
           child: Material(
             type: MaterialType.transparency,

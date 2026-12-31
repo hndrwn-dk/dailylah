@@ -735,12 +735,7 @@ class _TransitBlock extends ConsumerWidget {
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 icon: const Icon(Icons.local_taxi_outlined),
                 label: Text(s.taxiInstead),
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  showDragHandle: true,
-                  builder: (_) => TaxiSheet(origin: from),
-                ),
+                onPressed: () => openTaxis(context, from),
               ),
             ),
         ],
@@ -1661,43 +1656,41 @@ class MrtLineSheet extends ConsumerWidget {
             Panel(
               margin: const EdgeInsets.only(bottom: 12),
               color: c.line == current ? DL.mint : null,
-              child: InkWell(
-                onTap: () async {
-                  final nav = Navigator.of(context);
-                  await ref.read(favoritesProvider.notifier).setMrtLine(key, c.line);
-                  nav.pop();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                if (c.line != null) LineChip(c.line!),
-                                Text(
-                                  c.line == null ? s.usualRoute : s.lineChoiceTitle(c.line!),
-                                  style: t.titleMedium?.copyWith(color: c.line == current ? DL.ink : null),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              s.choiceSummary(c.minutes, c.changes, start(c)),
-                              style: t.bodyMedium?.copyWith(color: c.line == current ? DL.ink : DL.muted(context)),
-                            ),
-                          ],
-                        ),
+              onTap: () async {
+                final nav = Navigator.of(context);
+                await ref.read(favoritesProvider.notifier).setMrtLine(key, c.line);
+                nav.pop();
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (c.line != null) LineChip(c.line!),
+                              Text(
+                                c.line == null ? s.usualRoute : s.lineChoiceTitle(c.line!),
+                                style: t.titleMedium?.copyWith(color: c.line == current ? DL.ink : null),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.choiceSummary(c.minutes, c.changes, start(c)),
+                            style: t.bodyMedium?.copyWith(color: c.line == current ? DL.ink : DL.muted(context)),
+                          ),
+                        ],
                       ),
-                      if (c.line == current) const Icon(Icons.check_circle, color: DL.ink),
-                    ],
-                  ),
+                    ),
+                    if (c.line == current) const Icon(Icons.check_circle, color: DL.ink),
+                  ],
                 ),
               ),
             ),
@@ -1739,28 +1732,26 @@ class StopChoiceSheet extends ConsumerWidget {
     Widget option({required bool on, required String title, required String line, required String? code}) => Panel(
           margin: const EdgeInsets.only(bottom: 12),
           color: on ? DL.mint : null,
-          child: InkWell(
-            onTap: () {
-              ref.read(tripStopPickProvider(ends).notifier).state = code;
-              Navigator.of(context).pop();
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: t.titleMedium?.copyWith(color: on ? DL.ink : null)),
-                        const SizedBox(height: 4),
-                        Text(line, style: t.bodyMedium?.copyWith(color: on ? DL.ink : DL.muted(context))),
-                      ],
-                    ),
+          onTap: () {
+            ref.read(tripStopPickProvider(ends).notifier).state = code;
+            Navigator.of(context).pop();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: t.titleMedium?.copyWith(color: on ? DL.ink : null)),
+                      const SizedBox(height: 4),
+                      Text(line, style: t.bodyMedium?.copyWith(color: on ? DL.ink : DL.muted(context))),
+                    ],
                   ),
-                  if (on) const Icon(Icons.check_circle, color: DL.ink),
-                ],
-              ),
+                ),
+                if (on) const Icon(Icons.check_circle, color: DL.ink),
+              ],
             ),
           ),
         );
@@ -2474,12 +2465,7 @@ class _LiveExtras extends ConsumerWidget {
                   subtitle: Text([if (time != null) s.asOf(time), s.seeTaxis].join(' · '),
                       style: t.bodySmall?.copyWith(color: n == 0 ? DL.ink : null)),
                   trailing: Icon(Icons.chevron_right, color: n == 0 ? DL.ink : null),
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    showDragHandle: true,
-                    builder: (_) => TaxiSheet(origin: at),
-                  ),
+                  onTap: () => openTaxis(context, at),
                 ),
               ),
             ],
@@ -3055,26 +3041,24 @@ class PlanTripCard extends ConsumerWidget {
     if (toName != null) {
       return Panel(
         color: DL.mint,
-        child: InkWell(
-          onTap: open,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                const Icon(Icons.alt_route, color: DL.ink),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.planTripTo(toName!), style: t.titleMedium?.copyWith(color: DL.ink)),
-                      Text(s.planTripSee, style: t.bodySmall?.copyWith(color: DL.ink)),
-                    ],
-                  ),
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const Icon(Icons.alt_route, color: DL.ink),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.planTripTo(toName!), style: t.titleMedium?.copyWith(color: DL.ink)),
+                    Text(s.planTripSee, style: t.bodySmall?.copyWith(color: DL.ink)),
+                  ],
                 ),
-                const Icon(Icons.chevron_right, color: DL.ink),
-              ],
-            ),
+              ),
+              const Icon(Icons.chevron_right, color: DL.ink),
+            ],
           ),
         ),
       );

@@ -3428,6 +3428,57 @@ void main() {
       expect(rideLineAt(ride, 0), 'CCL');
     });
 
+    group('the Circle Line as a ring', () {
+      // The list of 2026-12: the saved one ends at HarbourFront (CC29), with Marina Bay and Bayfront as CE2 and CE1.
+      late final ring = [
+        for (final st in stations)
+          MrtStation.fromBundle({
+            'n': st.name,
+            'c': [if (st.name == 'Marina Bay') 'CC33', if (st.name == 'Bayfront') 'CC34', ...st.codes],
+            'la': st.lat,
+            'lo': st.lng,
+          }),
+        const MrtStation(name: 'Keppel', codes: ['CC30'], lat: 1.2701, lng: 103.8308),
+        const MrtStation(name: 'Cantonment', codes: ['CC31'], lat: 1.2728, lng: 103.8375),
+        const MrtStation(name: 'Prince Edward Road', codes: ['CC32'], lat: 1.2735, lng: 103.8465),
+      ];
+      MrtStation at(String name) => ring.firstWhere((x) => x.name == name);
+      List<String>? leg(String a, String b) => mrtLeg(ring, at(a), at(b))?.map((x) => x.name).toList();
+
+      test('a trip over Promenade or Marina Bay stays on the train', () {
+        expect(leg('Harbourfront', 'Bayfront'),
+            ['Harbourfront', 'Keppel', 'Cantonment', 'Prince Edward Road', 'Marina Bay', 'Bayfront']);
+        expect(leg('Marina Bay', 'Nicoll Highway'), ['Marina Bay', 'Bayfront', 'Promenade', 'Nicoll Highway']);
+        expect(leg('Nicoll Highway', 'Marina Bay'), ['Nicoll Highway', 'Promenade', 'Bayfront', 'Marina Bay']);
+        for (final (a, b) in [('Labrador Park', 'Promenade'), ('Stadium', 'Marina Bay'), ('Keppel', 'Stadium')]) {
+          final plan = mrtPlanBetween(ring, at(a), 100, at(b), 100);
+          expect((plan.line, plan.vias.length), ('CCL', 0), reason: '$a to $b');
+          expect(rideLineAt(mrtRide(ring, plan)!, 0), 'CCL');
+        }
+      });
+
+      test('never the long way round, and Esplanade trains do not turn to Bayfront', () {
+        final cc = [for (final st in ring) if (st.codes.any((c) => RegExp(r'^CC([4-9]|[12]\d|3[0-4])$').hasMatch(c))) st];
+        expect(cc, hasLength(30), reason: 'CC4 to CC34, there is no CC18');
+        for (final a in cc) {
+          for (final b in cc) {
+            if (a.name != b.name) expect(mrtLeg(ring, a, b)!.length, lessThanOrEqualTo(16), reason: '${a.name} ${b.name}');
+          }
+        }
+        final plan = mrtPlanBetween(ring, at('Esplanade'), 100, at('Marina Bay'), 100);
+        expect(plan.vias.map((x) => x.name), ['Promenade']);
+      });
+
+      test('the old codes are gone from the station, and LTA may still use them for a lift', () {
+        expect(at('Bayfront').codes, ['CC34', 'DT16']);
+        expect(at('Marina Bay').codes, ['CC33', 'NS27', 'TE20']);
+        const lift = LiftNotice(code: 'CE2', station: 'Marina Bay', id: '1', where: 'Exit 1');
+        expect(liftsAt(const [lift], at('Marina Bay').codes), [lift]);
+        expect(liftsAt(const [lift], named('Marina Bay').codes), [lift]);
+        expect(liftsAt(const [lift], at('Bayfront').codes), isEmpty);
+      });
+    });
+
     test('two changes: each named, counted in the minutes and drawn as a leg of its own', () {
       final c = usualMrtChoice(stations, beside('Changi Airport'), beside('Orchard'))!;
       expect(c.plan.vias, hasLength(2));
@@ -3832,6 +3883,9 @@ void main() {
       expect(out.first.$2, closeTo(61, 2));
       expect(toiletsNear(toilets, lat, lng, limit: 1), hasLength(1));
       expect(toiletsNear(const [], lat, lng), isEmpty);
+      // The longer list: three wherever they are, the rest only within a walk.
+      expect(toiletsNear(toilets, lat, lng, limit: 12), hasLength(3), reason: 'Far is 2.2 km away');
+      expect(toiletsNear([...toilets, const Toilet(name: 'Near', lat: lat, lng: lng)], lat, lng, limit: 12), hasLength(4));
     });
 
     test('toiletRank: sooner first, then mall, hawker, station, then nearer', () {

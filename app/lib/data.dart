@@ -515,6 +515,9 @@ class EmergencySet {
 }
 
 
+/// Codes of stations that were numbered again when the Circle Line became a ring.
+const renamedStations = {'CE1': 'CC34', 'CE2': 'CC33'};
+
 /// MRT/LRT station with its line codes, e.g. Promenade [CC4, DT15].
 /// {"n","c":[codes],"la","lo"}
 class MrtStation {
@@ -529,7 +532,11 @@ class MrtStation {
 
   factory MrtStation.fromBundle(Map<String, dynamic> j) => MrtStation(
         name: '${j['n']}',
-        codes: [for (final c in (j['c'] as List? ?? const [])) '$c'],
+        // The list has the old code beside the new one, for older versions of the app.
+        codes: [
+          for (final c in (j['c'] as List? ?? const []))
+            if (!(j['c'] as List).contains(renamedStations['$c'])) '$c',
+        ],
         lat: _d(j['la']),
         lng: _d(j['lo']),
         exits: [

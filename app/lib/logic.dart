@@ -768,6 +768,35 @@ CardKind cardFor(DateTime now, [Favorites? fav]) {
   return m < (go.minutes + back.minutes) ~/ 2 ? CardKind.morning : CardKind.evening;
 }
 
+/// The moment Today is about: [now], or the end of the evening before while the rider is still out after
+/// midnight, so the way home stays until they are home. Until 4 am, when the day of service ends, with the
+/// phone's position (the saved place it is [at], or [here]); without one only for the first hour, after a day
+/// with a trip. Not around a shift over midnight, which has its own hours, nor from [leaveSoonNight] minutes
+/// before today's trip out.
+DateTime todayMoment(Favorites fav, DateTime now,
+    {required PlaceKind? at, required ({double lat, double lng})? here, DaysOff off = const DaysOff()}) {
+  final m = now.hour * 60 + now.minute;
+  if (m >= 4 * 60) return now;
+  final home = fav.places[PlaceKind.home];
+  if (home == null || at == PlaceKind.home) return now;
+  // A home saved with stops only has no address to compare the position with.
+  final fromHome = here == null || !home.hasAddress ? null : distanceMeters(here.lat, here.lng, home.lat, home.lng);
+  final located = fromHome != null || at != null;
+  if (!located && m >= 60) return now;
+  // Home, or a short walk from it (a rough position too), or abroad: no way home to look up.
+  if (fromHome != null && (fromHome <= nearHomeMetres || fromHome > homeFromHereMaxMetres)) return now;
+  final evening = DateTime(now.year, now.month, now.day - 1, 23, 59);
+  if (_nightShift(fav, now) != null || _nightShift(fav, evening) != null) return now;
+  if (dayPlace(fav, now, off) != null && commuteTimes(fav, now).$1.minutes - leaveSoonNight <= m) return now;
+  if (!located && dayPlace(fav, evening, off) == null) return now;
+  return evening;
+}
+
+const leaveSoonNight = 90;
+
+/// After midnight a rider this close to home is as good as home.
+const nearHomeMetres = 500.0;
+
 /// Today starts from the top again when its content has moved on: the app was away for
 /// 30 minutes or more, or the card switched (morning to evening). Other tabs keep their place.
 bool todayBackToTop({
@@ -2630,6 +2659,11 @@ const _mrtJoins = {
 /// The loops: their last station is followed by the station with this code again.
 const _mrtLoops = {'BP': 'BP6', 'SE': 'STC', 'SW': 'STC', 'PE': 'PTC', 'PW': 'PTC'};
 
+/// The Circle Line is a ring since July 2026: after Bayfront (CC34) its trains go on at Promenade (CC4). Its
+/// track repeats these stations after the last one, half the ring, so the short way over Promenade is one ride.
+/// Dhoby Ghaut to Esplanade (CC1 to CC3) stay a branch: their trains turn towards Nicoll Highway.
+const _ccRingFrom = 4, _ccRingEnd = 34, _ccRingRepeat = 16;
+
 /// The line prefixes ("EW") that stop at [st], those of its own codes first.
 Set<String> _mrtPrefixes(MrtStation st) => {
       for (final c in st.codes)
@@ -2662,6 +2696,10 @@ Map<String, List<MrtStation>> mrtTracks(List<MrtStation> stations) => _mrtTracks
           if (byCode[startOf[prefix]] case final st?) st,
           for (final (_, st) in list) st,
           if (byCode[_mrtLoops[prefix]] case final st?) st,
+          // Not with a list of stations from before the ring was closed.
+          if (prefix == 'CC' && list.last.$1 == _ccRingEnd)
+            for (final (n, st) in list)
+              if (n >= _ccRingFrom && n < _ccRingFrom + _ccRingRepeat) st,
         ];
         if (track.length >= 2) out[prefix] = track;
       });
@@ -2867,12 +2905,16 @@ int toiletRank(ToiletStop a, ToiletStop b) {
   return best == null ? null : (best.toilet!, best.metres);
 }
 
-/// Toilets nearest to a point, best first ([toiletRank]).
-List<(Toilet, double)> toiletsNear(List<Toilet> all, double lat, double lng, {int limit = 3}) {
+/// Toilets nearest to a point, best first ([toiletRank]): three wherever they are, and up to [limit] within
+/// [radius] metres.
+List<(Toilet, double)> toiletsNear(List<Toilet> all, double lat, double lng, {int limit = 3, double radius = 1500}) {
   final list = [
     for (final t in all) ToiletStop(at: '', rideMinutes: 0, toilet: t, metres: distanceMeters(lat, lng, t.lat, t.lng)),
   ]..sort(toiletRank);
-  return [for (final t in list.take(limit)) (t.toilet!, t.metres)];
+  return [
+    for (final (i, t) in list.take(limit).indexed)
+      if (i < 3 || t.metres <= radius) (t.toilet!, t.metres),
+  ];
 }
 
 /// On the bus ("Wake me at my stop"): the stops after [from] up to [alight] on [service]'s route
@@ -3215,7 +3257,7 @@ List<LiftNotice> liftsAt(List<LiftNotice> lifts, Iterable<String> codes) {
   final seen = <(String, String)>{};
   return [
     for (final l in lifts)
-      if (codes.contains(l.code) && seen.add((l.id, l.where))) l,
+      if ((codes.contains(l.code) || codes.contains(renamedStations[l.code])) && seen.add((l.id, l.where))) l,
   ];
 }
 

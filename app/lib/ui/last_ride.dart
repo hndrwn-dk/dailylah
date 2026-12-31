@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../last_ride.dart';
 import '../models.dart';
 import '../providers.dart';
-import 'today.dart' show TaxiSheet;
+import 'today.dart' show openTaxis;
 import 'widgets.dart';
 
 /// "Last way home tonight": when the last bus and the last train of the trip go and when to leave for them; after
@@ -94,12 +94,7 @@ class LastRideCard extends ConsumerWidget {
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 icon: const Icon(Icons.local_taxi_outlined),
                 label: Text(s.taxiInstead),
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  showDragHandle: true,
-                  builder: (_) => TaxiSheet(origin: from),
-                ),
+                onPressed: () => openTaxis(context, from),
               ),
             ],
           ],

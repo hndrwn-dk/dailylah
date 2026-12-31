@@ -171,7 +171,7 @@ final Map<String, Widget Function()> _pages = {
   'About': () => const AboutDailyLahPage(),
   'On the train': () => const _OnTheTrain(),
   'Need a toilet? (train)': () => const _OnTheTrain(toilets: true),
-  'Taxi': () => Scaffold(body: TaxiSheet(origin: householdFavorites.places[PlaceKind.home]!)),
+  'Taxi': () => TaxiPage(origin: householdFavorites.places[PlaceKind.home]!),
   "Where's my bus": () => const Scaffold(body: WhereBusSheet(stop: tampinesInt, service: '10')),
   'Today: at the office (greeting instead of the trip)': () => const Scaffold(
         body: SingleChildScrollView(child: AtPlaceCard(kind: PlaceKind.work, leaveAt: TimeOfDayHM(18, 0))),

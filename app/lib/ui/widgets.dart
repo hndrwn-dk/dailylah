@@ -29,7 +29,6 @@ class BusPlate extends StatelessWidget {
         color: scheme.primary,
         borderRadius: BorderRadius.circular(9),
         border: Border.all(color: DL.edge(context), width: 2),
-        boxShadow: DL.hard(context, d: 2.5),
       ),
       // Center with factors keeps the plate as wide as its number (at least 60): plain
       // alignment made it fill the whole width in a ListTile and squeezed the title.
@@ -132,29 +131,71 @@ class LineChip extends StatelessWidget {
   }
 }
 
-/// The app's card: an outlined panel with a hard offset shadow, like a printed sticker.
+/// A card: one ink outline, flat. With [onTap] it is a button too ([StickerCard]).
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.child, this.margin = const EdgeInsets.only(bottom: 16), this.color});
+  const Panel({super.key, required this.child, this.margin = const EdgeInsets.only(bottom: 16), this.color, this.onTap});
   final Widget child;
   final EdgeInsetsGeometry margin;
   final Color? color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: margin,
+        child: StickerCard(color: color, radius: DL.radius, depth: 4, onTap: onTap, child: child),
+      );
+}
+
+/// The surface of every card and card-like button: the same outline everywhere and no shadow at rest. While it is
+/// pressed the hard shadow comes out, and goes back in when the finger lifts.
+class StickerCard extends StatefulWidget {
+  const StickerCard({super.key, required this.child, this.color, this.radius = 12, this.depth = 3, this.onTap});
+  final Widget child;
+  final Color? color;
+  final double radius;
+  final double depth;
+  final VoidCallback? onTap;
+
+  @override
+  State<StickerCard> createState() => _StickerCardState();
+}
+
+class _StickerCardState extends State<StickerCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _press =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  /// Out at once under the finger; going back takes a moment, so a quick tap shows it too.
+  void _pressed(bool down) => down ? _press.value = 1 : _press.reverse();
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(DL.radius);
-    return Padding(
-      padding: margin,
-      child: DecoratedBox(
+    final inner = BorderRadius.circular(widget.radius - DL.stroke);
+    final child = ClipRRect(
+      borderRadius: inner,
+      child: Material(
+        type: MaterialType.transparency,
+        child: widget.onTap == null
+            ? widget.child
+            : InkWell(borderRadius: inner, onTap: widget.onTap, onHighlightChanged: _pressed, child: widget.child),
+      ),
+    );
+    return AnimatedBuilder(
+      animation: _press,
+      child: child,
+      builder: (context, child) => DecoratedBox(
         decoration: BoxDecoration(
-          color: color ?? Theme.of(context).colorScheme.surfaceContainerLowest,
-          borderRadius: r,
+          color: widget.color ?? Theme.of(context).colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(widget.radius),
           border: Border.all(color: DL.edge(context), width: DL.stroke),
-          boxShadow: DL.hard(context),
+          boxShadow: _press.value == 0 ? null : DL.hard(context, d: widget.depth * _press.value),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(DL.radius - DL.stroke),
-          child: Material(type: MaterialType.transparency, child: child),
-        ),
+        child: child,
       ),
     );
   }
@@ -201,39 +242,27 @@ class AlertBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final warn = tone == AlertTone.warning;
-    final r = BorderRadius.circular(12);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: warn ? DL.amber : Theme.of(context).colorScheme.surfaceContainerLowest,
-          borderRadius: r,
-          border: Border.all(color: DL.edge(context), width: DL.stroke),
-          boxShadow: DL.hard(context, d: 3),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: r,
-            onTap: onTap,
-            // At least 48 dp tall, the tap target TalkBack and Material ask for.
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Icon(icon, size: 20, color: warn ? DL.ink : null),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        text,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: warn ? DL.ink : null),
-                      ),
-                    ),
-                  ],
+      child: StickerCard(
+        color: warn ? DL.amber : null,
+        onTap: onTap,
+        // At least 48 dp tall, the tap target TalkBack and Material ask for.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: warn ? DL.ink : null),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(color: warn ? DL.ink : null),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -385,7 +414,7 @@ class HeroHeader extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
         child: child,
       ),
     );
@@ -471,24 +500,14 @@ class StickerIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(12);
     return Tooltip(
       message: tooltip,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLowest,
-          borderRadius: r,
-          border: Border.all(color: DL.edge(context), width: DL.stroke),
-          boxShadow: DL.hard(context, d: 3),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: r,
-            onTap: onPressed,
-            child: SizedBox(
-                width: kMinInteractiveDimension, height: kMinInteractiveDimension, child: Icon(icon, size: 22)),
-          ),
+      child: StickerCard(
+        onTap: onPressed,
+        child: SizedBox(
+          width: kMinInteractiveDimension,
+          height: kMinInteractiveDimension,
+          child: Icon(icon, size: 22),
         ),
       ),
     );
@@ -555,41 +574,39 @@ class BentoTile extends StatelessWidget {
     return Panel(
       margin: EdgeInsets.zero,
       color: highlighted ? DL.amber : null,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: highlighted ? DL.card : (tint ?? Theme.of(context).colorScheme.primary).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: DL.edge(context), width: 2),
-                ),
-                child: Icon(icon, size: 18, color: highlighted ? DL.ink : tint ?? Theme.of(context).colorScheme.primary),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: highlighted ? DL.card : (tint ?? Theme.of(context).colorScheme.primary).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: DL.edge(context), width: 2),
               ),
-              const SizedBox(height: 12),
-              if (fitValue)
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(value, style: t.displaySmall?.copyWith(color: highlighted ? DL.ink : null), maxLines: 1),
-                )
-              else
-                Text(value,
-                    style: t.displaySmall?.copyWith(color: highlighted ? DL.ink : null),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 2),
-              Text(caption,
-                  style: t.bodySmall?.copyWith(color: highlighted ? DL.ink : null),
-                  maxLines: 3,
+              child: Icon(icon, size: 18, color: highlighted ? DL.ink : tint ?? Theme.of(context).colorScheme.primary),
+            ),
+            const SizedBox(height: 12),
+            if (fitValue)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, style: t.displaySmall?.copyWith(color: highlighted ? DL.ink : null), maxLines: 1),
+              )
+            else
+              Text(value,
+                  style: t.displaySmall?.copyWith(color: highlighted ? DL.ink : null),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis),
-            ],
-          ),
+            const SizedBox(height: 2),
+            Text(caption,
+                style: t.bodySmall?.copyWith(color: highlighted ? DL.ink : null),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis),
+          ],
         ),
       ),
     );
@@ -611,7 +628,7 @@ class ModeRail extends StatefulWidget {
   static const _shadow = 3.0;
 
   /// Width of one segment of the one-row layout in a box [width] wide.
-  static double segmentWidth(double width, int count) => (width - _shadow - 2 * (DL.stroke + _pad)) / count;
+  static double segmentWidth(double width, int count) => (width - 2 * (DL.stroke + _pad)) / count;
 
   /// Whether [count] modes fit in one row at this width and text scale. The row shows no names,
   /// so whoever draws it names the picked mode nearby.
@@ -675,81 +692,78 @@ class _ModeRailState extends State<ModeRail> with SingleTickerProviderStateMixin
       final seg = ModeRail.segmentWidth(box.maxWidth, n);
       final edge = DL.edge(context);
       final t = Theme.of(context).textTheme;
-      return Padding(
-        padding: const EdgeInsets.only(right: ModeRail._shadow),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // Each segment is its own button for TalkBack; the drag is for fingers.
-          excludeFromSemantics: true,
-          onTapUp: (d) => _pick(((d.localPosition.dx - DL.stroke - ModeRail._pad) / seg).floor()),
-          onHorizontalDragStart: (d) {
-            // Only the thumb can be dragged; a drag that starts elsewhere is left alone.
-            final at = (d.localPosition.dx - DL.stroke - ModeRail._pad) / seg - 0.5;
-            if ((at - _pos.value).abs() > 0.6) return;
-            _pos.stop();
-            setState(() => _held = true);
-          },
-          onHorizontalDragUpdate: (d) {
-            if (!_held) return;
-            _pos.value = (_pos.value + d.delta.dx / seg).clamp(-0.15, n - 0.85);
-          },
-          onHorizontalDragEnd: (d) {
-            if (!_held) return;
-            setState(() => _held = false);
-            // Where the thumb was heading, not only where it was let go.
-            final v = d.velocity.pixelsPerSecond.dx / seg;
-            final i = (_pos.value + v * 0.1).round().clamp(0, n - 1);
-            if (widget.items[i].$1 != widget.selected) {
-              widget.onTap(widget.items[i].$1);
-              // The parent rebuilds with the new pick; carry the speed into that move.
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _settle(v);
-              });
-            } else {
-              _settle(v);
-            }
-          },
-          onHorizontalDragCancel: () {
-            if (_held) setState(() => _held = false);
-            _settle(0);
-          },
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: edge, width: DL.stroke),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(ModeRail._pad),
-              child: AnimatedBuilder(
-                animation: _pos,
-                builder: (context, _) => Stack(
-                  children: [
-                    Positioned(
-                      left: _pos.value * seg,
-                      top: 0,
-                      bottom: ModeRail._shadow,
-                      width: seg - ModeRail._shadow,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: DL.amber,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: edge, width: DL.stroke),
-                          boxShadow: [BoxShadow(color: edge, offset: Offset(_held ? 1 : 3, _held ? 1 : 3))],
-                        ),
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Each segment is its own button for TalkBack; the drag is for fingers.
+        excludeFromSemantics: true,
+        onTapUp: (d) => _pick(((d.localPosition.dx - DL.stroke - ModeRail._pad) / seg).floor()),
+        onHorizontalDragStart: (d) {
+          // Only the thumb can be dragged; a drag that starts elsewhere is left alone.
+          final at = (d.localPosition.dx - DL.stroke - ModeRail._pad) / seg - 0.5;
+          if ((at - _pos.value).abs() > 0.6) return;
+          _pos.stop();
+          setState(() => _held = true);
+        },
+        onHorizontalDragUpdate: (d) {
+          if (!_held) return;
+          _pos.value = (_pos.value + d.delta.dx / seg).clamp(-0.15, n - 0.85);
+        },
+        onHorizontalDragEnd: (d) {
+          if (!_held) return;
+          setState(() => _held = false);
+          // Where the thumb was heading, not only where it was let go.
+          final v = d.velocity.pixelsPerSecond.dx / seg;
+          final i = (_pos.value + v * 0.1).round().clamp(0, n - 1);
+          if (widget.items[i].$1 != widget.selected) {
+            widget.onTap(widget.items[i].$1);
+            // The parent rebuilds with the new pick; carry the speed into that move.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _settle(v);
+            });
+          } else {
+            _settle(v);
+          }
+        },
+        onHorizontalDragCancel: () {
+          if (_held) setState(() => _held = false);
+          _settle(0);
+        },
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: edge, width: DL.stroke),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(ModeRail._pad),
+            child: AnimatedBuilder(
+              animation: _pos,
+              builder: (context, _) => Stack(
+                children: [
+                  Positioned(
+                    left: _pos.value * seg,
+                    top: 0,
+                    bottom: ModeRail._shadow,
+                    width: seg - ModeRail._shadow,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: DL.amber,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: edge, width: DL.stroke),
+                        boxShadow: [BoxShadow(color: edge, offset: Offset(_held ? 1 : 3, _held ? 1 : 3))],
                       ),
                     ),
-                    Row(
-                      children: [
-                        for (var i = 0; i < n; i++)
-                          SizedBox(
-                            width: seg,
-                            child: _segment(context, t, i, under: (_pos.value - i).abs() < 0.5),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < n; i++)
+                        SizedBox(
+                          width: seg,
+                          child: _segment(context, t, i, under: (_pos.value - i).abs() < 0.5),
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -1042,7 +1056,7 @@ const kNavClearance = 96.0;
 double navClearance(BuildContext context) =>
     math.max(kNavClearance, MediaQuery.paddingOf(context).bottom);
 
-/// Floating pill navigation: an outlined capsule with a hard shadow; the selected tab
+/// Floating pill navigation: an outlined capsule; the selected tab
 /// grows into an amber pill with its label.
 class PillNav extends StatelessWidget {
   const PillNav({super.key, required this.index, required this.onTap, required this.items});
@@ -1065,7 +1079,6 @@ class PillNav extends StatelessWidget {
         color: scheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(40),
         border: Border.all(color: DL.edge(context), width: DL.stroke),
-        boxShadow: DL.hard(context),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1298,7 +1311,6 @@ class BusBoard extends StatelessWidget {
         color: DL.board,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: DL.edge(context), width: DL.stroke),
-        boxShadow: DL.hard(context, d: 3),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -2217,7 +2229,8 @@ class SectionTiles extends StatelessWidget {
   /// Keys drawn in red (Help): red fill when picked, red text otherwise.
   final Set<String> danger;
 
-  static const _gap = 8.0;
+  /// Room between tiles for the shadow of the picked one.
+  static const _gap = 11.0;
 
   /// The smallest a name may be drawn, as a share of its size, to keep one more tile in a row.
   static const labelShrink = 0.75;
@@ -2226,7 +2239,7 @@ class SectionTiles extends StatelessWidget {
   /// shrink to [labelShrink] of its size before the row gives up a tile.
   static int columns(double width, double labelWidth, {int most = 4}) {
     for (var n = most; n > 1; n--) {
-      if ((width - _gap * (n - 1)) / n - 3 >= labelWidth * labelShrink + 10) return n;
+      if ((width - _gap * (n - 1)) / n >= labelWidth * labelShrink + 11) return n;
     }
     return 1;
   }
@@ -2257,16 +2270,13 @@ class SectionTiles extends StatelessWidget {
                     Expanded(
                       // The last tile takes what is left of a short last row.
                       flex: j == items.length - 1 ? i + cols - j : 1,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 3, right: 3),
-                        child: _SectionTile(
-                          icon: items[j].$2,
-                          label: items[j].$3,
-                          selected: items[j].$1 == selected,
-                          danger: danger.contains(items[j].$1),
-                          style: style,
-                          onTap: () => onTap(items[j].$1),
-                        ),
+                      child: _SectionTile(
+                        icon: items[j].$2,
+                        label: items[j].$3,
+                        selected: items[j].$1 == selected,
+                        danger: danger.contains(items[j].$1),
+                        style: style,
+                        onTap: () => onTap(items[j].$1),
                       ),
                     ),
                   ],
@@ -2339,6 +2349,69 @@ class _SectionTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The first [show] rows of a list, and the rest in place after "Show all (12)"; "Show less" closes it again.
+class MoreRows extends StatefulWidget {
+  const MoreRows({
+    super.key,
+    required this.s,
+    required this.count,
+    required this.row,
+    this.show = 3,
+    this.top,
+    this.none,
+    this.keep = false,
+    this.onClose,
+  });
+  final S s;
+  final int count;
+  final int show;
+  final Widget Function(int i) row;
+
+  /// Above the rows once the list is open, e.g. a search field.
+  final Widget? top;
+
+  /// Instead of the rows of an open list that has none (a search without a match).
+  final Widget? none;
+
+  /// Stays open with [show] rows or fewer: a search in [top] narrowed the list.
+  final bool keep;
+  final VoidCallback? onClose;
+
+  @override
+  State<MoreRows> createState() => _MoreRowsState();
+}
+
+class _MoreRowsState extends State<MoreRows> {
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final s = w.s;
+    final more = w.count > w.show || w.keep;
+    final open = _all && more;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (open && w.top != null) w.top!,
+        if (open && w.count == 0 && w.none != null) w.none!,
+        for (var i = 0; i < (open ? w.count : math.min(w.count, w.show)); i++) w.row(i),
+        if (more)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () {
+                setState(() => _all = !_all);
+                if (!_all) w.onClose?.call();
+              },
+              child: Text(open ? s.showLess : s.showAll(w.count)),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -117,6 +117,14 @@ class TrainTimes {
   int? _setOn(DateTime day) =>
       dates['${day.year}-${'${day.month}'.padLeft(2, '0')}-${'${day.day}'.padLeft(2, '0')}'];
 
+  /// After midnight, a train of the evening before is still on its way.
+  bool lateNight(DateTime now) {
+    final clock = serviceClock(now), set = _setOn(clock.day);
+    return set != null &&
+        clock.minutes >= 24 * 60 &&
+        runs.any((r) => r.set == set && r.offsets.isNotEmpty && r.starts.any((x) => x + r.offsets.last >= clock.minutes));
+  }
+
   /// Trains of [leg] in [set] as (leaves, arrives).
   Iterable<(int, int)> _trains(int set, ({String? line, Set<String> from, Set<String> to, int minutes}) leg) sync* {
     for (final r in runs) {
@@ -128,13 +136,36 @@ class TrainTimes {
         } else if (on != null && leg.to.contains(code)) {
           final ride = r.offsets[i] - r.offsets[on];
           // Not the long way round a loop.
-          if (ride >= 0 && ride <= leg.minutes * 2 + 10) {
+          if (ride >= 0 && ride <= _longest(leg.minutes)) {
             for (final start in r.starts) {
               yield (start + r.offsets[on], start + r.offsets[i]);
             }
           }
           on = null;
         }
+      }
+      if (on != null && r.line == 'CCL') yield* _goesOn(r, on, leg.to, _longest(leg.minutes));
+    }
+  }
+
+  static int _longest(int minutes) => minutes * 2 + 10;
+
+  /// The timetable cuts each trip round the Circle Line in two where it starts again (Promenade one way, Prince
+  /// Edward Road the other): the same train goes on in the run that starts there the minute [r] ends, the same way
+  /// round. Boarded at stop [on] of [r], to one of [to] within [longest] minutes.
+  Iterable<(int, int)> _goesOn(TrainRun r, int on, Set<String> to, int longest) sync* {
+    if (r.stops.length < 2 || on == r.stops.length - 1) return;
+    for (final n in runs) {
+      if (n.set != r.set || n.line != r.line || n.stops.length < 2) continue;
+      if (n.stops.first != r.stops.last || n.stops[1] == r.stops[r.stops.length - 2]) continue;
+      final i = n.stops.indexWhere(to.contains);
+      if (i < 1) continue;
+      final before = r.offsets.last - r.offsets[on], after = n.offsets[i] - n.offsets.first;
+      if (before + after > longest) continue;
+      final starts = n.starts.toSet();
+      for (final start in r.starts) {
+        final end = start + r.offsets.last;
+        if (starts.contains(end - n.offsets.first)) yield (start + r.offsets[on], end + after);
       }
     }
   }

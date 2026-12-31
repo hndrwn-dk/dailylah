@@ -58,7 +58,7 @@ class ToiletSheet extends ConsumerWidget {
   }
 }
 
-/// Nearby > Toilets: the three best toilets near [lat], [lng] ([toiletsNear]).
+/// Nearby > Toilets: the best toilets near [lat], [lng] ([toiletsNear]), three until "Show all".
 class ToiletsNearby extends ConsumerWidget {
   const ToiletsNearby({super.key, required this.lat, required this.lng});
   final double lat;
@@ -79,28 +79,35 @@ class ToiletsNearby extends ConsumerWidget {
           // Near a place each row opens the toilet's sheet (walking directions are inside),
           // like every other row of Nearby.
           Panel(
-            child: Column(
-              children: [
-                for (final (i, (toilet, m)) in near.indexed) ...[
-                  if (i > 0) const Divider(height: 1),
-                  PlaceRow(
-                    icon: _kindIcon(toilet.kind),
-                    iconColor: DL.goText(context),
-                    title: toilet.name,
-                    subtitle: s.toiletKindWalk(s.toiletKind(toilet.kind), walkMinutesTo(m)),
-                    figure: s.metresParts(m).$1,
-                    figureLabel: s.metresParts(m).$2,
-                    onTap: () => showPlaceSheet(context,
+            child: MoreRows(
+              s: s,
+              count: near.length,
+              row: (i) {
+                final (toilet, m) = near[i];
+                return Column(
+                  children: [
+                    if (i > 0) const Divider(height: 1),
+                    PlaceRow(
+                      icon: _kindIcon(toilet.kind),
+                      iconColor: DL.goText(context),
+                      title: toilet.name,
+                      subtitle: s.toiletKindWalk(s.toiletKind(toilet.kind), walkMinutesTo(m)),
+                      figure: s.metresParts(m).$1,
+                      figureLabel: s.metresParts(m).$2,
+                      onTap: () => showPlaceSheet(
+                        context,
                         s: s,
                         title: toilet.name,
                         subtitle: s.toiletKind(toilet.kind),
                         lat: toilet.lat,
                         lng: toilet.lng,
                         distance: m,
-                        mode: TravelMode.walk),
-                  ),
-                ],
-              ],
+                        mode: TravelMode.walk,
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         const FullWidth(child: ToiletFooter()),

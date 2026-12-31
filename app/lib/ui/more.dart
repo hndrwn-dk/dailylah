@@ -174,7 +174,7 @@ const tileMinWidth = 120.0;
 int tileColumns(double width, double textScale, [double minWidth = tileMinWidth]) =>
     (width - _tileGap) / 2 >= minWidth * textScale ? 2 : 1;
 
-/// A tile on More that opens something: raised, with a chevron.
+/// A tile on More that opens something, with a chevron.
 class SettingTile extends StatelessWidget {
   const SettingTile({super.key, required this.icon, required this.title, this.subtitle, required this.onTap});
   final IconData icon;
@@ -185,7 +185,7 @@ class SettingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return RaisedSetting(
+    return SettingCard(
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 84),

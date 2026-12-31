@@ -157,39 +157,37 @@ class BlockTile extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final top = stats.isEmpty ? null : (stats.toList()..sort((a, b) => b.count.compareTo(a.count))).first;
     return Panel(
-      child: InkWell(
-        onTap: onTap ?? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BlockPage(block: block))),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              _BlockNumber(block.block),
-              const SizedBox(width: 14),
-              Expanded(
+      onTap: onTap ?? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BlockPage(block: block))),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            _BlockNumber(block.block),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(block.street, style: t.titleSmall),
+                  const SizedBox(height: 2),
+                  Text('${block.town} · ${s.builtIn(block.yearCompleted)}', style: t.bodySmall),
+                ],
+              ),
+            ),
+            if (top != null)
+              Flexible(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(block.street, style: t.titleSmall),
-                    const SizedBox(height: 2),
-                    Text('${block.town} · ${s.builtIn(block.yearCompleted)}', style: t.bodySmall),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(sgd(top.median, compact: true), style: t.displaySmall?.copyWith(fontSize: 24)),
+                    ),
+                    Text(s.wtlFlatName(top.flatType), style: t.bodySmall, textAlign: TextAlign.end),
                   ],
                 ),
               ),
-              if (top != null)
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(sgd(top.median, compact: true), style: t.displaySmall?.copyWith(fontSize: 24)),
-                      ),
-                      Text(s.wtlFlatName(top.flatType), style: t.bodySmall, textAlign: TextAlign.end),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -309,6 +307,8 @@ class BlockPage extends ConsumerWidget {
                         key: const ValueKey('block-compare'),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(54),
+                          // As tall as the button beside it, also with large text.
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                         ),
                         icon: Icon(comparing ? Icons.compare_arrows : Icons.add),
                         label: _OneLine(comparing ? s.openCompare(fav.compareBlocks.length) : s.compare),
@@ -766,17 +766,15 @@ class ComparePage extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Panel(
                       color: DL.mint,
-                      child: InkWell(
-                        onTap: add,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.add_circle_outline, color: DL.ink),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(s.addAnotherBlock, style: t.titleSmall?.copyWith(color: DL.ink))),
-                            ],
-                          ),
+                      onTap: add,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.add_circle_outline, color: DL.ink),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(s.addAnotherBlock, style: t.titleSmall?.copyWith(color: DL.ink))),
+                          ],
                         ),
                       ),
                     ),
