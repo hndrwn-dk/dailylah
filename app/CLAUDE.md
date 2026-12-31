@@ -16,7 +16,7 @@ relative to `app/` unless they start with a top-level folder. File and symbol in
   (`foodKindOf` in logic.dart, `FoodKind`: brands and whole words such as Coffee Bean, Tim Hortons, kopi, bakery, pizza, rice;
   `foodIcon` in widgets.dart; noodles get `dinner_dining`, since ramen is the hawker centre's icon), else a knife and fork.
   No brand logos: they are trademarks and the app ships no images of other companies. Every screen that lists halal places (the Nearby card, the
-  See all list, Home > Food) and the sheet of a halal place (`S.halalSheetSubtitle`, `NearItem.sheetNote`) says
+  same list opened in place, Home > Food) and the sheet of a halal place (`S.halalSheetSubtitle`, `NearItem.sheetNote`) says
   `S.halalDisclaimer`, word for word: "Not affiliated with MUIS. Always verify halal status directly: look for
   the MUIS halal certificate at the premises." Never shorten it.
 - Sources are credited once, in About > Data sources. A card, tab or sheet has no "Data: ..." footnote and
@@ -86,11 +86,12 @@ relative to `app/` unless they start with a top-level folder. File and symbol in
 - UI: `ui/shell.dart` (tabs Today / Nearby / Home / History / More), `ui/theme.dart` (design tokens
   in `DL`, fonts Plus Jakarta Sans + Barlow Condensed in `assets/fonts/`), `ui/widgets.dart`
   (Panel, HeroHeader, BusPlate, PillRow, ModeRail, SectionTiles, PlaceRow, BentoTile...). Keep the sticker style: ink outlines
-  and hard offset shadows (`Panel`), not soft Material cards. Signature elements (see `DL`):
+  and hard offset shadows, not soft Material cards. Every card and card-like button has the same outline and is flat;
+  the hard shadow is for what is pressed (`StickerCard`, `Panel(onTap:)`, `PressBorder` for themed buttons) or picked (pills, tiles, tabs, the mode thumb). Signature elements (see `DL`):
   bus plates and the LED `BusBoard` for live arrivals, MRT `StationChip`/`LineChip` in official
-  colours, `PaintedBlockNumber` as the Home hero, amber = look now / teal = go and nothing else. A raised card (hard shadow) is one that opens something; a reading that
-  opens nothing lies flat (Today's UV and heat strip, `_ReadingStrip`, an outlined card with no shadow where a reading to
-  look at turns only its icon chip amber, beside the Air card that opens its sheet).
+  colours, `PaintedBlockNumber` as the Home hero, amber = look now / teal = go and nothing else. A card that opens something has a chevron; a reading that
+  opens nothing has none (Today's UV and heat strip, `_ReadingStrip`, where a reading to look at turns only its icon
+  chip amber, beside the Air card that opens its sheet).
   Layouts must hold at 200% system
   text, also on a 320 dp phone (wrap, never fixed widths for text); secondary text keeps 4.5:1 contrast
   (`DL.mist`). Tap targets are at least 48 dp (`kMinInteractiveDimension`), also custom ones
@@ -257,7 +258,13 @@ feature, screen, provider or rule moves, appears or goes away.
   `LastRideCard` (`ui/last_ride.dart`) on the trip home from 10 pm, "have gone" with the first ones and Taxi instead after
   them, and "First bus and train" on any trip before service starts. Also "Last bus" on a trip's board row and a line and
   the closed pill on By MRT. A time that is not known is never guessed: a day the timetable does not list, a disrupted
-  line or a bus without times leaves that way out, and then the card speaks only of the other one.
+  line or a bus without times leaves that way out, and then the card speaks only of the other one. After midnight Today
+  stays on the evening before (`todayMoment`, `todayMomentProvider`: the card, its day and its plan; the clock, lunch and
+  the weather stay on now) while the phone is away from home, until 4 am, or for an hour without a position. LTA's
+  timetable cuts each Circle Line train in two where its round starts again: `TrainTimes._goesOn` joins them.
+- The Circle Line is a ring (CC4 to CC34, then CC4 again): `mrtTracks` repeats half of it after CC34, so a trip over
+  Promenade or Marina Bay is one ride; CC1 to CC3 stay a branch. Marina Bay and Bayfront show CC33 and CC34 only
+  (`renamedStations`): the list still carries CE2 and CE1 for older versions, and a lift notice may name them.
 - Lifts under maintenance at MRT stations (LTA `v2/FacilitiesMaintenance` through `/v1/lifts`: the whole list, asked
   with no station, so nothing about the trip is sent; `liftsBodyProvider` cached 1 h, `liftsProvider` null while not
   known, `parseLifts`, `LiftNotice`). `liftsAt` matches station codes and says a lift once at an interchange. Shown as
@@ -329,7 +336,7 @@ feature, screen, provider or rule moves, appears or goes away.
   `TileGrid` (two columns; one when a tile would be narrower than `tileMinWidth` times the text scale, `tileColumns`), and
   between them Alerts and Extras are two full-width cards (`SettingsHub`): "9 of 10 on · at most 3 a day" (`alertsOn`,
   `S.alertLimitShort`), "3 of 5 on · Adult card" (`extraMarks`), and under it a small mark for each, mint when on, faint when off
-  (left out for TalkBack: the line says it). Every card is a `RaisedSetting` (a shadow, a chevron, one button for TalkBack). They open
+  (left out for TalkBack: the line says it). Every card is a `SettingCard` (a chevron, one button for TalkBack). They open
   `AlertsPage` and `ExtrasPage` (`ui/more_settings.dart`): flat outlined groups (`SettingGroup`) of `SettingRow`s, a switch with a
   `value` (its side and a tick say on, `toggled` for TalkBack), else a link with what is picked now (`detail`). Alerts, in
   the order of `alertOrder` (a new `NoteKind` needs a row there; a test checks): Your trips, Around you (while Lunch is on, a
@@ -442,14 +449,19 @@ feature, screen, provider or rule moves, appears or goes away.
   before a row gives up a tile), one section at a time
   (`nearbySectionProvider`: bus, eat, green = parks, park = car parking, taxi, toilet, prayer, help). A row that
   opens something is a `PlaceRow` (widgets.dart): name, a line under it, a large figure and a chevron. The
-  figure is the distance (`S.metresParts`), or the row's own number (free lots, free chargers, the prayer time),
+  figure is the distance (`S.metresParts`), or the row's own number (free lots, free chargers),
   in which case the distance stays in the line under the name; a car park without a live count has no figure.
   Every such row opens that place's own sheet (an HDB car park: `_showCarpark`; a toilet: the place sheet with
   walking directions). The bus hint ("Tap a bus to see where it is") is said once beside the heading, See all
-  sits at the end of its heading (`SectionTitle.trailingAtEnd`), and the Taxi card says the answer
+  sits at the end of its heading (`SectionTitle.trailingAtEnd`). Longer lists open in place, never on a page of
+  their own: `MoreRows` (widgets.dart) shows the first rows, then "Show all (12)" / "Show less" (hawker centres,
+  halal places with a search while open, car parks, toilets, and `NearGroup` on Home). Prayer (opt-in) is the
+  whole day at once (`_PrayerSection`: the next one marked, tomorrow's Subuh after Isyak, the MUIS mosque
+  directory). Only Help opens a page (`_EmergencyTab`). Hawker centres and halal places are starred on their
+  sheet (`_StarButton`) and come first from the next visit on. The Taxi card says the answer
   (`taxiEase`, `S.taxiEaseTitle`) over "2 free taxis within 500 m · stand 88 m" (`S.taxiNearLine`). The trip
-  planner keeps `PillRow`; EV rows on a car trip have no chevron yet (`EvChargers(chevron:)`). The taxi sheet
-  (`TaxiSheet` in `ui/today.dart`) answers first (`TaxiEaseCard`, `taxiEase`), then the nearest stand with
+  planner keeps `PillRow`; EV rows on a car trip have no chevron yet (`EvChargers(chevron:)`). Taxis are a
+  page (`TaxiPage`, `openTaxis` in `ui/today.dart`, from every taxi button) that answers first (`TaxiEaseCard`, `taxiEase`), then the nearest stand with
   Walk there (`taxisAround`), then `TaxiRadar` on the dark board (tap a taxi: distance and `compass8`
   direction; stands are 48 dp `TaxiStandPin`s that open the stand; for TalkBack the radar has a label
   and its tap picks the nearest taxi), then booking apps. When the count cannot load, `_NoTaxiCount` says so with

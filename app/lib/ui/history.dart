@@ -434,10 +434,11 @@ class _KindTiles extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var j = i; j < i + cols; j++) ...[
-                      if (j > i) const SizedBox(width: 8),
+                      // Room for the shadow of the picked one.
+                      if (j > i) const SizedBox(width: 11),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 3, right: 3),
+                          padding: const EdgeInsets.only(bottom: 3),
                           child: _KindTile(
                             figure: tiles[j].$2,
                             name: tiles[j].$3,

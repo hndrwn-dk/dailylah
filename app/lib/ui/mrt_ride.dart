@@ -328,33 +328,31 @@ class RideBanner extends ConsumerWidget {
     return Panel(
       margin: const EdgeInsets.only(bottom: 10),
       color: bad.isEmpty ? DL.mint : DL.amber,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MrtRidePage())),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          child: Row(
-            children: [
-              Icon(bad.isEmpty ? Icons.subway_outlined : Icons.warning_amber_rounded, color: DL.ink),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.rideTo(st.ride.alight.name), style: t.titleSmall?.copyWith(color: DL.ink)),
-                    Text(
-                      s.rideBannerSub(left, clockLabel(st.eta(now)), bad.isEmpty ? null : s.rideDisruptionOn(s.lineName(bad.first.line))),
-                      style: t.bodySmall?.copyWith(color: DL.ink),
-                    ),
-                  ],
-                ),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MrtRidePage())),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        child: Row(
+          children: [
+            Icon(bad.isEmpty ? Icons.subway_outlined : Icons.warning_amber_rounded, color: DL.ink),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.rideTo(st.ride.alight.name), style: t.titleSmall?.copyWith(color: DL.ink)),
+                  Text(
+                    s.rideBannerSub(left, clockLabel(st.eta(now)), bad.isEmpty ? null : s.rideDisruptionOn(s.lineName(bad.first.line))),
+                    style: t.bodySmall?.copyWith(color: DL.ink),
+                  ),
+                ],
               ),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: () => finishRide(context, ref),
-                child: Text(s.arrived),
-              ),
-            ],
-          ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => finishRide(context, ref),
+              child: Text(s.arrived),
+            ),
+          ],
         ),
       ),
     );

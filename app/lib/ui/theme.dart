@@ -151,6 +151,8 @@ ThemeData buildTheme(Brightness brightness) {
   final text = _textTheme(ink, muted);
   final stroke = BorderSide(color: edge, width: DL.stroke);
   final r12 = BorderRadius.circular(12);
+  final pressed = WidgetStateProperty.resolveWith<OutlinedBorder>(
+      (states) => PressBorder(borderRadius: r12, shadow: edge, out: states.contains(WidgetState.pressed) ? 3 : 0));
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -255,9 +257,8 @@ ThemeData buildTheme(Brightness brightness) {
         foregroundColor: dark ? DL.ink : DL.card,
         side: stroke,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: r12),
         textStyle: text.labelLarge?.copyWith(fontSize: 16),
-      ),
+      ).copyWith(shape: pressed),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -266,9 +267,8 @@ ThemeData buildTheme(Brightness brightness) {
         backgroundColor: card,
         foregroundColor: ink,
         side: stroke,
-        shape: RoundedRectangleBorder(borderRadius: r12),
         textStyle: text.labelLarge,
-      ),
+      ).copyWith(shape: pressed),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -291,4 +291,52 @@ ThemeData buildTheme(Brightness brightness) {
       TargetPlatform.android: ColumnPageTransitionsBuilder(),
     }),
   );
+}
+
+/// The outline of a themed button, with the hard shadow below and to the right of it by [out]: 0 at rest, and out while
+/// the button is pressed.
+class PressBorder extends RoundedRectangleBorder {
+  const PressBorder({super.side, super.borderRadius, required this.shadow, this.out = 0});
+  final Color shadow;
+  final double out;
+
+  @override
+  PressBorder copyWith({BorderSide? side, BorderRadiusGeometry? borderRadius}) => PressBorder(
+      side: side ?? this.side, borderRadius: borderRadius ?? this.borderRadius, shadow: shadow, out: out);
+
+  @override
+  ShapeBorder scale(double t) =>
+      PressBorder(side: side.scale(t), borderRadius: borderRadius * t, shadow: shadow, out: out * t);
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is PressBorder ? _between(a, this, t) : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is PressBorder ? _between(this, b, t) : super.lerpTo(b, t);
+
+  static PressBorder _between(PressBorder a, PressBorder b, double t) => PressBorder(
+        side: BorderSide.lerp(a.side, b.side, t),
+        borderRadius: BorderRadiusGeometry.lerp(a.borderRadius, b.borderRadius, t)!,
+        shadow: Color.lerp(a.shadow, b.shadow, t)!,
+        out: a.out + (b.out - a.out) * t,
+      );
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (out > 0) {
+      final button = getOuterPath(rect, textDirection: textDirection);
+      // Up to under the outline, so no seam shows between them.
+      final inside = getOuterPath(rect.deflate(1), textDirection: textDirection);
+      canvas.drawPath(
+          Path.combine(PathOperation.difference, button.shift(Offset(out, out)), inside), Paint()..color = shadow);
+    }
+    super.paint(canvas, rect, textDirection: textDirection);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      super == other && other is PressBorder && other.shadow == shadow && other.out == out;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, shadow, out);
 }

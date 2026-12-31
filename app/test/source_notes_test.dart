@@ -150,19 +150,18 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('See all list and the sheet of a place on it (${c.name})', (tester) async {
+      testWidgets('Show all, and the sheet of a place on it (${c.name})', (tester) async {
         await _tab(tester, c, 1, nearby: 'eat');
-        final seeAll =
-            find.descendant(of: find.widgetWithText(SectionTitle, 'Halal food nearby'), matching: find.text('See all'));
-        await _showText(tester, seeAll);
+        await _showText(tester, find.text(_halal));
+        final seeAll = find.textContaining('Show all').last;
         await tester.ensureVisible(seeAll);
         await tester.pump();
         await tester.tap(seeAll);
         await settle(tester);
-        expect(find.widgetWithText(AlertBanner, _halal), findsOneWidget);
+        expect(find.text(_s.showLess), findsOneWidget);
+        expect(find.text(_halal), findsOneWidget);
         expect(find.textContaining(_sourceNote), findsNothing);
-        await _showText(tester, find.byWidgetPredicate((w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon)));
-        final tile = find.byWidgetPredicate((w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon)).first;
+        final tile = find.byWidgetPredicate((w) => w is PlaceRow && halalIcons.contains(w.icon)).last;
         await tester.ensureVisible(tile);
         await tester.pump();
         await tester.tap(tile);

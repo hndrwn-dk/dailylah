@@ -1144,12 +1144,12 @@ class S {
         'works' => 'repairs',
         _ => code,
       };
-  String get favourite => 'Favourite';
+  String get starPlace => 'Add to favourites';
+  String get unstarPlace => 'Remove from favourites';
   String get noUpcomingClosure => 'No closure scheduled';
   String get dengueNone => 'No active dengue cluster within 2 km.';
   String dengueCases(int n) => '$n cases';
   String get dengueTips => 'Check for stagnant water at home once a week: flower pots, pails, roof gutters.';
-  String get parkingHint => 'HDB car parks near this place. Tap a car park to save it.';
   String get freeParking => 'Free parking';
   String get nightParking => 'Night parking';
   String get weekendSunny => 'Dry weather: good time to head outdoors.';
@@ -1163,8 +1163,6 @@ class S {
   String get p1Note => 'Straight-line distance from your saved address. MOE uses its own home-to-school measurement for P1 priority, so confirm on SchoolFinder.';
   String get openSchoolFinder => 'Open MOE SchoolFinder';
   String get setAddressForSchools => 'Set your home address for accurate school distances.';
-  String get parkingElsewhere => 'Check parking at another address';
-  String parkingNear(String place) => 'Parking near $place';
   String get parks => 'Parks';
   String get libraries => 'Libraries';
   String get communityClubs => 'Community clubs';
@@ -1176,7 +1174,6 @@ class S {
   List<String> get prayerNames => const ['Subuh', 'Syuruk', 'Zohor', 'Asar', 'Maghrib', 'Isyak'];
   String get fridayNote => 'Friday: Zohor is replaced by Friday prayer.';
   String get findMosque => 'Find a mosque (MUIS directory)';
-  String get prayerTab => 'Prayer';
   String get prayerTomorrow => 'Tomorrow';
   String prayerYearPending(int year) => 'MUIS has not published the $year timetable yet. It usually comes out near the end of the year.';
 
@@ -1489,9 +1486,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'Out late? Your trip home shows the last way home and when to leave for it.',
-        'Missed it? See what starts first in the morning, or get a taxi.',
-        'A train delay now goes away as soon as service is back.',
+        'In Nearby, food, parking, toilets and prayer times open in place, and taxis get a page of their own.',
+        'Out after midnight? Today keeps your way home until you are home.',
+        'Trips on the Circle Line ring no longer ask for a change you do not need.',
       ];
 
   // about

@@ -16,7 +16,7 @@ import 'ev.dart';
 import 'home.dart' show NearGroup, NearItem;
 import 'live_age.dart';
 import 'place_sheet.dart';
-import 'today.dart' show TaxiSheet, foodApps, openApp;
+import 'today.dart' show foodApps, openApp, openTaxis;
 import 'theme.dart';
 import 'toilets.dart';
 import 'widgets.dart';
@@ -306,7 +306,7 @@ class _PlaceButton extends StatelessWidget {
             color: picked ? DL.amber : Theme.of(context).colorScheme.surfaceContainerLowest,
             borderRadius: r,
             border: Border.all(color: edge, width: DL.stroke),
-            boxShadow: [BoxShadow(color: edge, offset: const Offset(3, 3))],
+            boxShadow: picked ? [BoxShadow(color: edge, offset: const Offset(3, 3))] : null,
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -352,7 +352,7 @@ const _sectionIcons = <String, IconData>{
   'help': Icons.emergency_outlined,
 };
 
-/// Opens one full list (all hawkers, all car parks...) on its own page.
+/// Opens a page of its own (all of Emergency). Longer lists of places open in place ([MoreRows]).
 void _openFull(BuildContext context, String title, Widget body) => Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: body)),
     );
@@ -499,18 +499,30 @@ class _StopBoardState extends ConsumerState<_StopBoard> {
 
 // ---------------------------------------------------------------- eat
 
-class _EatSection extends ConsumerWidget {
+class _EatSection extends ConsumerStatefulWidget {
   const _EatSection({required this.place});
   final Place place;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_EatSection> createState() => _EatSectionState();
+}
+
+class _EatSectionState extends ConsumerState<_EatSection> {
+  String _query = '';
+
+  /// Favourites as they were when the section opened. Starring sorts only on the next visit,
+  /// so a row does not jump away from under the finger.
+  Set<String>? _pinned;
+
+  @override
+  Widget build(BuildContext context) {
+    final place = widget.place;
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
     final fav = ref.watch(favoritesProvider);
     final today = dateOnly(ref.watch(clockProvider).value ?? DateTime.now());
     final all = ref.watch(hawkersProvider).value ?? const <Hawker>[];
-    final list = within(all, place.lat, place.lng, 2000, latOf: (h) => h.lat, lngOf: (h) => h.lng, limit: 3);
+    final list = within(all, place.lat, place.lng, 2000, latOf: (h) => h.lat, lngOf: (h) => h.lng, limit: 15);
     final rain = ref.watch(rainfallProvider).value;
     final air = airNear(ref.watch(psiProvider).value, ref.watch(pm25Provider).value, place.lat, place.lng);
     final why = orderInReason(
@@ -519,42 +531,41 @@ class _EatSection extends ConsumerWidget {
       nearestHawkerClosed: list.isNotEmpty && list.first.$1.closureOn(today) != null,
     );
     final halal = fav.showHalal ? ref.watch(halalProvider).value ?? const <EPoint>[] : const <EPoint>[];
-    final halalList = fav.showHalal ? halalNear(halal, place.lat, place.lng, limit: 3, favs: fav.halalPlaces) : const <(EPoint, double)>[];
+    final halalList = fav.showHalal
+        ? halalNear(halal, place.lat, place.lng, query: _query, limit: 30, favs: _pinned ??= fav.halalPlaces)
+        : const <(EPoint, double)>[];
 
     Widget orderButtons() => Row(
-          children: [
-            for (final (i, (name, id, color)) in foodApps.indexed) ...[
-              if (i > 0) const SizedBox(width: 12),
-              Expanded(
-                child: Panel(
-                  color: color,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: InkWell(
-                    onTap: () => openApp(id),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          children: [
-                            const Icon(Icons.delivery_dining_outlined, size: 20, color: DL.ink),
-                            Text(name, style: t.titleSmall?.copyWith(color: DL.ink)),
-                          ],
-                        ),
-                      ),
-                    ),
+      children: [
+        for (final (i, (name, id, color)) in foodApps.indexed) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(
+            child: Panel(
+              color: color,
+              margin: const EdgeInsets.only(bottom: 8),
+              onTap: () => openApp(id),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      const Icon(Icons.delivery_dining_outlined, size: 20, color: DL.ink),
+                      Text(name, style: t.titleSmall?.copyWith(color: DL.ink)),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ],
-        );
+            ),
+          ),
+        ],
+      ],
+    );
 
-    final eatTitle = SectionTitle(s.eat,
-        trailingAtEnd: true, trailing: _seeAll(s, () => _openFull(context, s.hawkers, _HawkerTab(place: place))));
+    final eatTitle = SectionTitle(s.eat);
     // On a phone the notes sit between the heading and the hawkers. On a wide window they go above
     // both columns, and each heading stays with its own list (hawkers left, halal right), so the
     // two headings line up instead of one spanning the page and the other starting lower.
@@ -566,20 +577,22 @@ class _EatSection extends ConsumerWidget {
           if (mealNudge(ref.watch(habitsProvider).meals, all, DateTime.now(), place.lat, place.lng) case final n?)
             FullWidth(
               child: AlertBanner(
-              icon: Icons.explore_outlined,
-              tone: AlertTone.info,
-              text: s.mealNudge(n.usual.name, n.times, n.instead.name, s.metres(n.distance)),
-            ),
+                icon: Icons.explore_outlined,
+                tone: AlertTone.info,
+                text: s.mealNudge(n.usual.name, n.times, n.instead.name, s.metres(n.distance)),
+              ),
             ),
         // Delivery only when it helps: rain, unhealthy air, or the nearest hawker closed.
         if (why != null) ...[
-          FullWidth(child: AlertBanner(icon: Icons.delivery_dining_outlined, text: s.orderInWhy(why))),
+          FullWidth(
+            child: AlertBanner(icon: Icons.delivery_dining_outlined, text: s.orderInWhy(why)),
+          ),
           FullWidth(child: orderButtons()),
           FullWidth(
             child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text(s.orderInNote, style: t.bodySmall),
-          ),
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: Text(s.orderInNote, style: t.bodySmall),
+            ),
           ),
         ],
         if (wide) eatTitle,
@@ -587,58 +600,92 @@ class _EatSection extends ConsumerWidget {
           child: Column(
             children: [
               if (list.isEmpty) EmptyNote(all.isEmpty ? s.bundlesLoading : s.notAvailable),
-              for (final (h, d) in list)
-                PlaceRow(
-                  icon: Icons.ramen_dining_outlined,
-                  iconColor: h.closureOn(today) != null ? DL.nearText(context) : null,
-                  title: h.name,
-                  subtitle: h.closureOn(today) != null ? s.closedNow : h.address,
-                  subtitleColor: h.closureOn(today) != null ? DL.nearText(context) : null,
-                  figure: s.metresParts(d).$1,
-                  figureLabel: s.metresParts(d).$2,
-                  starred: fav.hawkers.contains(h.id),
-                  onTap: () => showPlaceSheet(
-                    context,
-                    s: s,
+              MoreRows(
+                s: s,
+                count: list.length,
+                row: (i) {
+                  final (h, d) = list[i];
+                  return PlaceRow(
+                    icon: Icons.ramen_dining_outlined,
+                    iconColor: h.closureOn(today) != null ? DL.nearText(context) : null,
                     title: h.name,
-                    subtitle: h.address,
-                    lat: h.lat,
-                    lng: h.lng,
-                    distance: d,
-                    // "Ate here" lives on the sheet, not on the row: a button at the right
-                    // edge of every row was easy to hit by accident while scrolling.
-                    extra: [_AteHereButton(id: h.id, name: h.name)],
-                  ),
-                ),
+                    subtitle: h.closureOn(today) != null ? s.closedNow : h.address,
+                    subtitleColor: h.closureOn(today) != null ? DL.nearText(context) : null,
+                    figure: s.metresParts(d).$1,
+                    figureLabel: s.metresParts(d).$2,
+                    starred: fav.hawkers.contains(h.id),
+                    onTap: () => showPlaceSheet(
+                      context,
+                      s: s,
+                      title: h.name,
+                      subtitle: h.address,
+                      lat: h.lat,
+                      lng: h.lng,
+                      distance: d,
+                      // The star and "Ate here" live on the sheet, not on the row: a button at the right
+                      // edge of every row was easy to hit by accident while scrolling.
+                      extra: [
+                        _closureBanner(s, h, all, today),
+                        const SizedBox(height: 12),
+                        _AteHereButton(id: h.id, name: h.name),
+                        _StarButton(on: (f) => f.hawkers.contains(h.id), toggle: (n) => n.toggleHawker(h.id)),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ),
         if (fav.showHalal) ...[
-          SectionTitle(s.halalNearby,
-              trailingAtEnd: true,
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-              trailing: _seeAll(s, () => _openFull(context, s.halalTab, _HalalTab(place: place)))),
+          SectionTitle(s.halalNearby, padding: const EdgeInsets.fromLTRB(4, 4, 4, 10)),
           Panel(
             child: Column(
               children: [
-                if (halalList.isEmpty) EmptyNote(halal.isEmpty ? s.bundlesLoading : s.halalNone),
-                for (final (p, d) in halalList)
-                  PlaceRow(
-                    icon: foodIcon(foodKindOf(p.name)),
-                    title: p.name,
-                    subtitle: p.address,
-                    figure: s.metresParts(d).$1,
-                    figureLabel: s.metresParts(d).$2,
-                    starred: fav.halalPlaces.contains(halalPlaceId(p)),
-                    onTap: () => showPlaceSheet(context,
+                if (halalList.isEmpty && _query.isEmpty) EmptyNote(halal.isEmpty ? s.bundlesLoading : s.halalNone),
+                MoreRows(
+                  s: s,
+                  // Still open while a search finds fewer places, or none.
+                  count: halalList.length,
+                  keep: _query.isNotEmpty,
+                  onClose: () => setState(() => _query = ''),
+                  top: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(hintText: s.halalSearchHint, prefixIcon: const Icon(Icons.search)),
+                    ),
+                  ),
+                  none: EmptyNote(s.halalNone),
+                  row: (i) {
+                    final (p, d) = halalList[i];
+                    return PlaceRow(
+                      icon: foodIcon(foodKindOf(p.name)),
+                      title: p.name,
+                      subtitle: p.address,
+                      figure: s.metresParts(d).$1,
+                      figureLabel: s.metresParts(d).$2,
+                      starred: fav.halalPlaces.contains(halalPlaceId(p)),
+                      onTap: () => showPlaceSheet(
+                        context,
                         s: s,
                         title: p.name,
                         subtitle: s.halalSheetSubtitle(p.address),
                         lat: p.lat,
                         lng: p.lng,
                         distance: d,
-                        extra: [_AteHereButton(id: mealPlaceId(p.lat, p.lng), name: p.name, place: true)]),
-                  ),
+                        extra: [
+                          _AteHereButton(id: mealPlaceId(p.lat, p.lng), name: p.name, place: true),
+                          _StarButton(
+                            on: (f) => f.halalPlaces.contains(halalPlaceId(p)),
+                            toggle: (n) => n.toggleHalal(halalPlaceId(p)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Text(s.halalDisclaimer, style: t.bodySmall),
@@ -648,6 +695,44 @@ class _EatSection extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// On a hawker centre's sheet: closed today and where to go instead, the next closure, or none.
+Widget _closureBanner(S s, Hawker h, List<Hawker> all, DateTime today) {
+  final closed = h.closureOn(today) != null;
+  final alt = closed ? openAlternatives(all, h, today, limit: 1).firstOrNull : null;
+  final next = h.nextClosure(today);
+  return AlertBanner(
+    icon: closed ? Icons.event_busy : Icons.event_available,
+    tone: closed ? AlertTone.warning : AlertTone.info,
+    text: closed
+        ? [s.closedNow, if (alt != null) s.tryInstead(alt.$1.name, s.metres(alt.$2))].join('. ')
+        : next == null
+            ? s.noUpcomingClosure
+            : s.closedRange(shortDate(next.from), shortDate(next.to), s.closureReason(next.reason)),
+  );
+}
+
+/// Keeps a hawker centre or a halal place as a favourite, on its sheet.
+class _StarButton extends ConsumerWidget {
+  const _StarButton({required this.on, required this.toggle});
+  final bool Function(Favorites) on;
+  final void Function(FavoritesNotifier) toggle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final starred = ref.watch(favoritesProvider.select(on));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextButton.icon(
+        style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        icon: Icon(starred ? Icons.star : Icons.star_border),
+        label: Text(starred ? s.unstarPlace : s.starPlace),
+        onPressed: () => toggle(ref.read(favoritesProvider.notifier)),
+      ),
     );
   }
 }
@@ -789,17 +874,24 @@ class _ParkSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final lots = ref.watch(carparkLiveProvider);
+    final saved = ref.watch(favoritesProvider.select((f) => f.carparks));
     final all = ref.watch(carparkInfoProvider).value ?? const [];
-    final list = within(all, place.lat, place.lng, 800, latOf: (c) => c.lat, lngOf: (c) => c.lng, limit: 3);
+    final list = within(all, place.lat, place.lng, 800, latOf: (c) => c.lat, lngOf: (c) => c.lng, limit: 20);
     // In town there are few HDB car parks: use LTA's live list (malls, URA, HDB) as well.
-    final live = parkingNear(ref.watch(parkingLiveProvider).value ?? const <ParkingLot>[],
-        place.lat, place.lng, 'C', radius: 800, limit: 3);
+    final live = parkingNear(
+      ref.watch(parkingLiveProvider).value ?? const <ParkingLot>[],
+      place.lat,
+      place.lng,
+      'C',
+      radius: 800,
+      limit: 20,
+    );
     // Name and spot for "I parked here": the nearest car park, else the place itself.
     final (parkName, parkLat, parkLng) = list.isNotEmpty
         ? (list.first.$1.address, list.first.$1.lat, list.first.$1.lng)
         : live.isNotEmpty
-            ? (live.first.$1.name, live.first.$1.lat, live.first.$1.lng)
-            : (place.address ?? s.hereNow, place.lat, place.lng);
+        ? (live.first.$1.name, live.first.$1.lat, live.first.$1.lng)
+        : (place.address ?? s.hereNow, place.lat, place.lng);
     return CardColumns(
       children: [
         _ParkedCard(
@@ -809,37 +901,54 @@ class _ParkSection extends ConsumerWidget {
           hdb: list.isNotEmpty,
           central: list.isNotEmpty && hdbCentralCarparks.contains(list.first.$1.id),
         ),
-        SectionTitle(s.parkNearby,
-            trailingAtEnd: true,
-            trailing: _seeAll(
-                s, () => _openFull(context, s.parking, _ParkingTab(lat: place.lat, lng: place.lng)))),
+        SectionTitle(s.parkNearby),
         Panel(
           child: Column(
             children: [
               if (list.isEmpty && live.isEmpty) EmptyNote(all.isEmpty ? s.bundlesLoading : s.notAvailable),
               // A car park with a live count shows it large; without one the row has no figure.
               if (list.isEmpty)
-                for (final (p, d) in live)
-                  PlaceRow(
-                    icon: Icons.local_parking,
-                    title: p.name,
-                    subtitle: s.metres(d),
-                    figure: '${p.available}',
-                    figureLabel: s.freeLots,
-                    warn: p.available == 0,
-                    onTap: () => showPlaceSheet(context,
-                        s: s, title: p.name, subtitle: s.lotsFree(p.available), lat: p.lat, lng: p.lng, distance: d),
-                  ),
-              for (final (c, d) in list)
-                PlaceRow(
-                  icon: Icons.local_parking,
-                  title: c.address,
-                  subtitle: '${s.metres(d)} · ${c.type.toLowerCase()}',
-                  figure: lots[c.id] == null ? null : '${lots[c.id]!.$2}',
-                  figureLabel: s.freeLots,
-                  warn: lots[c.id]?.$2 == 0,
-                  onTap: () => _showCarpark(context, s, c, d, lots[c.id]?.$2),
+                MoreRows(
+                  s: s,
+                  count: live.length,
+                  row: (i) {
+                    final (p, d) = live[i];
+                    return PlaceRow(
+                      icon: Icons.local_parking,
+                      title: p.name,
+                      subtitle: s.metres(d),
+                      figure: '${p.available}',
+                      figureLabel: s.freeLots,
+                      warn: p.available == 0,
+                      onTap: () => showPlaceSheet(
+                        context,
+                        s: s,
+                        title: p.name,
+                        subtitle: s.lotsFree(p.available),
+                        lat: p.lat,
+                        lng: p.lng,
+                        distance: d,
+                      ),
+                    );
+                  },
                 ),
+              MoreRows(
+                s: s,
+                count: list.length,
+                row: (i) {
+                  final (c, d) = list[i];
+                  return PlaceRow(
+                    icon: Icons.local_parking,
+                    title: c.address,
+                    subtitle: '${s.metres(d)} · ${c.type.toLowerCase()}',
+                    figure: lots[c.id] == null ? null : '${lots[c.id]!.$2}',
+                    figureLabel: s.freeLots,
+                    warn: lots[c.id]?.$2 == 0,
+                    starred: saved.contains(c.id),
+                    onTap: () => _showCarpark(context, s, c, d, lots[c.id]?.$2),
+                  );
+                },
+              ),
               if (list.isNotEmpty) const LotsAgeLine(padding: EdgeInsets.fromLTRB(14, 4, 14, 12)),
             ],
           ),
@@ -1014,54 +1123,47 @@ class _TaxiSection extends ConsumerWidget {
     return CardColumns(
       children: [
         SectionTitle(s.taxiNearby),
-        // The answer first ("Easy to get one"), then what it is based on; the sheet has the rest.
+        // The answer first ("Easy to get one"), then what it is based on; its page has the rest.
         Panel(
-          child: InkWell(
-            onTap: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              showDragHandle: true,
-              builder: (_) => TaxiSheet(origin: place),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: body != null && level < 3 ? DL.amber : DL.mint,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: DL.edge(context), width: 2),
-                    ),
-                    child: const Icon(Icons.local_taxi_outlined, size: 20, color: DL.ink),
+          onTap: () => openTaxis(context, place),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: body != null && level < 3 ? DL.amber : DL.mint,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: DL.edge(context), width: 2),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                            body != null
-                                ? s.taxiEaseTitle(level)
-                                : taxis.hasError
-                                    ? s.noTaxiCount
-                                    : s.taxisNearby,
-                            style: t.titleMedium),
-                        Text(
-                          body == null
-                              ? (taxis.hasError ? s.noTaxiCountHint : '–')
-                              : s.taxiNearLine(n500, stand == null ? null : s.metres(stand.$2)),
-                          style: t.bodySmall,
-                        ),
-                        LiveAgeLine(asyncLiveAge(taxis, ref.watch(clockProvider).value ?? DateTime.now()),
-                            padding: const EdgeInsets.only(top: 2)),
-                      ],
-                    ),
+                  child: const Icon(Icons.local_taxi_outlined, size: 20, color: DL.ink),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          body != null
+                              ? s.taxiEaseTitle(level)
+                              : taxis.hasError
+                                  ? s.noTaxiCount
+                                  : s.taxisNearby,
+                          style: t.titleMedium),
+                      Text(
+                        body == null
+                            ? (taxis.hasError ? s.noTaxiCountHint : '–')
+                            : s.taxiNearLine(n500, stand == null ? null : s.metres(stand.$2)),
+                        style: t.bodySmall,
+                      ),
+                      LiveAgeLine(asyncLiveAge(taxis, ref.watch(clockProvider).value ?? DateTime.now()),
+                          padding: const EdgeInsets.only(top: 2)),
+                    ],
                   ),
-                  ExcludeSemantics(child: Icon(Icons.chevron_right, color: DL.muted(context))),
-                ],
-              ),
+                ),
+                ExcludeSemantics(child: Icon(Icons.chevron_right, color: DL.muted(context))),
+              ],
             ),
           ),
         ),
@@ -1072,6 +1174,7 @@ class _TaxiSection extends ConsumerWidget {
 
 // ---------------------------------------------------------------- prayer (opt-in)
 
+/// The whole day at once: nothing to open.
 class _PrayerSection extends ConsumerWidget {
   const _PrayerSection();
 
@@ -1079,29 +1182,98 @@ class _PrayerSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
-    final prayer = ref.watch(prayerProvider).value;
-    final times = prayer?.on(dayKey(now));
-    final next = times == null ? null : nextPrayerIndex(times, now);
-    // After Isyak, show tomorrow's Subuh instead of nothing.
-    final tomorrow = times != null && next == null ? prayer?.on(dayKey(now.add(const Duration(days: 1)))) : null;
-    final (String label, String? at) = switch ((times, next, tomorrow)) {
-      (final ts?, final i?, _) when i < ts.length && i < s.prayerNames.length => ('${s.nextPrayer}: ${s.prayerNames[i]}', ts[i]),
-      (_, _, final tm?) when tm.isNotEmpty => ('${s.prayerTomorrow}: ${s.prayerNames.first}', tm.first),
-      (null, _, _) when prayer != null && prayer.days.isNotEmpty => (s.prayerYearPending(now.year), null),
-      _ => (s.notAvailable, null),
-    };
+    final loaded = ref.watch(prayerProvider), prayer = loaded.value;
+    final times = prayer?.on(dayKey(now)) ?? const <String>[];
+    final next = nextPrayerIndex(times, now);
+    // After Isyak the next one is tomorrow's Subuh.
+    final tomorrow = times.isEmpty || next != null
+        ? null
+        : prayer?.on(dayKey(DateTime(now.year, now.month, now.day + 1)))?.firstOrNull;
     return CardColumns(
       children: [
         SectionTitle(s.prayerTimes),
-        Panel(
-          child: PlaceRow(
-            icon: Icons.mosque_outlined,
-            title: label,
-            figure: at,
-            onTap: () => _openFull(context, s.prayerTab, const _PrayerTab()),
+        if (prayer == null && loaded.isLoading)
+          const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+        else if (times.isEmpty)
+          Panel(
+            child: EmptyNote(
+              prayer == null || prayer.days.isEmpty ? s.notAvailable : s.prayerYearPending(now.year),
+              icon: Icons.mosque_outlined,
+            ),
+          )
+        else
+          Panel(
+            child: Column(
+              children: [
+                for (var i = 0; i < times.length && i < s.prayerNames.length; i++)
+                  _PrayerRow(name: s.prayerNames[i], time: times[i], tag: i == next ? s.nextPrayer : null),
+                if (tomorrow != null) _PrayerRow(name: s.prayerNames.first, time: tomorrow, tag: s.prayerTomorrow),
+              ],
+            ),
+          ),
+        FullWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (now.weekday == DateTime.friday) ...[
+                AlertBanner(icon: Icons.mosque_outlined, text: s.fridayNote, tone: AlertTone.info),
+                const SizedBox(height: 8),
+              ],
+              TextButton.icon(
+                style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(s.findMosque),
+                onPressed: () => launchUrl(
+                  Uri.parse('https://www.muis.gov.sg/community/mosque/mosque-directory/'),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// One prayer and its time; the next one is marked with [tag].
+class _PrayerRow extends StatelessWidget {
+  const _PrayerRow({required this.name, required this.time, this.tag});
+  final String name;
+  final String time;
+  final String? tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return MergeSemantics(
+      child: Container(
+        color: tag == null ? null : scheme.primary.withValues(alpha: 0.08),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            // With large text the tag goes under the name.
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: [
+                  Text(name, style: tag == null ? t.bodyLarge : t.titleMedium),
+                  if (tag != null) Text(tag!, style: t.labelMedium?.copyWith(color: scheme.primary)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              time,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
+              style: t.displaySmall?.copyWith(fontSize: 26),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1128,38 +1300,34 @@ class _HelpSection extends ConsumerWidget {
         trailingAtEnd: true, trailing: _seeAll(s, () => _openFull(context, s.emergency, _EmergencyTab(place: place))));
     final call995 = Panel(
           color: DL.stopDeep,
-          child: InkWell(
-            onTap: () => launchUrl(Uri(scheme: 'tel', path: '995')),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  const Icon(Icons.call, color: Colors.white),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(s.call995,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white)),
-                  ),
-                  const Icon(Icons.chevron_right, color: Colors.white),
-                ],
-              ),
+          onTap: () => launchUrl(Uri(scheme: 'tel', path: '995')),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                const Icon(Icons.call, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(s.call995,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white)),
+                ),
+                const Icon(Icons.chevron_right, color: Colors.white),
+              ],
             ),
           ),
         );
     final call999 = Panel(
           color: DL.amber,
-          child: InkWell(
-            onTap: () => launchUrl(Uri(scheme: 'tel', path: '999')),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  const Icon(Icons.call, color: DL.ink),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(s.call999, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: DL.ink))),
-                  const Icon(Icons.chevron_right, color: DL.ink),
-                ],
-              ),
+          onTap: () => launchUrl(Uri(scheme: 'tel', path: '999')),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                const Icon(Icons.call, color: DL.ink),
+                const SizedBox(width: 12),
+                Expanded(child: Text(s.call999, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: DL.ink))),
+                const Icon(Icons.chevron_right, color: DL.ink),
+              ],
             ),
           ),
         );
@@ -1241,208 +1409,6 @@ class _HelpSection extends ConsumerWidget {
   }
 }
 
-Widget _loadingOr<T>(AsyncValue<T> v, S s, Widget Function(T) data) => v.when(
-      loading: () => const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
-      error: (_, __) => EmptyNote(s.bundlesLoading, icon: Icons.cloud_download_outlined),
-      data: data,
-    );
-
-// ---------------------------------------------------------------- halal
-
-class _HalalTab extends ConsumerStatefulWidget {
-  const _HalalTab({required this.place});
-  final Place place;
-
-  @override
-  ConsumerState<_HalalTab> createState() => _HalalTabState();
-}
-
-class _HalalTabState extends ConsumerState<_HalalTab> {
-  String _query = '';
-
-  /// Favourites as they were when the list opened. Starring sorts only on the next visit,
-  /// so a row does not jump away from under the finger.
-  Set<String>? _pinned;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = ref.watch(stringsProvider);
-    final place = widget.place;
-    return _loadingOr(ref.watch(halalProvider), s, (all) {
-      final favs = ref.watch(favoritesProvider.select((f) => f.halalPlaces));
-      final list = halalNear(all, place.lat, place.lng, query: _query, favs: _pinned ??= favs);
-      return ListView(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + navClearance(context)),
-        children: [
-          AlertBanner(icon: Icons.verified_outlined, text: s.halalDisclaimer, tone: AlertTone.warning),
-          TextField(
-            onChanged: (v) => setState(() => _query = v),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(hintText: s.halalSearchHint, prefixIcon: const Icon(Icons.search)),
-          ),
-          const SizedBox(height: 12),
-          if (list.isEmpty)
-            Panel(child: EmptyNote(all.isEmpty ? s.bundlesLoading : s.halalNone))
-          else
-            Panel(
-              child: Column(
-                children: [
-                  for (final (p, d) in list)
-                    ListTile(
-                      leading: Icon(foodIcon(foodKindOf(p.name))),
-                      title: Text(p.name),
-                      subtitle: Text('${s.metres(d)} · ${p.address}', maxLines: 3, overflow: TextOverflow.ellipsis),
-                      trailing: _HalalStar(id: halalPlaceId(p), on: favs.contains(halalPlaceId(p))),
-                      onTap: () => showPlaceSheet(context,
-                          s: s,
-                          title: p.name,
-                          subtitle: s.halalSheetSubtitle(p.address),
-                          lat: p.lat,
-                          lng: p.lng,
-                          distance: d,
-                          extra: [_AteHereButton(id: mealPlaceId(p.lat, p.lng), name: p.name, place: true)]),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      );
-    });
-  }
-}
-
-/// Star to keep a halal place as a favourite (listed first, like favourite hawkers).
-class _HalalStar extends ConsumerWidget {
-  const _HalalStar({required this.id, required this.on});
-  final String id;
-  final bool on;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => IconButton(
-        tooltip: ref.watch(stringsProvider).favourite,
-        icon: Icon(on ? Icons.star : Icons.star_border, color: on ? DL.amber : null),
-        onPressed: () => ref.read(favoritesProvider.notifier).toggleHalal(id),
-      );
-}
-
-// ---------------------------------------------------------------- hawkers
-
-class _HawkerTab extends ConsumerStatefulWidget {
-  const _HawkerTab({required this.place});
-  final Place place;
-
-  @override
-  ConsumerState<_HawkerTab> createState() => _HawkerTabState();
-}
-
-class _HawkerTabState extends ConsumerState<_HawkerTab> {
-  /// Favourites as they were when the list opened (see [_HalalTabState._pinned]).
-  Set<String>? _pinned;
-
-  @override
-  Widget build(BuildContext context) {
-    final place = widget.place;
-    final s = ref.watch(stringsProvider);
-    final fav = ref.watch(favoritesProvider);
-    final pinned = _pinned ??= fav.hawkers;
-    final today = dateOnly(ref.watch(clockProvider).value ?? DateTime.now());
-    return _loadingOr(ref.watch(hawkersProvider), s, (all) {
-      final list = within(all, place.lat, place.lng, 3000, latOf: (h) => h.lat, lngOf: (h) => h.lng, limit: 25);
-      // Favourites first (as of opening), then by distance.
-      list.sort((a, b) {
-        final fa = pinned.contains(a.$1.id) ? 0 : 1;
-        final fb = pinned.contains(b.$1.id) ? 0 : 1;
-        return fa != fb ? fa - fb : a.$2.compareTo(b.$2);
-      });
-      if (list.isEmpty) return EmptyNote(all.isEmpty ? s.bundlesLoading : s.notAvailable);
-      final t = Theme.of(context).textTheme;
-      return ListView.builder(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + navClearance(context)),
-        itemCount: list.length,
-        itemBuilder: (context, i) {
-          final (h, d) = list[i];
-          final closedToday = h.closureOn(today);
-          final next = h.nextClosure(today);
-          final isFav = fav.hawkers.contains(h.id);
-          final alt = closedToday == null ? const <(Hawker, double)>[] : openAlternatives(all, h, today, limit: 1);
-          return Panel(
-            child: InkWell(
-              onTap: () => showPlaceSheet(
-                context,
-                s: s,
-                title: h.name,
-                subtitle: h.address,
-                lat: h.lat,
-                lng: h.lng,
-                distance: d,
-                extra: [
-                  AlertBanner(
-                    icon: closedToday != null ? Icons.event_busy : Icons.event_available,
-                    tone: closedToday != null ? AlertTone.warning : AlertTone.info,
-                    text: closedToday != null
-                        ? [s.closedNow, if (alt.isNotEmpty) s.tryInstead(alt.first.$1.name, s.metres(alt.first.$2))].join('. ')
-                        : next == null
-                            ? s.noUpcomingClosure
-                            : s.closedRange(shortDate(next.from), shortDate(next.to), s.closureReason(next.reason)),
-                  ),
-                  const SizedBox(height: 12),
-                  _AteHereButton(id: h.id, name: h.name),
-                ],
-              ),
-              child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: (closedToday != null ? DL.amber : Theme.of(context).colorScheme.primary)
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(Icons.ramen_dining_outlined,
-                        size: 20, color: closedToday != null ? const Color(0xFFB45309) : Theme.of(context).colorScheme.primary),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(h.name, style: t.titleSmall),
-                        const SizedBox(height: 2),
-                        Text(
-                          closedToday != null
-                              ? '${s.metres(d)} · ${s.closedNow}'
-                              : next == null
-                                  ? '${s.metres(d)} · ${s.noUpcomingClosure}'
-                                  : '${s.metres(d)} · ${s.closedRange(shortDate(next.from), shortDate(next.to), s.closureReason(next.reason))}',
-                          style: closedToday != null ? t.bodySmall?.copyWith(color: const Color(0xFFB45309)) : t.bodySmall,
-                        ),
-                        if (alt.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(s.tryInstead(alt.first.$1.name, s.metres(alt.first.$2)), style: t.labelMedium),
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: s.favourite,
-                    icon: Icon(isFav ? Icons.star : Icons.star_border, color: isFav ? DL.amber : null),
-                    onPressed: () => ref.read(favoritesProvider.notifier).toggleHawker(h.id),
-                  ),
-                ],
-              ),
-            ),
-            ),
-          );
-        },
-      );
-    });
-  }
-}
-
 // ---------------------------------------------------------------- parking
 
 /// The sheet of one HDB car park: type, free and night parking, free lots now, and Save.
@@ -1482,177 +1448,6 @@ void _showCarpark(BuildContext context, S s, Carpark c, double d, int? free) => 
       ],
     );
 
-/// HDB car parks around a point with live free lots. Also used for any address.
-class _ParkingTab extends ConsumerWidget {
-  const _ParkingTab({required this.lat, required this.lng, this.showOtherAddress = true});
-  final double lat;
-  final double lng;
-  final bool showOtherAddress;
-
-  Future<void> _other(BuildContext context, WidgetRef ref) async {
-    final s = ref.read(stringsProvider);
-    final hit = await Navigator.of(context).push<AddressHit>(
-      MaterialPageRoute(builder: (_) => AddressPickerPage(title: s.parkingElsewhere)),
-    );
-    if (hit == null || !context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(s.parkingNear(hit.label))),
-        body: _ParkingTab(lat: hit.lat, lng: hit.lng, showOtherAddress: false),
-      ),
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(stringsProvider);
-    final fav = ref.watch(favoritesProvider);
-    final lots = ref.watch(carparkLiveProvider);
-    return _loadingOr(ref.watch(carparkInfoProvider), s, (all) {
-      final list = within(all, lat, lng, 800, latOf: (c) => c.lat, lngOf: (c) => c.lng, limit: 20);
-      final t = Theme.of(context).textTheme;
-      final scheme = Theme.of(context).colorScheme;
-      return ListView(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + navClearance(context)),
-        children: [
-          if (showOtherAddress)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                icon: const Icon(Icons.travel_explore),
-                label: Text(s.parkingElsewhere),
-                onPressed: () => _other(context, ref),
-              ),
-            ),
-          Text(s.parkingHint, style: t.bodySmall),
-          const LotsAgeLine(),
-          const SizedBox(height: 10),
-          if (list.isEmpty) Panel(child: EmptyNote(all.isEmpty ? s.bundlesLoading : s.notAvailable)),
-          for (final (c, d) in list)
-            Panel(
-              child: InkWell(
-                onTap: () => _showCarpark(context, s, c, d, lots[c.id]?.$2),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: fav.carparks.contains(c.id) ? DL.ink : scheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text('P',
-                            style: t.displaySmall?.copyWith(
-                                fontSize: 24, color: fav.carparks.contains(c.id) ? Colors.white : null)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(c.address, style: t.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 2),
-                            Text(
-                              [
-                                s.metres(d),
-                                c.type.toLowerCase(),
-                                if (c.freeParking.isNotEmpty && c.freeParking != 'NO')
-                                  '${s.freeParking}: ${c.freeParking.toLowerCase()}',
-                              ].join(' · '),
-                              style: t.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            lots[c.id] == null ? '–' : '${lots[c.id]!.$2}',
-                            style: t.displaySmall?.copyWith(color: (lots[c.id]?.$2 ?? 1) == 0 ? DL.amber : null),
-                          ),
-                          if (lots[c.id] != null) Text(s.freeLots, style: t.labelSmall),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
-    });
-  }
-}
-
-// ---------------------------------------------------------------- prayer times
-
-class _PrayerTab extends ConsumerWidget {
-  const _PrayerTab();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(stringsProvider);
-    final now = ref.watch(clockProvider).value ?? DateTime.now();
-    return _loadingOr(ref.watch(prayerProvider), s, (prayer) {
-      final times = prayer.on(dayKey(now));
-      final next = times == null ? null : nextPrayerIndex(times, now);
-      final t = Theme.of(context).textTheme;
-      final scheme = Theme.of(context).colorScheme;
-      return ListView(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + navClearance(context)),
-        children: [
-          SectionTitle(s.prayerTimes, padding: const EdgeInsets.fromLTRB(4, 4, 4, 10)),
-          if (times == null)
-            Panel(child: EmptyNote(prayer.days.isEmpty ? s.notAvailable : s.prayerYearPending(now.year)))
-          else
-            Panel(
-              child: Column(
-                children: [
-                  for (var i = 0; i < times.length && i < s.prayerNames.length; i++)
-                    Container(
-                      color: i == next ? scheme.primary.withValues(alpha: 0.08) : null,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(s.prayerNames[i], style: i == next ? t.titleMedium : t.bodyLarge),
-                          ),
-                          if (i == next)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 12),
-                              child: Text(s.nextPrayer, style: t.labelMedium?.copyWith(color: scheme.primary)),
-                            ),
-                          Text(times[i], style: t.displaySmall?.copyWith(fontSize: 26)),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          if (now.weekday == DateTime.friday) ...[
-            const SizedBox(height: 8),
-            AlertBanner(icon: Icons.mosque_outlined, text: s.fridayNote, tone: AlertTone.info),
-          ],
-          const SizedBox(height: 8),
-          TextButton.icon(
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-            icon: const Icon(Icons.open_in_new, size: 18),
-            label: Text(s.findMosque),
-            onPressed: () => launchUrl(Uri.parse('https://www.muis.gov.sg/Mosque/Mosque-Directory'),
-                mode: LaunchMode.externalApplication),
-          ),
-        ],
-      );
-    });
-  }
-}
-
 // ---------------------------------------------------------------- emergency
 
 class _EmergencyTab extends ConsumerWidget {
@@ -1672,21 +1467,19 @@ class _EmergencyTab extends ConsumerWidget {
           child: Panel(
             margin: EdgeInsets.zero,
             color: color,
-            child: InkWell(
-              onTap: () => _call(number),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  children: [
-                    Icon(Icons.call, color: color == DL.stopDeep ? Colors.white : DL.ink),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(label,
-                          style: t.titleMedium?.copyWith(color: color == DL.stopDeep ? Colors.white : DL.ink)),
-                    ),
-                    Icon(Icons.chevron_right, color: color == DL.stopDeep ? Colors.white : DL.ink),
-                  ],
-                ),
+            onTap: () => _call(number),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Icon(Icons.call, color: color == DL.stopDeep ? Colors.white : DL.ink),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(label,
+                        style: t.titleMedium?.copyWith(color: color == DL.stopDeep ? Colors.white : DL.ink)),
+                  ),
+                  Icon(Icons.chevron_right, color: color == DL.stopDeep ? Colors.white : DL.ink),
+                ],
               ),
             ),
           ),
@@ -1734,7 +1527,7 @@ class _EmergencyTab extends ConsumerWidget {
     }
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(14, 12, 18, 24 + navClearance(context)),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + navClearance(context)),
       children: [
         callButton('995', s.call995, DL.stopDeep),
         callButton('999', s.call999, DL.amber),

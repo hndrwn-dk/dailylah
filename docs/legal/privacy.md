@@ -1,6 +1,6 @@
 # DailyLah Privacy Policy
 
-**Last updated: 30 December 2026**
+**Last updated: 31 December 2026**
 App: DailyLah (Android, package `com.tursinalabs.dailylah`)
 Published at: https://www.tursinalabs.com/dailylah/privacy
 
@@ -33,7 +33,7 @@ DailyLah asks for location permission only when you tap **"Nearest stops to my l
 ### When you open the app
 Once you have allowed location, the Nearby tab also reads your position when you open it, so it can show what is around you. The app also reads your position when you open it or come back to it, to see whether you are at your saved Home, Work or School: Today then shows a short greeting instead of your trip, and a trip you were timing to that place ends. A trip you were timing also ends when you open the app at its destination, such as a place you picked in the trip planner. This comparison happens on your phone and the position is not kept.
 
-The same position is used once more while the app is open: when you are away from home and from today's place once Today shows the trip home (from about the middle of your day until midnight), the Today tab shows the way home from where you are, and when you are at the place you planned for today, or at the next of several stops, it says so there; it never marks a stop as done by itself. It is held only while the app is open and is not stored or sent; to show that way home the app asks our server for the bus arrivals at the bus stops of the way shown (stops near you and, on a way with changes, the stops where you change), sending only their bus stop codes, as it does for any bus times.
+The same position is used once more while the app is open: when you are away from home and from today's place once Today shows the trip home (from about the middle of your day until midnight, or until 4 am while you are still out), the Today tab shows the way home from where you are, and when you are at the place you planned for today, or at the next of several stops, it says so there; it never marks a stop as done by itself. It is held only while the app is open and is not stored or sent; to show that way home the app asks our server for the bus arrivals at the bus stops of the way shown (stops near you and, on a way with changes, the stops where you change), sending only their bus stop codes, as it does for any bus times.
 
 ### Plans for a day
 A plan you pick on the Today tab for today or one of the next six days (the office, one of your shifts, a day off, working from home, another place you choose or search for, or several stops in order with the ones you marked as done, and the times you have to be at a place or stop) is kept on your phone for that day (for a shift that runs past midnight, or a day you planned in place of one, until that shift is or would be over and the next one comes up, or until the quiet time after it ends) and removed after that day ends (the first time the app saves your settings or runs its background check after 1 am, so that a trip home around midnight still works), and is not sent as a plan; a trip to or from that place is like any other trip (bus stop codes for bus times and, when you pick Car, Motorbike, Bicycle or Taxi, the rounded trip point described in section 5); the evening reminder to leave for home uses that planned place, never your position.

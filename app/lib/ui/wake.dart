@@ -118,24 +118,22 @@ class WakeBanner extends ConsumerWidget {
     return Panel(
       margin: const EdgeInsets.only(bottom: 10),
       color: w.done ? DL.amber : DL.mint,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => WakeMePage(service: w.service, alight: w.alight, from: w.from),
-        )),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-          child: Row(
-            children: [
-              const Icon(Icons.notifications_active_outlined, color: DL.ink),
-              const SizedBox(width: 10),
-              Expanded(child: Text(text, style: t.bodyMedium?.copyWith(color: DL.ink))),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: DL.ink),
-                onPressed: () => ref.read(wakeProvider.notifier).stop(),
-                child: Text(w.done ? s.wakeDone : s.wakeStop),
-              ),
-            ],
-          ),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => WakeMePage(service: w.service, alight: w.alight, from: w.from),
+      )),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        child: Row(
+          children: [
+            const Icon(Icons.notifications_active_outlined, color: DL.ink),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: t.bodyMedium?.copyWith(color: DL.ink))),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: DL.ink),
+              onPressed: () => ref.read(wakeProvider.notifier).stop(),
+              child: Text(w.done ? s.wakeDone : s.wakeStop),
+            ),
+          ],
         ),
       ),
     );

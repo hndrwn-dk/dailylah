@@ -625,7 +625,7 @@ final toiletsProvider = FutureProvider<List<Toilet>>((ref) => _list(ref, 'toilet
 /// The best toilets near a point (Nearby > Toilets), computed on the phone.
 final toiletsNearProvider = Provider.autoDispose.family<List<(Toilet, double)>?, (double, double)>((ref, at) {
   final all = ref.watch(toiletsProvider).value;
-  return all == null ? null : toiletsNear(all, at.$1, at.$2);
+  return all == null ? null : toiletsNear(all, at.$1, at.$2, limit: 12);
 });
 
 final evSitesProvider = FutureProvider<List<EvSite>>((ref) => _list(ref, 'ev', EvSite.fromBundle));
@@ -751,7 +751,16 @@ final clockProvider = StreamProvider<DateTime>(
 
 DateTime nowOf(Ref ref) => ref.watch(clockProvider).value ?? DateTime.now();
 
-final cardKindProvider = Provider<CardKind>((ref) => cardFor(nowOf(ref), ref.watch(favoritesProvider)));
+/// The moment Today is about: now, or still the evening before for a rider out after midnight ([todayMoment]).
+final todayMomentProvider = Provider<DateTime>((ref) => todayMoment(
+      ref.watch(favoritesProvider),
+      nowOf(ref),
+      at: ref.watch(phoneAtProvider),
+      here: ref.watch(phoneHereProvider),
+      off: ref.watch(daysOffProvider),
+    ));
+
+final cardKindProvider = Provider<CardKind>((ref) => cardFor(ref.watch(todayMomentProvider), ref.watch(favoritesProvider)));
 
 final liveCacheProvider = Provider((ref) => LiveCache());
 

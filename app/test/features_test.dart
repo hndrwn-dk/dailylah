@@ -446,8 +446,10 @@ void main() {
       expect(tester.getSize(find.widgetWithText(ChoiceChip, c)).height, greaterThanOrEqualTo(48));
     }
     expect(tester.takeException(), isNull);
+    await _scrollTo(tester, find.widgetWithText(ChoiceChip, r'$6'), page: BottomSheet);
     await tester.tap(find.widgetWithText(ChoiceChip, r'$6'));
     await tester.pump();
+    await _scrollTo(tester, find.text(s.ateHere), page: BottomSheet);
     await tester.tap(find.text(s.ateHere));
     await settle(tester);
     expect(box.read(habitsProvider).meals.single.priceCents, 600);
@@ -1186,21 +1188,19 @@ void main() {
     for (final row in tester.widgetList<PlaceRow>(find.byWidgetPredicate((w) => w is PlaceRow && halalIcons.contains(w.icon)))) {
       expect(row.icon, foodIcon(foodKindOf(row.title)), reason: row.title);
     }
-    final seeAll = find.descendant(of: find.widgetWithText(SectionTitle, 'Halal food nearby'), matching: find.text('See all'));
+    final seeAll = find.textContaining('Show all').last;
     await tester.ensureVisible(seeAll);
     await tester.pump();
     await tester.tap(seeAll);
     await settle(tester);
-    // The full list: the same rule, and more than one kind of icon (coffee, fast food, bakery...).
-    final tiles = tester.widgetList<ListTile>(find.byWidgetPredicate(
-        (w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon)));
-    expect(tiles, isNotEmpty);
+    // The whole list, open in place: the same rule, and more than one kind of icon (coffee, fast food, bakery...).
+    expect(find.byType(NearbyPage).hitTestable(), findsOneWidget);
+    final rows = tester.widgetList<PlaceRow>(find.byWidgetPredicate((w) => w is PlaceRow && halalIcons.contains(w.icon)));
+    expect(rows.length, greaterThan(3));
     final icons = <IconData?>{};
-    for (final t in tiles) {
-      final name = (t.title! as Text).data!;
-      final icon = (t.leading! as Icon).icon;
-      expect(icon, foodIcon(foodKindOf(name)), reason: name);
-      icons.add(icon);
+    for (final row in rows) {
+      expect(row.icon, foodIcon(foodKindOf(row.title)), reason: row.title);
+      icons.add(row.icon);
     }
     expect(icons.length, greaterThan(1));
     expect(tester.takeException(), isNull);
@@ -1214,42 +1214,118 @@ void main() {
     box.read(shellTabProvider.notifier).state = _tabs['Nearby']!;
     box.read(nearbySectionProvider.notifier).state = 'eat';
     await settle(tester);
-    final seeAll = find.descendant(of: find.widgetWithText(SectionTitle, 'Halal food nearby'), matching: find.text('See all'));
+    final seeAll = find.textContaining('Show all').last;
     await tester.ensureVisible(seeAll);
     await tester.pump();
     await tester.tap(seeAll);
     await settle(tester);
 
-    // Star the third place: it is saved, only that row is starred, and it does not jump.
-    final rows = find.byWidgetPredicate((w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon));
-    final third = tester.widget<ListTile>(rows.at(2));
-    final name = (third.title! as Text).data!;
-    final star = find.descendant(of: rows.at(2), matching: find.byIcon(Icons.star_border));
-    await tester.ensureVisible(star);
-    await tester.pump();
-    await tester.tap(star);
+    // Star the last place: it is saved, only that row is starred, and it does not jump.
+    final rows = find.byWidgetPredicate((w) => w is PlaceRow && halalIcons.contains(w.icon));
+    PlaceRow row(int i) => tester.widget<PlaceRow>(rows.at(i));
+    Future<void> tapOn(Finder f) async {
+      await Scrollable.ensureVisible(tester.element(f), alignment: 0.5);
+      await tester.pump();
+      await tester.tap(f);
+      await settle(tester);
+    }
+
+    final last = rows.evaluate().length - 1;
+    final name = row(last).title;
+    await tapOn(rows.at(last));
+    await _scrollTo(tester, find.text(_s.starPlace), page: BottomSheet);
+    await tapOn(find.text(_s.starPlace));
+    expect(find.text(_s.unstarPlace), findsOneWidget);
+    expect(box.read(favoritesProvider).halalPlaces.single, allOf(startsWith('p:'), endsWith('|$name')));
+    Navigator.of(tester.element(find.text(_s.unstarPlace))).pop();
     await settle(tester);
-    expect(box.read(favoritesProvider).halalPlaces, hasLength(1));
-    expect(box.read(favoritesProvider).halalPlaces.single, startsWith('p:'));
-    expect(box.read(favoritesProvider).halalPlaces.single, endsWith('|$name'));
-    String titleAt(int i) => (tester.widget<ListTile>(find.byWidgetPredicate((w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon)).at(i)).title! as Text).data!;
-    expect(titleAt(2), name);
-    expect(find.descendant(of: find.byWidgetPredicate((w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon)), matching: find.byIcon(Icons.star)),
-        findsOneWidget);
+    expect(row(last).title, name);
+    expect([for (var i = 0; i <= last; i++) row(i).starred].where((x) => x), hasLength(1));
 
     // Next visit: the favourite is listed first.
-    await tester.pageBack();
+    box.read(nearbySectionProvider.notifier).state = 'bus';
     await settle(tester);
-    await tester.ensureVisible(seeAll);
-    await tester.pump();
-    await tester.tap(seeAll);
+    box.read(nearbySectionProvider.notifier).state = 'eat';
     await settle(tester);
-    expect(titleAt(0), name);
-    expect(find.descendant(of: find.byWidgetPredicate((w) => w is ListTile && w.leading is Icon && halalIcons.contains((w.leading! as Icon).icon)).first, matching: find.byIcon(Icons.star)),
-        findsOneWidget);
+    expect((row(0).title, row(0).starred), (name, true));
   });
 
-  testWidgets('Taxi sheet answers first, and stands and taxis on the radar can be tapped', (tester) async {
+  testWidgets('Nearby lists open and close in place: car parks, toilets, and a search of the halal places',
+      (tester) async {
+    await applyCondition(tester, _normal);
+    // Between Tampines and Simei: four toilets within a walk.
+    GeolocatorPlatform.instance = FakeGeolocator(_normal.location, at: (lat: 1.3490, lng: 103.9480));
+    await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
+    await settle(tester);
+    final box = containerOf(tester);
+    box.read(shellTabProvider.notifier).state = _tabs['Nearby']!;
+    Future<void> tapText(Finder f) async {
+      await Scrollable.ensureVisible(tester.element(f), alignment: 0.5);
+      await tester.pump();
+      await tester.tap(f);
+      await settle(tester);
+    }
+
+    int rows() => find.byType(PlaceRow).evaluate().length;
+    for (final section in ['park', 'toilet']) {
+      box.read(nearbySectionProvider.notifier).state = section;
+      await settle(tester);
+      expect(find.text(_s.seeAll), findsNothing);
+      final few = rows();
+      await tapText(find.textContaining('Show all').first);
+      expect(rows(), greaterThan(few), reason: section);
+      expect(Navigator.of(tester.element(find.byType(NearbyPage))).canPop(), isFalse, reason: section);
+      await tapText(find.text(_s.showLess));
+      expect(rows(), few, reason: section);
+    }
+
+    box.read(nearbySectionProvider.notifier).state = 'eat';
+    await settle(tester);
+    final few = rows();
+    await tapText(find.textContaining('Show all').last);
+    await tester.enterText(find.byType(TextField), 'no such place at all');
+    await settle(tester);
+    expect(find.text(_s.halalNone), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget, reason: 'the search stays while it finds nothing');
+    await tapText(find.text(_s.showLess));
+    expect(find.byType(TextField), findsNothing);
+    expect(rows(), few);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Nearby lists all prayer times at once, and tomorrow after Isyak', (tester) async {
+    final calls = <String>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (c) async {
+      if (c.method == 'launch') calls.add((c.arguments as Map)['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final now in [tuesdayMorning, DateTime(2026, 10, 20, 22)]) {
+      await applyCondition(tester, _normal);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(appUnder(_normal, householdFavorites.copyWith(showPrayer: true), now));
+      await settle(tester);
+      final box = containerOf(tester);
+      box.read(shellTabProvider.notifier).state = _tabs['Nearby']!;
+      box.read(nearbySectionProvider.notifier).state = 'prayer';
+      await settle(tester);
+      final late = now.hour == 22;
+      for (final name in _s.prayerNames) {
+        expect(find.text(name), name == 'Subuh' && late ? findsNWidgets(2) : findsOneWidget);
+      }
+      expect(find.text(_s.nextPrayer), late ? findsNothing : findsOneWidget);
+      expect(find.text(_s.prayerTomorrow), late ? findsOneWidget : findsNothing);
+      await _scrollTo(tester, find.text(_s.findMosque), page: NearbyPage);
+      await tester.tap(find.text(_s.findMosque));
+      await settle(tester);
+      expect(calls.last, 'https://www.muis.gov.sg/community/mosque/mosque-directory/');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('The taxi page answers first, and stands and taxis on the radar can be tapped', (tester) async {
     await applyCondition(tester, _normal);
     await tester.pumpWidget(appUnder(_normal, householdFavorites, tuesdayMorning));
     await settle(tester);
@@ -1257,7 +1333,7 @@ void main() {
     box.read(shellTabProvider.notifier).state = _tabs['Nearby']!;
     box.read(nearbySectionProvider.notifier).state = 'taxi';
     await settle(tester);
-    // The card says the answer and what it is based on, and opens the sheet.
+    // The card says the answer and what it is based on, and opens a page.
     expect([for (var level = 1; level <= 4; level++) find.text(_s.taxiEaseTitle(level)).evaluate().length], contains(1));
     await tester.tap(find.textContaining('within 500 m').first);
     await settle(tester);
@@ -1768,12 +1844,29 @@ void main() {
       expect(inCard(find.text(_s.firstTrainAt('5:41 AM'))), findsOneWidget);
       await tester.tap(inCard(find.text(_s.taxiInstead)));
       await settle(tester);
-      expect(find.byType(TaxiSheet), findsOneWidget);
-      Navigator.of(tester.element(find.byType(TaxiSheet))).pop();
+      expect(find.byType(TaxiPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(TaxiPage))).pop();
       await settle(tester);
       await to(tester, find.text(_s.lastBusLeft('11:52 PM')));
       await to(tester, find.text(_s.lastTrainLeft('Raffles Place', '11:38 PM')));
       expect(find.text(_s.mrtResting), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('after midnight Today still shows the way home, until the rider is home', (tester) async {
+      final late = DateTime(2026, 10, 21, 0, 5);
+      await open(tester, late, api: NoBusesApi());
+      TripSection trip() => tester.widget<TripSection>(find.byType(TripSection));
+      expect((trip().from.kind, trip().to.kind), (PlaceKind.work, PlaceKind.home));
+      expect(find.textContaining(_s.headingHome), findsOneWidget);
+      expect(find.text(_s.greeting(23)), findsOneWidget);
+      await to(tester, find.text(_s.lastRidesGone(bus: true, train: true)));
+      final home = householdFavorites.places[PlaceKind.home]!;
+      GeolocatorPlatform.instance = FakeGeolocator(_normal.location, at: (lat: home.lat, lng: home.lng));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(appUnder(_normal, householdFavorites, late, bundles: NightBundles()));
+      await settle(tester);
+      expect(trip().to.kind, PlaceKind.work);
       expect(tester.takeException(), isNull);
     });
 
@@ -3651,7 +3744,7 @@ void main() {
     box.read(shellTabProvider.notifier).state = _tabs['More']!;
     await settle(tester);
     final page = find.byType(MorePage);
-    final cards = find.descendant(of: page, matching: find.byType(RaisedSetting));
+    final cards = find.descendant(of: page, matching: find.byType(SettingCard));
     expect(cards, findsNWidgets(6), reason: 'places, family, Alerts, Extras, appearance, about');
     for (var i = 0; i < 6; i++) {
       expect(tester.getSemantics(cards.at(i)), isSemantics(isButton: true, hasTapAction: true));

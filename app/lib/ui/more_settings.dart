@@ -352,9 +352,9 @@ class _Knob extends StatelessWidget {
   }
 }
 
-/// A raised card that opens something, one button for TalkBack.
-class RaisedSetting extends StatelessWidget {
-  const RaisedSetting({super.key, required this.onTap, required this.child});
+/// A card that opens something, one button for TalkBack.
+class SettingCard extends StatelessWidget {
+  const SettingCard({super.key, required this.onTap, required this.child});
   final VoidCallback onTap;
   final Widget child;
 
@@ -362,28 +362,16 @@ class RaisedSetting extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
         child: Semantics(
           button: true,
-          child: Container(
-            margin: const EdgeInsets.only(right: 4, bottom: 4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(DL.radius),
-              border: Border.all(color: DL.edge(context), width: DL.stroke),
-              boxShadow: DL.hard(context),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(DL.radius),
-                onTap: onTap,
-                child: Padding(padding: const EdgeInsets.all(12), child: child),
-              ),
-            ),
+          child: Panel(
+            margin: EdgeInsets.zero,
+            onTap: onTap,
+            child: Padding(padding: const EdgeInsets.all(12), child: child),
           ),
         ),
       );
 }
 
-/// The icon of a [RaisedSetting] on its sky sticker.
+/// The icon of a [SettingCard] on its sky sticker.
 class SettingChip extends StatelessWidget {
   const SettingChip(this.icon, {super.key});
   final IconData icon;
@@ -419,7 +407,7 @@ class SettingsHub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return RaisedSetting(
+    return SettingCard(
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

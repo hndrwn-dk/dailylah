@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../background.dart';
 import '../data.dart';
 import '../l10n.dart';
+import '../last_ride.dart' show TrainTimes;
 import '../logic.dart';
 import '../models.dart';
 import '../notices.dart';
@@ -167,7 +168,10 @@ class TodayPage extends ConsumerWidget {
     final s = ref.watch(stringsProvider);
     final fav = ref.watch(favoritesProvider);
     final kind = ref.watch(cardKindProvider);
-    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final clock = ref.watch(clockProvider).value ?? DateTime.now();
+    // Out after midnight: still the evening before, until the rider is home.
+    final now = ref.watch(todayMomentProvider);
+    final lateOut = now.day != clock.day;
     // Public holidays switch off work and school trips; MOE school holidays only the school trip.
     final off = ref.watch(daysOffProvider);
     // The day's trip follows the plan for today (the office, another place, or none at home).
@@ -243,7 +247,7 @@ class TodayPage extends ConsumerWidget {
 
     // A trip with a time to be there, more than an hour before leaving: its cards are about then, not now.
     // Not once the rider has left for it.
-    final leavesAt = dest == null || ref.watch(habitsProvider.select((h) => h.tripStart != null)) ? null : leavesLater(watchVisits(ref, todayPlan(fav, now)), dest, now);
+    final leavesAt = dest == null || ref.watch(habitsProvider.select((h) => h.tripStart != null)) ? null : leavesLater(watchVisits(ref, todayPlan(fav, now)), dest, clock);
 
     // Under the weather: the board of a trip being timed (any day), or the planner card naming a
     // destination picked but not left for. The commute card is not shown twice.
@@ -280,12 +284,12 @@ class TodayPage extends ConsumerWidget {
           !(habits.tripStart != null && origin != null && dest != null && habits.tripRoute == dayRouteKey(s, origin, dest)))
         VisitPlanCard(plan: todayPlan(fav, now)!, onToday: true),
       // "No work or school trip today" only while there is none: a plan for today overrides the holiday.
-      if (publicHoliday != null && !commute)
+      if (publicHoliday != null && !commute && !lateOut)
         FullWidth(
           child: AlertBanner(
               icon: Icons.celebration_outlined, tone: AlertTone.info, text: s.publicHolidayToday(publicHoliday.name)),
         ),
-      if (schoolHoliday != null && !commute)
+      if (schoolHoliday != null && !commute && !lateOut)
         FullWidth(
           child: AlertBanner(
               icon: Icons.beach_access_outlined, tone: AlertTone.info, text: s.schoolHolidayToday(schoolHoliday.name)),
@@ -387,7 +391,7 @@ class TodayPage extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          '${!commute || dest == null ? s.todayLabel : kind == CardKind.morning ? s.headingTo(placeTitle(s.placeLabel, dest)) : s.headingHome} · ${_dateLabel(now)}',
+                          '${!commute || dest == null ? s.todayLabel : kind == CardKind.morning ? s.headingTo(placeTitle(s.placeLabel, dest)) : s.headingHome} · ${_dateLabel(clock)}',
                           style: t.labelMedium?.copyWith(color: t.bodySmall?.color),
                         ),
                       ),
@@ -422,7 +426,7 @@ class TodayPage extends ConsumerWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 18, 8),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: CardColumns(children: dests),
             ),
           ],
@@ -627,7 +631,8 @@ class _MrtCard extends ConsumerWidget {
     final alerts = ref.watch(trainAlertsProvider);
     final t = Theme.of(context).textTheme;
     final now = ref.watch(clockProvider).value ?? DateTime.now();
-    final resting = transitResting(now);
+    // On the eve of a big holiday trains run past the usual hours.
+    final resting = transitResting(now) && !(ref.watch(trainTimesProvider).value ?? TrainTimes.empty).lateNight(now);
 
     void toggle(String line) {
       if (!starred.contains(line) && starred.length >= 3) {
@@ -810,7 +815,7 @@ class LiftsSheet extends ConsumerWidget {
       maxChildSize: 0.95,
       builder: (context, controller) => ListView(
         controller: controller,
-        padding: const EdgeInsets.fromLTRB(18, 0, 22, 24),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
           Text(s.liftsOutTitle, style: t.titleLarge),
           if (at != null) Text(s.liftsAsOf(clockLabel(at)), style: t.bodySmall),
@@ -1337,7 +1342,7 @@ class _WeatherTiles extends ConsumerWidget {
   }
 }
 
-/// The air reading: the one reading that opens a sheet, so the one raised card, with a chevron.
+/// The air reading: the one reading that opens a sheet, so the one with a chevron.
 class _AirRow extends StatelessWidget {
   const _AirRow({required this.value, required this.caption, required this.warn, required this.onTap});
   final String value;
@@ -1395,8 +1400,7 @@ class _Reading {
   final bool warn;
 }
 
-/// Readings that open nothing (UV, heat stress): one flat card with a thin outline and no
-/// shadow, so it does not look like the cards that can be tapped. Side by side, or one under the
+/// Readings that open nothing (UV, heat stress): one card with no chevron. Side by side, or one under the
 /// other when a cell would be too narrow for its words (large text, small screens). A reading to
 /// look at now turns only its small icon chip amber; every cell keeps the same surface.
 class _ReadingStrip extends StatelessWidget {
@@ -1405,7 +1409,7 @@ class _ReadingStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final line = BorderSide(color: DL.edge(context).withValues(alpha: 0.6), width: 1.5);
+    final line = BorderSide(color: DL.edge(context), width: DL.stroke);
     return LayoutBuilder(builder: (context, box) {
       final scale = MediaQuery.textScalerOf(context).scale(1);
       final stacked = box.maxWidth / readings.length < 100 * scale;
@@ -1737,10 +1741,14 @@ Future<void> openApp(String id) async {
   await launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=$id'), mode: LaunchMode.externalApplication);
 }
 
-/// Taxi detail: live counts, a small radar of free taxis and stands, nearest stands,
+/// Opens [TaxiPage] around [origin].
+Future<void> openTaxis(BuildContext context, Place origin) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TaxiPage(origin: origin)));
+
+/// Taxis on a page of their own: live counts, a small radar of free taxis and stands, nearest stands,
 /// and shortcuts to booking apps.
-class TaxiSheet extends ConsumerWidget {
-  const TaxiSheet({super.key, required this.origin});
+class TaxiPage extends ConsumerWidget {
+  const TaxiPage({super.key, required this.origin});
   final Place origin;
 
   @override
@@ -1753,140 +1761,167 @@ class TaxiSheet extends ConsumerWidget {
     final (_, n500, n1k) = taxiBands(pts, origin.lat, origin.lng);
     final stands = ref.watch(taxiStandsProvider).value ?? const <EPoint>[];
     final nearStands = nearestPoints(stands, origin.lat, origin.lng, limit: 3, radius: 1500);
-    final where = origin.address ?? placeTitle(s.placeLabel, origin);
+    final title = placeTitle(s.placeLabel, origin);
+    final where = origin.address ?? title;
     final best = nearStands.isEmpty ? null : nearStands.first;
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      maxChildSize: 0.95,
-      builder: (context, controller) => ListView(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(18, 0, 22, 24),
-        children: [
-          Text(s.taxisNear(placeTitle(s.placeLabel, origin)), style: t.titleLarge),
-          Text(where, style: t.bodySmall),
-          const SizedBox(height: 14),
-          // 1. The answer: is it easy to get a taxi here now?
-          if (body != null) ...[
-            TaxiEaseCard(level: taxiEase(n500, n1k), count: n1k),
-            LiveAgeLine(asyncLiveAge(taxis, ref.watch(clockProvider).value ?? DateTime.now()),
-                padding: const EdgeInsets.only(left: 4, bottom: 8)),
-          ] else if (taxis.hasError)
-            _NoTaxiCount(stand: best != null, onRetry: () => ref.invalidate(taxiProvider))
-          else
-            const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: LinearProgressIndicator()),
-          // 2. The fastest way: the nearest stand and the taxis around it.
-          if (best != null) ...[
-            _Tag(s.fastestWay),
-            Panel(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const _StandBadge(size: 40),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(s.taxiStandAt(best.$1.name), style: t.titleMedium),
-                              Text(
-                                  body == null
-                                      ? s.metres(best.$2)
-                                      : s.standLine(best.$2, taxisAround(pts, best.$1.lat, best.$1.lng)),
-                                  style: t.bodyMedium?.copyWith(color: DL.muted(context))),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.directions_walk),
-                      label: Text(s.walkThere),
-                      onPressed: () => openDirections(best.$1.lat, best.$1.lng, distance: best.$2, mode: 'walking'),
-                    ),
-                  ],
+    Widget part(List<Widget> children) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(s.taxisNear(title))),
+      body: RefreshIndicator(
+        onRefresh: () async => ref.invalidate(taxiProvider),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            CardColumns(
+              children: [
+                // 1. The answer: is it easy to get a taxi here now?
+                FullWidth(
+                  child: part([
+                    if (where != title)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                        child: Text(where, style: t.bodySmall),
+                      ),
+                    if (body != null) ...[
+                      TaxiEaseCard(level: taxiEase(n500, n1k), count: n1k),
+                      LiveAgeLine(
+                        asyncLiveAge(taxis, ref.watch(clockProvider).value ?? DateTime.now()),
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                      ),
+                    ] else if (taxis.hasError)
+                      _NoTaxiCount(stand: best != null, onRetry: () => ref.invalidate(taxiProvider))
+                    else
+                      const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: LinearProgressIndicator()),
+                  ]),
                 ),
-              ),
-            ),
-          ],
-          // 3. Where the taxis are: a live radar, stands and taxis tappable.
-          // Not without a count: an empty radar would say there are none.
-          if (body != null) ...[
-            _Tag(s.taxisWhereNow),
-            TaxiRadar(
-              origin: origin,
-              taxis: pts,
-              stands: [for (final (p, _) in nearestPoints(stands, origin.lat, origin.lng, limit: 30, radius: 1000)) p],
-            ),
-          ],
-          // 4. Or book one.
-          _Tag(s.bookTaxi),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 2.6,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 0,
-            children: [
-              for (final (name, id, color) in _rideApps)
-                Panel(
-                  color: color,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: InkWell(
-                    onTap: () => openApp(id),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                // 2. The fastest way: the nearest stand and the taxis around it.
+                if (best != null)
+                  part([
+                    _Tag(s.fastestWay),
+                    Panel(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Icon(Icons.open_in_new, size: 18, color: DL.ink),
-                            const SizedBox(width: 8),
-                            Text(name, style: t.titleMedium?.copyWith(color: DL.ink)),
+                            Row(
+                              children: [
+                                const _StandBadge(size: 40),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(s.taxiStandAt(best.$1.name), style: t.titleMedium),
+                                      Text(
+                                        body == null
+                                            ? s.metres(best.$2)
+                                            : s.standLine(best.$2, taxisAround(pts, best.$1.lat, best.$1.lng)),
+                                        style: t.bodyMedium?.copyWith(color: DL.muted(context)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              icon: const Icon(Icons.directions_walk),
+                              label: Text(s.walkThere),
+                              onPressed: () =>
+                                  openDirections(best.$1.lat, best.$1.lng, distance: best.$2, mode: 'walking'),
+                            ),
                           ],
                         ),
                       ),
                     ),
+                  ]),
+                // 3. Where the taxis are: a live radar, stands and taxis tappable.
+                // Not without a count: an empty radar would say there are none.
+                if (body != null)
+                  part([
+                    _Tag(s.taxisWhereNow),
+                    TaxiRadar(
+                      origin: origin,
+                      taxis: pts,
+                      stands: [
+                        for (final (p, _) in nearestPoints(stands, origin.lat, origin.lng, limit: 30, radius: 1000)) p,
+                      ],
+                    ),
+                  ]),
+                // 4. Or book one.
+                part([
+                  _Tag(s.bookTaxi),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    childAspectRatio: 2.6,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 0,
+                    children: [
+                      for (final (name, id, color) in _rideApps)
+                        Panel(
+                          color: color,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          onTap: () => openApp(id),
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.open_in_new, size: 18, color: DL.ink),
+                                  const SizedBox(width: 8),
+                                  Text(name, style: t.titleMedium?.copyWith(color: DL.ink)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.call),
+                    label: Text(s.callCdg),
+                    onPressed: () => launchUrl(Uri(scheme: 'tel', path: '65521111')),
+                  ),
+                ]),
+                if (nearStands.length > 1)
+                  part([
+                    _Tag(s.taxiStands),
+                    Panel(
+                      child: Column(
+                        children: [
+                          for (final (p, d) in nearStands)
+                            ListTile(
+                              leading: const _StandBadge(size: 32),
+                              title: Text(p.name),
+                              subtitle: Text('${s.metres(d)} · ${s.walkMinutes(d)}'),
+                              trailing: IconButton(
+                                tooltip: s.directions,
+                                icon: const Icon(Icons.directions_walk),
+                                onPressed: () => openDirections(p.lat, p.lng, distance: d, mode: 'walking'),
+                              ),
+                              onTap: () => _openStand(context, s, p, d, pts),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ]),
+                FullWidth(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                    child: Text('${s.taxiLive} ${s.bookTaxiNote}', style: t.bodySmall),
                   ),
                 ),
-            ],
-          ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.call),
-            label: Text(s.callCdg),
-            onPressed: () => launchUrl(Uri(scheme: 'tel', path: '65521111')),
-          ),
-          if (nearStands.length > 1) ...[
-            _Tag(s.taxiStands),
-            Panel(
-              child: Column(
-                children: [
-                  for (final (p, d) in nearStands)
-                    ListTile(
-                      leading: const _StandBadge(size: 32),
-                      title: Text(p.name),
-                      subtitle: Text('${s.metres(d)} · ${s.walkMinutes(d)}'),
-                      trailing: IconButton(
-                        tooltip: s.directions,
-                        icon: const Icon(Icons.directions_walk),
-                        onPressed: () => openDirections(p.lat, p.lng, distance: d, mode: 'walking'),
-                      ),
-                      onTap: () => _openStand(context, s, p, d, pts),
-                    ),
-                ],
-              ),
+              ],
             ),
           ],
-          const SizedBox(height: 10),
-          Text('${s.taxiLive} ${s.bookTaxiNote}', style: t.bodySmall),
-        ],
+        ),
       ),
     );
   }
@@ -1902,7 +1937,7 @@ void _openStand(BuildContext context, S s, EPoint p, double d, List<(double, dou
       distance: d,
     );
 
-/// Small caps section label inside the taxi sheet.
+/// Small caps section label on the taxi page.
 class _Tag extends StatelessWidget {
   const _Tag(this.text);
   final String text;

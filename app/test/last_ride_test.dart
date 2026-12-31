@@ -13,6 +13,39 @@ DateTime oct(int day, int hour, [int minute = 0]) => DateTime(2026, 10, day, hou
 void main() {
   const none = DaysOff();
 
+  test('Today stays on the evening before for a rider who is still out', () {
+    final fav = householdFavorites;
+    final home = fav.places[PlaceKind.home]!, work = fav.places[PlaceKind.work]!;
+    final eve = oct(20, 23, 59);
+    DateTime moment(DateTime now, {PlaceKind? at, Place? here, Favorites? of}) =>
+        todayMoment(of ?? fav, now, at: at, here: here == null ? null : (lat: here.lat, lng: here.lng));
+    expect(moment(oct(21, 0, 1), at: PlaceKind.work, here: work), eve);
+    expect(moment(oct(21, 3, 59), here: work), eve);
+    expect(moment(oct(21, 4), here: work), oct(21, 4));
+    expect(moment(oct(20, 23, 30), here: work), oct(20, 23, 30));
+    // Home already: the next day.
+    expect(moment(oct(21, 0, 1), at: PlaceKind.home, here: home), oct(21, 0, 1));
+    expect(moment(oct(21, 0, 1), here: home), oct(21, 0, 1));
+    Place away(double lat, double lng) => Place(kind: PlaceKind.other, addrLat: lat, addrLng: lng);
+    expect(moment(oct(21, 0, 1), here: away(home.lat + 0.004, home.lng)), oct(21, 0, 1), reason: '440 m from home');
+    expect(moment(oct(21, 0, 1), here: away(home.lat + 0.005, home.lng)), eve);
+    expect(moment(oct(21, 0, 1), here: away(3.1390, 101.6869)), oct(21, 0, 1), reason: 'in Kuala Lumpur');
+    // Without a position: an hour, and only after a day with a trip.
+    expect(moment(oct(21, 0, 59)), eve);
+    expect(moment(oct(21, 1)), oct(21, 1));
+    expect(moment(oct(26, 0, 30)), oct(26, 0, 30), reason: 'Sunday had no trip');
+    // An early shift: not in the hour and a half before leaving for it.
+    Favorites shift(int go, int back) => fav.copyWith(places: {
+          ...fav.places,
+          PlaceKind.work: work.copyWith(go: TimeOfDayHM(go, 0), back: TimeOfDayHM(back, 0)),
+        });
+    expect(moment(oct(21, 2, 29), here: work, of: shift(4, 12)), eve);
+    expect(moment(oct(21, 2, 30), here: work, of: shift(4, 12)), oct(21, 2, 30));
+    // A shift over midnight keeps its own hours.
+    expect(moment(oct(21, 1), at: PlaceKind.work, here: work, of: shift(20, 8)), oct(21, 1));
+    expect(moment(oct(21, 1), of: const Favorites()), oct(21, 1));
+  });
+
   test('the day of service runs until 4 am', () {
     expect(serviceClock(oct(21, 0, 12)), (day: oct(20, 0), minutes: 24 * 60 + 12));
     expect(serviceClock(oct(21, 3, 59)).day, oct(20, 0));
@@ -98,6 +131,31 @@ void main() {
       expect(e.first, oct(20, 5, 30));
       expect(e.next, oct(21, 5, 30));
       expect(t.ends(change, oct(21, 0, 30))!.gone(oct(21, 0, 30)), isTrue);
+    });
+
+    test('round the Circle Line the train goes on where the timetable cuts it', () {
+      final x = st('Marina Bay', ['CC33']), y = st('Promenade', ['CC4']), z = st('Nicoll Highway', ['CC5']);
+      final ride = MrtRide(stations: [x, st('Bayfront', ['CC34']), y, z], lines: const {'CCL'}, legLines: const ['CCL']);
+      final t = times([
+        [0, 'CCL', ['CC32', 'CC33', 'CC34', 'CC4'], [0, 2, 4, 6], [330, 1400, 1420, 1440]],
+        // Goes on at 5:36 am, 11:26 pm and 11:46 pm; the 12:06 am train ends at Promenade.
+        [0, 'CCL', ['CC4', 'CC5', 'CC6'], [0, 2, 4], [336, 1406, 1426, 1450]],
+        // The other way round.
+        [0, 'CCL', ['CC4', 'CC34', 'CC5'], [0, 2, 4], [1446]],
+      ]);
+      final e = t.ends(ride, oct(20, 23))!;
+      expect(e.first, oct(20, 5, 32));
+      expect(e.last, oct(20, 23, 42));
+    });
+
+    test('trains after midnight on the eve of a holiday', () {
+      final t = times([
+        [0, 'EWL', ['EW1', 'EW2'], [0, 2], [330, 1560]],
+      ]);
+      expect(t.lateNight(oct(21, 1, 30)), isTrue);
+      expect(t.lateNight(oct(21, 2, 3)), isFalse);
+      expect(t.lateNight(oct(20, 22)), isFalse, reason: 'not night yet');
+      expect(t.lateNight(oct(24, 1)), isFalse, reason: 'a day the timetable does not list');
     });
 
     test('a train that ends before the station does not count, nor the long way round a loop', () {

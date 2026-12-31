@@ -147,7 +147,7 @@ class HomePage extends ConsumerWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 18, 24),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
             // A section with its own heading lays its cards out itself (FullWidth here); the
             // home section's cards share the two columns of a wide window.
             child: CardColumns(
@@ -250,7 +250,7 @@ class HomeTopicPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(s.homeTopic(topic))),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 0, 18, 24),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
           switch (topic) {
             'works' when home != null => _Works(home: home),
@@ -409,7 +409,7 @@ class NearItem {
 /// A titled list that shows the nearest few and expands to the rest. Each row is a [PlaceRow]:
 /// the distance (or the row's own number, with the distance under the name) large at the end,
 /// then a chevron; the sheet it opens has the phone number and links.
-class NearGroup extends ConsumerStatefulWidget {
+class NearGroup extends ConsumerWidget {
   const NearGroup({super.key, required this.title, required this.icon, required this.items, this.show = 3, this.header});
   final String title;
 
@@ -420,19 +420,10 @@ class NearGroup extends ConsumerStatefulWidget {
   final int show;
 
   @override
-  ConsumerState<NearGroup> createState() => _NearGroupState();
-}
-
-class _NearGroupState extends ConsumerState<NearGroup> {
-  bool _all = false;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final t = Theme.of(context).textTheme;
-    final items = widget.items;
     if (items.isEmpty) return const SizedBox.shrink();
-    final shown = _all ? items : items.take(widget.show).toList();
     void open(NearItem it) => showPlaceSheet(
                     context,
                     s: s,
@@ -449,7 +440,7 @@ class _NearGroupState extends ConsumerState<NearGroup> {
                         InfoChips(it.chips, icons: true),
                         const SizedBox(height: 12),
                       ],
-                      if (widget.header case final h?) h,
+                      if (header case final h?) h,
                       if (it.linkUrl != null)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
@@ -467,15 +458,16 @@ class _NearGroupState extends ConsumerState<NearGroup> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-          child: Text(widget.title, style: t.titleSmall),
+          child: Text(title, style: t.titleSmall),
         ),
-        if (widget.header case final h?) h,
+        if (header case final h?) h,
         Panel(
           child: Column(
             children: [
-              for (final it in shown)
-                PlaceRow(
-                  icon: it.icon ?? widget.icon,
+              MoreRows(s: s, count: items.length, show: show, row: (i) {
+                final it = items[i];
+                return PlaceRow(
+                  icon: it.icon ?? icon,
                   title: it.name,
                   // A row with its own number keeps the distance in the line under the name.
                   // A row never prints a web address (some bundles put one in the details).
@@ -488,15 +480,8 @@ class _NearGroupState extends ConsumerState<NearGroup> {
                   figureLabel: it.big != null ? it.bigLabel : s.metresParts(it.distance).$2,
                   warn: it.bigWarn,
                   onTap: () => open(it),
-                ),
-              if (items.length > widget.show)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => setState(() => _all = !_all),
-                    child: Text(_all ? s.showLess : s.showAll(items.length)),
-                  ),
-                ),
+                );
+              }),
             ],
           ),
         ),
@@ -544,7 +529,7 @@ class _MyBlock extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // What only tells lies flat; the card that opens the block's page is raised.
+        // What only tells has no chevron; the card that opens the block's page does.
         _FactStrip([
           ('${block.yearCompleted}', s.factBuilt),
           (s.yearsShort(block.leaseLeft(year)), s.factLease),
@@ -553,47 +538,45 @@ class _MyBlock extends ConsumerWidget {
         const SizedBox(height: 12),
         Panel(
           margin: const EdgeInsets.only(bottom: 12),
-          child: InkWell(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BlockPage(block: block))),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (stats.isNotEmpty)
-                          Wrap(
-                            spacing: 18,
-                            runSpacing: 8,
-                            children: [
-                              for (final st in stats.take(2))
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(sgd(st.median, compact: true), style: t.displaySmall?.copyWith(fontSize: 28)),
-                                    Text(s.medianFor(st.flatType), style: t.bodySmall),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        if (topRent != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            s.rentMedian(topRent.$1, sgd(topRent.$2.median),
-                                topRent.$2.quarterly ? s.wtlQuarter(topRent.$2.period) : topRent.$2.period),
-                            style: t.bodySmall,
-                          ),
-                        ],
-                        if (stats.isNotEmpty || topRent != null) const SizedBox(height: 10),
-                        Text(s.blockDetails, style: t.titleMedium),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BlockPage(block: block))),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (stats.isNotEmpty)
+                        Wrap(
+                          spacing: 18,
+                          runSpacing: 8,
+                          children: [
+                            for (final st in stats.take(2))
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(sgd(st.median, compact: true), style: t.displaySmall?.copyWith(fontSize: 28)),
+                                  Text(s.medianFor(st.flatType), style: t.bodySmall),
+                                ],
+                              ),
+                          ],
+                        ),
+                      if (topRent != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          s.rentMedian(topRent.$1, sgd(topRent.$2.median),
+                              topRent.$2.quarterly ? s.wtlQuarter(topRent.$2.period) : topRent.$2.period),
+                          style: t.bodySmall,
+                        ),
                       ],
-                    ),
+                      if (stats.isNotEmpty || topRent != null) const SizedBox(height: 10),
+                      Text(s.blockDetails, style: t.titleMedium),
+                    ],
                   ),
-                  ExcludeSemantics(child: Icon(Icons.chevron_right, color: DL.muted(context))),
-                ],
-              ),
+                ),
+                ExcludeSemantics(child: Icon(Icons.chevron_right, color: DL.muted(context))),
+              ],
             ),
           ),
         ),
@@ -856,18 +839,16 @@ class _Safety extends ConsumerWidget {
           child: Panel(
             margin: EdgeInsets.zero,
             color: bg,
-            child: InkWell(
-              onTap: () => launchUrl(Uri(scheme: 'tel', path: number)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  children: [
-                    Icon(Icons.call, color: fg),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(label, style: t.titleMedium?.copyWith(color: fg))),
-                    Icon(Icons.chevron_right, color: fg),
-                  ],
-                ),
+            onTap: () => launchUrl(Uri(scheme: 'tel', path: number)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Icon(Icons.call, color: fg),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(label, style: t.titleMedium?.copyWith(color: fg))),
+                  Icon(Icons.chevron_right, color: fg),
+                ],
               ),
             ),
           ),

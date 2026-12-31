@@ -204,7 +204,7 @@ class _PlaceViewState extends ConsumerState<_PlaceView> {
       maxChildSize: 0.95,
       builder: (context, controller) => ListView(
         controller: controller,
-        padding: const EdgeInsets.fromLTRB(14, 0, 18, 24),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
           _MapPanel(lat: widget.lat, lng: widget.lng, me: me),
           Padding(
@@ -303,34 +303,32 @@ class _WayTile extends StatelessWidget {
       child: Panel(
         margin: EdgeInsets.zero,
         color: selected ? DL.amber : null,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 12, 8, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, size: 22, color: fg),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Flexible(
-                      child: Text(value,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.displaySmall?.copyWith(fontSize: 22, color: fg)),
-                    ),
-                    if (unit.isNotEmpty) ...[
-                      const SizedBox(width: 2),
-                      Flexible(child: Text(unit, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelSmall?.copyWith(color: fg))),
-                    ],
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 12, 8, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 22, color: fg),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.displaySmall?.copyWith(fontSize: 22, color: fg)),
+                  ),
+                  if (unit.isNotEmpty) ...[
+                    const SizedBox(width: 2),
+                    Flexible(child: Text(unit, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelSmall?.copyWith(color: fg))),
                   ],
-                ),
-                Text(label, style: t.labelMedium?.copyWith(color: fg), maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
-            ),
+                ],
+              ),
+              Text(label, style: t.labelMedium?.copyWith(color: fg), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
           ),
         ),
       ),

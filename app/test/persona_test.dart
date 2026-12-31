@@ -368,7 +368,7 @@ void main() {
       await tester.pumpWidget(KeyedSubtree(
           key: UniqueKey(),
           child: pageUnder(_normal, householdFavorites, tuesdayMorning,
-              Scaffold(body: TaxiSheet(origin: householdFavorites.places[PlaceKind.home]!)),
+              TaxiPage(origin: householdFavorites.places[PlaceKind.home]!),
               api: api)));
       await settle(tester);
       // No bar that never ends and no empty radar; the stand and the booking apps are there.
@@ -830,7 +830,8 @@ void main() {
       Finder part(String text) => find.textContaining(text, skipOffstage: false);
 
       for (final now in [DateTime(2026, 10, 21, 1, 30), DateTime(2026, 10, 21, 8)]) {
-        await open(tester, plans, now);
+        // At home: out at 1:30 am Today would still be about the way home.
+        await open(tester, plans, now, at: (lat: fav.places[PlaceKind.home]!.lat, lng: fav.places[PlaceKind.home]!.lng));
         final section = find.byType(TripSection, skipOffstage: false);
         final trip = tester.widget<TripSection>(section);
         final leave = trip.leavesAt!;

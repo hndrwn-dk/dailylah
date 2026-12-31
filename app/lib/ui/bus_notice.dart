@@ -66,7 +66,7 @@ class BusNoticeSheet extends ConsumerWidget {
     final stops = ref.watch(busStopsByCodeProvider);
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 0, 22, 24),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
