@@ -21,12 +21,11 @@
   "prayer": 365,
   "private_homes": 4755,
   "taxi_stands": 316,
-  "toilets": 638
+  "toilets": 638,
+  "train_times": 3359
  },
  "datagov_key_rejected": false,
- "errors": {
-  "train_times": "RuntimeError('GTFSScheduleTrain returned no download link')"
- },
+ "errors": {},
  "geocode_cache": 1958,
  "geocoded_new": 0,
  "park_facility_unknown": {
@@ -34,5 +33,47 @@
   "DROP-OFF/PICK-UP POINT": 3,
   "MAPBOARD": 531,
   "NOTICEBOARD": 2623
+ },
+ "train_times": {
+  "before_4am": 247,
+  "bytes": 791839,
+  "dates": 16,
+  "files": [
+   "agency.txt",
+   "calendar.txt",
+   "calendar_dates.txt",
+   "feed_info.txt",
+   "routes.txt",
+   "stop_times.txt",
+   "stops.txt",
+   "trips.txt"
+  ],
+  "lines": {
+   "BPL": 1,
+   "CCL": 52,
+   "DTL": 9,
+   "EWL": 28,
+   "NEL": 3,
+   "NSL": 24,
+   "PLRT": 1,
+   "SLRT": 1,
+   "TEL": 24
+  },
+  "runs": 3359,
+  "sets": 6,
+  "stops_unknown": 48,
+  "stops_unknown_first": [
+   "NS12 Canberra",
+   "NS12_A Canberra",
+   "NS12_B Canberra",
+   "NS12_EA A",
+   "NS12_EB B",
+   "NS12_EC C",
+   "NS12_ED D",
+   "NS12_EE E",
+   "CC30 Keppel",
+   "CC30_A Keppel"
+  ],
+  "trips": 24377
  }
 }
