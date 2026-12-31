@@ -1,6 +1,8 @@
 import json
 import logging
-from datetime import date
+import re
+from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -747,7 +749,47 @@ async def test_build_prayer_merges_this_and_next_year():
     respx.get(url__startswith=b.DATASTORE_URL).mock(side_effect=rows)
     async with httpx.AsyncClient() as c:
         out = await b.build_prayer(b.DataGov(c, pause=0), date(2026, 10, 24))
-    assert list(out["days"]) == ["2026-12-31", "2027-01-01"]
+    assert list(out["days"])[:2] == ["2026-12-31", "2027-01-01"]
+    # data.gov.sg wins over the saved copy (07:08); days it lacks come from the copy.
+    assert out["days"]["2027-01-01"][1] == "07:07"
+    assert out["days"]["2027-01-02"][1] == "07:08"
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("today", [date(2026, 12, 31), date(2027, 1, 1)])
+async def test_build_prayer_uses_saved_timetable_when_datagov_lacks_the_year(today):
+    respx.get(b.COLLECTION_META_URL.format(id=b.PRAYER_COLLECTION)).mock(
+        return_value=httpx.Response(
+            200, json={"data": {"collectionMetadata": {"childDatasets": ["d_26"]}}}
+        )
+    )
+    respx.get(b.DATASET_META_URL.format(id="d_26")).mock(
+        return_value=httpx.Response(200, json={"data": {"name": "Muslim Prayer Timetable 2026"}})
+    )
+    respx.get(url__startswith=b.DATASTORE_URL).mock(
+        return_value=httpx.Response(200, json={"result": {"records": [_prayer_row("2026-12-31")]}})
+    )
+    async with httpx.AsyncClient() as c:
+        out = await b.build_prayer(b.DataGov(c, pause=0), today)
+    assert out["days"]["2027-01-01"] == ["05:44", "07:08", "13:10", "16:34", "19:10", "20:25"]
+    assert ("2026-12-31" in out["days"]) == (today.year == 2026)
+    assert sum(d.startswith("2027") for d in out["days"]) == 365
+
+
+def test_saved_prayer_timetables_are_complete():
+    files = sorted(Path(b.__file__).parent.glob("prayer_*.json"))
+    assert files
+    for f in files:
+        year = int(f.stem.removeprefix("prayer_"))
+        days = b.saved_prayer_days(year)
+        first = date(year, 1, 1)
+        n = (date(year + 1, 1, 1) - first).days
+        assert list(days) == [(first + timedelta(days=i)).isoformat() for i in range(n)]
+        for d, times in days.items():
+            assert len(times) == 6 and times == sorted(times), d
+            assert all(re.fullmatch(r"[012]\d:[0-5]\d", t) for t in times), d
+    assert b.saved_prayer_days(1999) == {}
 
 
 @pytest.mark.asyncio
