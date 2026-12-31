@@ -210,7 +210,10 @@ class SpecialDaySheet extends ConsumerWidget {
                   s.metres(d),
                   if (e.free) s.freeEvent,
                 ].join(' · '),
-                onTap: () => open(Uri.parse(e.url)),
+                onTap: switch (e.link) {
+                  final link? => () => open(link),
+                  null => null,
+                },
               ),
             Text(s.eventsFrom({for (final (e, _) in events) e.source}.join(' and ')), style: t.bodySmall),
           ],

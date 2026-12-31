@@ -633,7 +633,8 @@ feature, screen, provider or rule moves, appears or goes away.
 - Weekend card on Today (days without a work/school trip; `_WeekendCard`, one `Panel` with its heading and See all inside, like the other Today cards, so two columns on a foldable start level) and Home > Weekend: places (`weekendPicks`)
   and events (`eventsNear`) from `events.json`, built daily by `backend/app/events.py` from
   Eventfinda (secrets `EVENTFINDA_USER`/`EVENTFINDA_PASSWORD`; key stays in CI). Each event links
-  to its Eventfinda page with attribution. Eventbrite was left out: it has no public event search.
+  to its Eventfinda page with attribution; only https links open (`PublicEvent.link`; `_https` in the backend), an
+  event without one is listed but cannot be tapped. Eventbrite was left out: it has no public event search.
 - Parks: names spelled out on the phone (`expandPlaceName`: Pk, Pg, Jln...), facility chips from NParks
   Park Facilities attached per park in `poi.json` (`attach_facilities`, key `f`; unmapped CLASS values are
   logged in the data build and listed in `backend/data/build_report.json` as `park_facility_unknown`), shown as icons in lists (`FacilityIcons`, `facilityIcon` in widgets.dart) and
