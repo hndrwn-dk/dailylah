@@ -12,6 +12,7 @@
 //   Senior             the largest text, every permission denied, senior fares, lifts out at stations
 //
 // A new feature adds its case to the persona it matters to.
+import 'package:dailylah/api.dart' show BundleRepository;
 import 'package:dailylah/bus_watch.dart';
 import 'package:dailylah/export.dart';
 import 'package:dailylah/l10n.dart';
@@ -26,6 +27,7 @@ import 'package:dailylah/ui/home.dart';
 import 'package:dailylah/ui/last_ride.dart';
 import 'package:dailylah/ui/more.dart';
 import 'package:dailylah/ui/more_settings.dart';
+import 'package:dailylah/ui/special_day.dart';
 import 'package:dailylah/ui/setup.dart';
 import 'package:dailylah/ui/today.dart';
 import 'package:dailylah/ui/day_plan.dart';
@@ -496,11 +498,11 @@ void main() {
 
   /// Opens the app afresh at [now], as on the next look at the phone, [at] a position.
   Future<ProviderContainer> open(WidgetTester tester, Favorites fav, DateTime now,
-      {({double lat, double lng})? at, bool nightTimes = false, FakeApi? api}) async {
+      {({double lat, double lng})? at, bool nightTimes = false, FakeApi? api, BundleRepository? bundles}) async {
     await applyCondition(tester, _normal);
     if (at != null) GeolocatorPlatform.instance = FakeGeolocator(_normal.location, at: at);
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(appUnder(_normal, fav, now, api: api, bundles: nightTimes ? NightBundles() : null));
+    await tester.pumpWidget(appUnder(_normal, fav, now, api: api, bundles: bundles ?? (nightTimes ? NightBundles() : null)));
     await settle(tester);
     return containerOf(tester);
   }
@@ -1592,6 +1594,53 @@ void main() {
       await settle(tester);
       expect(find.text(_s.mrtDoorNote, skipOffstage: false), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Office worker, special days', () {
+    testWidgets("New Year's Eve: the closures before leaving, then out past the usual last bus", (tester) async {
+      final work = householdFavorites.places[PlaceKind.work]!;
+      final atWork = (lat: work.lat, lng: work.lng);
+      final box = await open(tester, householdFavorites, DateTime(2026, 12, 31, 18, 5), at: atWork, bundles: SpecialBundles());
+      expect(find.text("New Year's Eve"), findsOneWidget);
+      expect(find.text('Roads closed 6 PM to 2 AM'), findsOneWidget);
+      await tester.ensureVisible(find.text(_s.specialMoreClosures));
+      await tester.pump();
+      await tester.tap(find.text(_s.specialMoreClosures));
+      await settle(tester);
+      expect(find.text('Bayfront, Stadium'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(SpecialDaySheet))).pop();
+      await settle(tester);
+      await tester.ensureVisible(find.byTooltip(_s.specialHide));
+      await tester.pump();
+      await tester.tap(find.byTooltip(_s.specialHide));
+      await settle(tester);
+      expect(find.byType(SpecialDayCard), findsNothing);
+
+      // 12:20 am, card hidden: the last bus was at 11:52 pm on a usual day, and is not said to be gone.
+      await open(tester, box.read(favoritesProvider), DateTime(2027, 1, 1, 0, 20),
+          at: atWork, bundles: SpecialBundles(), api: NoBusesApi());
+      expect(find.byType(SpecialDayCard), findsNothing);
+      expect(find.text(_s.mayRunLaterTonight), findsOneWidget);
+      expect(find.textContaining('Gone'), findsNothing);
+      await tester.ensureVisible(find.text(_s.specialLateLink("New Year's Eve")));
+      await tester.pump();
+      await tester.tap(find.text(_s.specialLateLink("New Year's Eve")));
+      await settle(tester);
+      expect(find.byType(SpecialDaySheet), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A week with Hari Raya Puasa: the card the day before, on the day, and gone after it', (tester) async {
+      await open(tester, householdFavorites, DateTime(2027, 3, 9, 7), bundles: SpecialBundles());
+      expect(find.text('Tomorrow: Hari Raya Puasa'), findsOneWidget);
+      expect(find.byType(TripSection), findsOneWidget);
+      await open(tester, householdFavorites, DateTime(2027, 3, 10, 7), bundles: SpecialBundles());
+      expect(find.text('Hari Raya Puasa'), findsOneWidget);
+      expect(find.textContaining(_s.holidayNoTrip), findsOneWidget);
+      expect(find.byType(TripSection), findsNothing);
+      await open(tester, householdFavorites, DateTime(2027, 3, 11, 7), bundles: SpecialBundles());
+      expect(find.byType(SpecialDayCard), findsNothing);
     });
   });
 

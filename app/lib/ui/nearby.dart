@@ -17,6 +17,7 @@ import 'home.dart' show NearGroup, NearItem;
 import 'live_age.dart';
 import 'place_sheet.dart';
 import 'today.dart' show foodApps, openApp, openTaxis;
+import 'special_day.dart';
 import 'theme.dart';
 import 'toilets.dart';
 import 'widgets.dart';
@@ -450,7 +451,7 @@ class _StopBoardState extends ConsumerState<_StopBoard> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      EmptyNote(transitResting(ref.watch(clockProvider).value ?? DateTime.now()) ? s.busesResting : s.noBusesNow),
+                      EmptyNote(noBusesText(ref)),
                       notices,
                     ],
                   );

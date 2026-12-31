@@ -1,7 +1,7 @@
 name: dailylah
 description: DailyLah — know before you go lah.
 publish_to: "none"
-version: 2.44.0+84
+version: 2.45.0+85
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

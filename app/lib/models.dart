@@ -461,6 +461,7 @@ class Favorites {
     this.fareCard = FareCard.adult,
     this.theme = '',
     this.seenVersion = '',
+    this.hiddenDays = const [],
     this.hawkers = const {},
     this.halalPlaces = const {},
     this.carparks = const {},
@@ -531,6 +532,9 @@ class Favorites {
 
   /// App version whose "What's new" card the user has seen or closed ('' = never).
   final String seenVersion;
+
+  /// Special day cards closed with the X (`SpecialCard.id`), newest last.
+  final List<String> hiddenDays;
 
   /// Favourite hawker centre ids (hawkers.json "id").
   final Set<String> hawkers;
@@ -615,6 +619,7 @@ class Favorites {
     FareCard? fareCard,
     String? theme,
     String? seenVersion,
+    List<String>? hiddenDays,
     Set<String>? hawkers,
     Set<String>? halalPlaces,
     Set<String>? carparks,
@@ -661,6 +666,7 @@ class Favorites {
         fareCard: fareCard ?? this.fareCard,
         theme: theme ?? this.theme,
         seenVersion: seenVersion ?? this.seenVersion,
+        hiddenDays: hiddenDays ?? this.hiddenDays,
         hawkers: hawkers ?? this.hawkers,
         halalPlaces: halalPlaces ?? this.halalPlaces,
         carparks: carparks ?? this.carparks,
@@ -708,6 +714,7 @@ class Favorites {
         if (fareCard != FareCard.adult) 'fareCard': fareCard.name,
         if (theme.isNotEmpty) 'theme': theme,
         if (seenVersion.isNotEmpty) 'seenVersion': seenVersion,
+        if (hiddenDays.isNotEmpty) 'hiddenDays': hiddenDays,
         'hawkers': hawkers.toList()..sort(),
         if (halalPlaces.isNotEmpty) 'halalPlaces': halalPlaces.toList()..sort(),
         'carparks': carparks.toList()..sort(),
@@ -765,6 +772,7 @@ class Favorites {
       fareCard: FareCard.values.asNameMap()['${j['fareCard']}'] ?? FareCard.adult,
       theme: '${j['theme'] ?? ''}',
       seenVersion: '${j['seenVersion'] ?? ''}',
+      hiddenDays: [if (j['hiddenDays'] case final List<dynamic> l) ...l.whereType<String>()],
       hawkers: strings('hawkers'),
       halalPlaces: strings('halalPlaces'),
       carparks: strings('carparks'),

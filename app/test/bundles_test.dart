@@ -65,6 +65,14 @@ void main() {
     expect(server.hits['/data/stops.json'], 1);
   });
 
+  test('a bundle the site does not have yet is nothing, not an error', () async {
+    expect(await repo().load('special_days'), isNull);
+    // Older manifests have one version for all: the app asks for the file and gets a 404.
+    server.files['/data/manifest.json'] = '{"version": "abc"}';
+    expect(await repo().load('special_days'), isNull);
+    expect(server.hits['/data/special_days.json'], 1);
+  });
+
   test('a cut-off download is not saved and the previous copy is kept', () async {
     expect(await repo().load('stops'), [1, 2, 3]);
     server.files['/data/manifest.json'] = _manifest('v2');

@@ -666,11 +666,13 @@ def test_the_script_pushes_to_main_only_while_main_says_so():
     # The repository publishes from the data branch (switched in a pull request of its own).
     assert (ROOT / "web/data-source.txt").read_text() == "data\n"
     assert (ROOT / "web/data/school_holidays.json").exists()
-    assert "HAND_KEPT=(web/data/school_holidays.json)" in script
+    assert (ROOT / "web/data/special_days.json").exists()
+    assert "HAND_KEPT=(web/data/school_holidays.json web/data/special_days.json)" in script
     triggers = yaml.safe_load((ROOT / ".github/workflows/where-to-live.yml").read_text())[True]
     assert "backend/app/where_to_live_pages.py" in triggers["push"]["paths"]
     triggers = yaml.safe_load((ROOT / ".github/workflows/data.yml").read_text())[True]
     assert "web/data/school_holidays.json" in triggers["push"]["paths"]
+    assert "web/data/special_days.json" in triggers["push"]["paths"]
 
 
 def make_tarball(tmp: Path, files: dict[str, str], links: dict[str, str] | None = None) -> Path:

@@ -808,6 +808,17 @@ class S {
   String lastRideIn(int minutes, String from) => minutes < 1 ? 'Leaves now · $from' : 'Leaves in $minutes min · $from';
   String lastRideLate(String from) => 'Still on its way · $from';
   String lastRideGone(String from) => 'Gone · $from';
+  String timeMayRunLater(String time) => '$time, may run later';
+  String get mayRunLater => 'May run later';
+  String get mayRunLaterTonight => 'May run later tonight';
+  String usualLast({required bool bus, required String time, required String from}) =>
+      'Usual last ${bus ? 'bus' : 'train'} $time · $from';
+  String usualLastGone({required bool bus, required String time}) =>
+      'Usual last ${bus ? 'bus' : 'train'} $time. It may run later tonight.';
+  String busesLaterNote({required bool sure}) =>
+      sure ? 'Some buses run after their usual last one tonight.' : 'Some buses may run after their usual last one tonight.';
+  String specialLateLink(String name) => '$name: late rides and closures';
+  String get noBusesMayRunLater => 'No buses right now. Some may still run later tonight.';
   String lastBusAt(String time) => 'Last bus $time';
   String lastBusLeft(String time) => 'Last bus left at $time';
   String firstBusAt(String time) => 'First bus $time';
@@ -970,6 +981,7 @@ class S {
   String get noRainSoon => 'No rain in the next 2 hours';
   String get rainSoon => 'Rain in the next 2 hours';
   String rainLater(String leave) => 'Too early to tell for your $leave trip. Look again before you leave.';
+  String get visitRestingLate => 'Only some buses may still run at that hour. Check the way before you go.';
   String get visitResting => 'Most buses and trains do not run at that hour. Check the way before you go.';
   String get visitNoHome => 'Save your home address in More to see when to leave.';
   String get visitWorking => 'Working out the way…';
@@ -1284,6 +1296,56 @@ class S {
   String leaveForPlace(String place, String line) => '$place: $line';
   String schoolHolidayToday(String name) => '$name: no school today, so no school trip.';
   String publicHolidayToday(String name) => '$name: public holiday, no work or school trip today.';
+
+  // special day card
+  String specialTitle(String name, int days) => days == 0
+      ? name
+      : days == 1
+          ? 'Tomorrow: $name'
+          : 'In $days days: $name';
+  /// "Wed 10 Mar".
+  String dayDate(DateTime d) => '${dayShort[d.weekday - 1]} ${d.day} ${monthShort[d.month - 1]}';
+
+  /// "Sat 6 to Mon 8 Feb"; one day is just that day.
+  String dayRange(DateTime a, DateTime b) => a == b
+      ? dayDate(a)
+      : '${a.month == b.month ? '${dayShort[a.weekday - 1]} ${a.day}' : dayDate(a)} to ${dayDate(b)}';
+
+  /// "6 PM".
+  String hour12(DateTime t) => '${(t.hour + 11) % 12 + 1} ${t.hour < 12 ? 'AM' : 'PM'}';
+  String holidayOn(String day) => 'Public holiday on $day';
+  String holidayFromTo(String days) => 'Public holiday from $days';
+  String holidayUntil(String day) => 'Public holiday until $day';
+  /// "New Year’s Day: public holiday on Fri 1 Jan".
+  String holidayNamed(String name, String when) => '$name: ${when[0].toLowerCase()}${when.substring(1)}';
+  String get holidayTodayOnly => 'Public holiday today';
+  String get holidayNoTrip => 'No work or school trip today.';
+  String longWeekend(int days) => 'Long weekend of $days days';
+  String get busesOnSundayTimes => 'Buses run at Sunday times';
+  String busesOnSundayTimesSub(String days) => 'First and last bus as on a Sunday, $days';
+  String get trainsOwnTimes => 'Trains have their own times for the day';
+  String get trainsOwnTimesSub => 'Your trip on Today uses the timetable of that date.';
+  String roadsClosed(String? from, String? to) => switch ((from, to)) {
+        (final a?, final b?) => 'Roads closed $a to $b',
+        (final a?, null) => 'Roads closed from $a',
+        (null, final b?) => 'Roads closed until $b',
+        _ => 'Roads closed',
+      };
+  String ridesLater({required bool trains, required bool sure}) => trains
+      ? (sure ? 'Trains and some buses run later' : 'Trains run later, some buses may too')
+      : (sure ? 'Some buses run later' : 'Some buses may run later');
+  String get checkOperator => 'Check yours on the official pages';
+  String get notAllBuses => 'Not all buses. Check yours on the official pages.';
+  String get timeToCome => 'Time to be announced';
+  String get whatsOn => "What's on";
+  String get stationsHead => 'Stations';
+  String get lastRidesHead => 'Last trains and buses';
+  String get officialPages => 'Official pages';
+  String get specialHide => 'Hide this card';
+  String get specialMore => 'More about this day';
+  String get specialMoreClosures => 'Closures, last rides and links';
+  String specialChecked(DateTime d) =>
+      'Checked on ${d.day} ${monthShort[d.month - 1]} ${d.year}. Plans can change: follow the signs and staff there.';
   String holidayTitle(String name) => 'Happy $name · no commute today';
   String get holidayEnjoy => 'Enjoy the day off.';
   String eventNearby(String name, String distance) => '$name · $distance';
@@ -1486,9 +1548,9 @@ class S {
   String whatsNewTitle(String v) => "What's new in $v";
   String get whatsNewClose => 'Close';
   List<String> get whatsNewNotes => const [
-        'In Nearby, food, parking, toilets and prayer times open in place, and taxis get a page of their own.',
-        'Out after midnight? Today keeps your way home until you are home.',
-        'Trips on the Circle Line ring no longer ask for a change you do not need.',
+        'Public holidays get a card on Today from the day before: the dates, a long weekend and which bus times apply.',
+        'On big days it also lists events, road closures and official pages when they are confirmed.',
+        'On nights with later buses, the last bus is no longer said to be gone.',
       ];
 
   // about

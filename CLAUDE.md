@@ -114,7 +114,7 @@ built from data.gov.sg (NEA, HDB, CEA) and LTA DataMall. Tourist mode is out of 
   that holds anything else, reads `main` and `data` by full ref name, and `build.sh` takes only
   plain `.json`, town page `.html` and a plain sitemap from it. The copies on `main` are
   for the tests (a pull request that edits one does not change the site or its preview), except
-  `web/data/school_holidays.json` (written by hand: main's wins in the next data run). Never
+  `web/data/school_holidays.json` and `web/data/special_days.json` (written by hand: main's wins in the next data run). Never
   change `web/data-source.txt` together with anything else; that pull request needs the security
   gate and the `data` branch ruleset in place. The patch may carry only
   JSON files that parse; files the site serves as pages (the where-to-live town pages, the sitemap)

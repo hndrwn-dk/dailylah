@@ -5,7 +5,7 @@ after adding, moving, renaming or removing a file, a public class or function, a
 or an endpoint. CI (`docs` workflow) fails when this file is out of date. What each
 feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 
-## App: `app/lib` (50 files)
+## App: `app/lib` (52 files)
 
 ### `lib/api.dart`
 - Types: `DailyLahApi`, `OneMapApi`, `PlacesApi`, `BundleRepository`, `BusStopRepository`, `MapsLinks`
@@ -57,10 +57,14 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 ### `lib/providers.dart`
 - Types: `FavoritesNotifier`, `HabitsNotifier`, `ExtrasQuery (typedef)`
 - Functions: `noRetry`, `wayMinutesWith`, `openWayIndex`, `nowOf`, `liveGapOf`, `asyncLiveAge`
-- Providers: 101 (listed below)
+- Providers: 103 (listed below)
 
 ### `lib/share_intake.dart`
 - Functions: `sharedPlaces`
+
+### `lib/special_day.dart`
+- Types: `SpecialEvent (typedef)`, `SpecialRoad (typedef)`, `SpecialStation (typedef)`, `SpecialRide (typedef)`, `SpecialLink (typedef)`, `LaterBuses`, `SpecialDay`, `LateRides`, `SpecialCard`, `SpecialIcon (enum)`, `SpecialLine (typedef)`
+- Functions: `officialLink`, `holidayRuns`, `specialCards`, `specialTitle`, `specialWhen`, `specialCardLines`, `specialHasClosures`, `specialEventsDay`, `specialChecked`, `withHiddenDay`
 
 ### `lib/store.dart`
 - Types: `FavoritesStore`, `HabitsStore`, `AlertsOff`, `AlertLog`, `LiveCache`
@@ -147,6 +151,10 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 ### `lib/ui/shell.dart`
 - Types: `AppShell`
 
+### `lib/ui/special_day.dart`
+- Types: `SpecialDayCard`, `SpecialRow`, `SpecialDaySheet`
+- Functions: `noBusesText`, `showSpecialDaySheet`
+
 ### `lib/ui/stop_picker.dart`
 - Types: `StopPickerPage`
 
@@ -193,7 +201,7 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 - Types: `WalkStart (typedef)`, `WalkTurn (enum)`, `WalkStep`, `WalkRoute`
 - Functions: `walkFromStop`, `walkFromStation`, `walkFromNode`, `walkGuideFor`, `parseWalk`, `walkSteps`, `bearingTo`, `walkCourse`
 
-## Riverpod providers (112)
+## Riverpod providers (114)
 
 | Provider | Kind | File |
 | --- | --- | --- |
@@ -214,6 +222,8 @@ feature does and why: `app/CLAUDE.md` (Feature map) and `backend/CLAUDE.md`.
 | `eventsProvider` | `FutureProvider` | `lib/providers.dart` |
 | `schoolHolidaysProvider` | `FutureProvider` | `lib/providers.dart` |
 | `holidaysProvider` | `FutureProvider` | `lib/providers.dart` |
+| `specialDaysProvider` | `FutureProvider` | `lib/providers.dart` |
+| `specialCardsProvider` | `Provider` | `lib/providers.dart` |
 | `daysOffProvider` | `Provider` | `lib/providers.dart` |
 | `stringsProvider` | `Provider` | `lib/providers.dart` |
 | `releaseVersionProvider` | `Provider` | `lib/providers.dart` |

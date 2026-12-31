@@ -52,7 +52,7 @@ BRANCH_PATHS=(
   backend/data/build_report.json
 )
 # Written by hand on main (web/data/README.md); the builds only keep them and list them.
-HAND_KEPT=(web/data/school_holidays.json)
+HAND_KEPT=(web/data/school_holidays.json web/data/special_days.json)
 
 baseline=""
 generate=""

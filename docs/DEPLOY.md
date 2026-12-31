@@ -210,8 +210,8 @@ those files to `data`. The copies of these files on `main` are what the tests re
 request that edits one changes neither the site nor its Vercel preview. Refresh
 them with an ordinary pull request when a test needs newer data (a new town also needs its
 share image, `scripts/build_og_images.py`). Two things on `main` still reach the published data:
-`web/data/school_holidays.json` (written by hand; in the push job main's copy always wins, and a
-change to it starts the `data` workflow, whose update brings it to the site a few minutes later) and the page generator `backend/app/where_to_live_pages.py` (a
+`web/data/school_holidays.json` and `web/data/special_days.json` (written by hand; in the push job main's copy always wins, and a
+change to one starts the `data` workflow, whose update brings it to the site a few minutes later) and the page generator `backend/app/where_to_live_pages.py` (a
 change to it starts `where-to-live`, which makes the published pages again).
 
 **Moving from `main` to `data`** (done on 12 Nov 2026; kept for a new repository or after going
