@@ -2,16 +2,17 @@
  "counts": {
   "around": 99,
   "bicycle_racks": 396,
-  "bus_routes": 26950,
-  "bus_stops": 5212,
-  "bus_times": 26949,
+  "bus_routes": 26955,
+  "bus_stops": 5213,
+  "bus_times": 26954,
   "carparks": 2277,
-  "dengue": 26,
+  "dengue": 25,
   "emergency": 11452,
   "ev": 2866,
-  "events": 14,
+  "events": 13,
   "halal": 4236,
   "hawkers": 108,
+  "hdb_blocks": 10731,
   "hdb_rent": 27,
   "hdb_resale": 9239,
   "holidays": 13,
@@ -21,12 +22,10 @@
   "private_homes": 4722,
   "taxi_stands": 316,
   "toilets": 638,
-  "train_times": 3425
+  "train_times": 2639
  },
  "datagov_key_rejected": false,
- "errors": {
-  "hdb_blocks": "ConnectTimeout('')"
- },
+ "errors": {},
  "geocode_cache": 1958,
  "geocoded_new": 0,
  "park_facility_unknown": {
@@ -39,8 +38,8 @@
   "MARINA SOUTH"
  ],
  "train_times": {
-  "before_4am": 247,
-  "bytes": 850712,
+  "before_4am": 0,
+  "bytes": 648604,
   "dates": 16,
   "files": [
    "agency.txt",
@@ -63,8 +62,8 @@
    "SLRT": 1,
    "TEL": 24
   },
-  "runs": 3425,
-  "sets": 6,
+  "runs": 2639,
+  "sets": 5,
   "stops_unknown": 0,
   "stops_unknown_first": [],
   "trips": 24377
